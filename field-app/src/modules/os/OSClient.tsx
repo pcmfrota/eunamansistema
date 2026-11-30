@@ -412,7 +412,16 @@ export default function OSClient({
 
   useEffect(() => setOrdens(ordensIniciais), [ordensIniciais]);
 
-  const placasOptions = useMemo(() => equipamentos.map((e) => ({ value: e.id, label: e.placa })), [equipamentos]);
+  // OS é só da frota pesada (mesma regra do site, app/os/NovoModal.tsx: categoria PESADA).
+  // A placa já gravada numa OS antiga continua na lista, pra edição não perder o valor.
+  const placasOptions = useMemo(
+    () =>
+      equipamentos
+        .filter((e) => String(e.categoria || "").trim().toUpperCase() === "PESADA" || e.id === form.equipamento_id)
+        .map((e) => ({ value: e.id, label: e.placa }))
+        .sort((x, y) => x.label.localeCompare(y.label)),
+    [equipamentos, form.equipamento_id]
+  );
   const colaboradoresOptions = useMemo(() => colaboradores.map((c) => ({ value: c.nome, label: c.nome })), [colaboradores]);
 
   const pendentesValidacao = useMemo(() => ordens.filter((o) => podeAprovarEstaOS(o)), [ordens, role]);
