@@ -15,7 +15,25 @@ interface OfflineContextType {
   queueItems: SyncItem[];
   recentlySynced: any[];
   showSyncSuccess: boolean;
+  /** Itens que o servidor recusou (erro permanente) — saem da fila normal, mas ficam aqui pra revisar. */
+  failedItems: (SyncItem & { errorMessage?: string; failedAt?: number })[];
+  /** Último envio/atualização completa bem-sucedida (ms). */
+  lastSyncAt: number | null;
+  /** Último erro temporário (rede/servidor) que interrompeu o envio. */
+  lastError: string | null;
+  retryFailed: (id?: number) => Promise<void>;
+  discardItem: (id: number) => Promise<void>;
 }
+
+const CHAVE_ULTIMA_SYNC = "eunaman_ultima_sincronizacao";
+const lerUltimaSync = () => {
+  try {
+    const v = Number(localStorage.getItem(CHAVE_ULTIMA_SYNC));
+    return v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+};
 
 const OfflineContext = createContext<OfflineContextType | undefined>(undefined);
 
@@ -34,6 +52,17 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
   const [showSyncSuccess, setShowSyncSuccess] = useState(false);
   const [queueItems, setQueueItems] = useState<SyncItem[]>([]);
   const [recentlySynced, setRecentlySynced] = useState<any[]>([]);
+  const [failedItems, setFailedItems] = useState<OfflineContextType["failedItems"]>([]);
+  const [lastSyncAt, setLastSyncAt] = useState<number | null>(() => lerUltimaSync());
+  const [lastError, setLastError] = useState<string | null>(null);
+  const marcarSincronizado = () => {
+    const agora = Date.now();
+    setLastSyncAt(agora);
+    setLastError(null);
+    try {
+      localStorage.setItem(CHAVE_ULTIMA_SYNC, String(agora));
+    } catch {}
+  };
 
   // --- 1. Verificador de Conectividade Ativa (Ping Real) ---
   const checkConnectivity = async (): Promise<boolean> => {
@@ -104,6 +133,8 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       const queue = await localDb.getQueue();
       setPendingCount(queue.length);
       setQueueItems(queue);
+      const todos = await localDb.getAll<any>("sync_queue");
+      setFailedItems(todos.filter((i) => i.failed).sort((a, b) => b.timestamp - a.timestamp));
     } catch (err) {
       console.error("Erro ao ler fila de sync:", err);
     }
@@ -140,8 +171,11 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       const queue = await localDb.getQueue();
       if (queue.length === 0) {
         // Fila vazia, apenas roda sync em background se estiver online
+        setSyncing(true);
         const { syncAllTables } = await import("@/lib/offline-sync");
         await syncAllTables();
+        marcarSincronizado();
+        window.dispatchEvent(new CustomEvent("offline-sync-completed"));
         return;
       }
 
@@ -187,12 +221,14 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
                 await localDb.put("sync_queue", {
                   ...item,
                   failed: true,
-                  errorMessage: errorMsg
+                  errorMessage: errorMsg,
+                  failedAt: Date.now()
                 });
               }
               continue; // Continua com o próximo item da fila
             } else {
               console.warn(`[Sync Manager] Falha temporária no item ID ${item.id}. Interrompendo lote.`);
+              setLastError(errorMsg);
               break; // Para o processamento em lote se for erro de rede/timeout
             }
           }
@@ -214,6 +250,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
         // Atualiza banco local com dados frescos do Supabase
         const { syncAllTables } = await import("@/lib/offline-sync");
         await syncAllTables();
+        marcarSincronizado();
         
         // Dispara evento global para que todas as telas busquem a versão fresca do Supabase
         window.dispatchEvent(new CustomEvent("offline-sync-completed"));
@@ -225,6 +262,31 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       syncingRef.current = false;
       setSyncing(false);
     }
+  };
+
+  // Volta um item recusado (ou todos) pra fila normal e tenta enviar de novo.
+  const retryFailed = async (id?: number) => {
+    const todos = await localDb.getAll<any>("sync_queue");
+    for (const item of todos.filter((i) => i.failed && (id === undefined || i.id === id))) {
+      const { failed, errorMessage, failedAt, ...limpo } = item;
+      await localDb.put("sync_queue", limpo);
+    }
+    await updatePendingCount();
+    if (isOnline) await triggerSync();
+  };
+
+  // Descarta um item da fila. Se era a criação de uma OS offline, apaga também a cópia
+  // provisória (OS-OFF-xxxx) do aparelho — senão ela ficaria marcada como pendente pra sempre.
+  const discardItem = async (id: number) => {
+    const item = (await localDb.getAll<any>("sync_queue")).find((i) => i.id === id);
+    await localDb.removeFromQueue(id);
+    if (item?.entity === "os" && item?.action === "create" && item?.payload?.temp_numero_os) {
+      const locais = await localDb.getAll<any>("ordens_servico");
+      const temps = locais.filter((o) => o.numero_os === item.payload.temp_numero_os);
+      for (const o of temps) await localDb.delete("ordens_servico", o.id);
+      window.dispatchEvent(new CustomEvent("offline-db-updated-ordens_servico"));
+    }
+    await updatePendingCount();
   };
 
   // Dispara sincronização automática se houver conexão e itens na fila
@@ -267,6 +329,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
           console.log("[OfflineProvider] Executando boot sync diferido em background...");
           const { syncAllTables } = await import("@/lib/offline-sync");
           await syncAllTables();
+          if ((await localDb.getQueue()).length === 0) marcarSincronizado();
           window.dispatchEvent(new CustomEvent("offline-sync-completed"));
         } catch (err) {
           console.error("[OfflineProvider] Erro ao rodar boot sync:", err);
@@ -314,7 +377,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <OfflineContext.Provider
-      value={{ isOnline, pendingCount, syncing, triggerSync, queueItems, recentlySynced, showSyncSuccess }}
+      value={{ isOnline, pendingCount, syncing, triggerSync, queueItems, recentlySynced, showSyncSuccess, failedItems, lastSyncAt, lastError, retryFailed, discardItem }}
     >
       {children}
     </OfflineContext.Provider>

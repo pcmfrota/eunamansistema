@@ -15,6 +15,7 @@ import {
   Droplets,
   Fuel,
   ChevronRight,
+  AlertTriangle,
 } from "lucide-react";
 import { useOffline } from "@/components/offline-provider";
 import { cn } from "@/lib/utils";
@@ -30,7 +31,7 @@ export const CHAVE_ABRIR_OS_PENDENTE = "eunaman_abrir_os_pendente";
 // Rótulos/ícones de item da fila de sincronização — movidos de
 // compat/offline-provider.tsx (Fase 3): são puramente apresentacionais, o
 // provider voltou a ser só estado/contexto.
-function getEntityLabel(entity: string) {
+export function getEntityLabel(entity: string) {
   switch (entity) {
     case "captacao": return "Captação de Água";
     case "os": return "Ordem de Serviço";
@@ -52,7 +53,7 @@ function getEntityLabel(entity: string) {
   }
 }
 
-function getActionLabel(action: string) {
+export function getActionLabel(action: string) {
   switch (action) {
     case "create": return "Novo Registro";
     case "update": return "Alteração";
@@ -78,7 +79,7 @@ function getActionLabel(action: string) {
   }
 }
 
-function getEntityColor(entity: string) {
+export function getEntityColor(entity: string) {
   switch (entity) {
     case "captacao": return "text-blue-400 bg-blue-500/10 border-blue-500/20";
     case "os": return "text-amber-400 bg-amber-500/10 border-amber-500/20";
@@ -97,7 +98,7 @@ function getEntityColor(entity: string) {
   }
 }
 
-function getEntityIcon(entity: string) {
+export function getEntityIcon(entity: string) {
   switch (entity) {
     case "captacao": return <Droplets size={14} />;
     case "os": return <ClipboardList size={14} />;
@@ -115,7 +116,7 @@ function getEntityIcon(entity: string) {
   }
 }
 
-function getItemDescription(item: SyncItem) {
+export function getItemDescription(item: SyncItem) {
   const p: any = item.payload || {};
   if (item.entity === "captacao") {
     if (p.caminhao) return `Caminhão: ${p.caminhao}`;
@@ -154,8 +155,9 @@ function getItemDescription(item: SyncItem) {
  * de sincronização. Substitui o pill/drawer fixos que viviam dentro do próprio
  * compat/offline-provider.tsx (Fase 3) — o provider agora só expõe estado. */
 export function OfflineStatusBadge() {
-  const { isOnline, pendingCount, syncing, triggerSync, queueItems, recentlySynced, showSyncSuccess } = useOffline();
+  const { isOnline, pendingCount, syncing, triggerSync, queueItems, recentlySynced, showSyncSuccess, failedItems } = useOffline();
   const [open, setOpen] = useState(false);
+  const comProblema = failedItems.length > 0;
   const navigate = useNavigate();
 
   // Toque num item pendente de OS: guarda qual OS é (numero_os provisório "OS-OFF-..." pra
@@ -177,11 +179,14 @@ export function OfflineStatusBadge() {
   return (
     <>
       <button
-        onClick={() => setOpen(true)}
-        aria-label="Status de sincronização"
+        // Abre a central de sincronização (tela inteira) — o sheet antigo ficou pequeno demais.
+        onClick={() => navigate("/sincronizacao")}
+        aria-label="Sincronização"
         className={cn(
           "flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-bold",
-          !isOnline
+          comProblema && isOnline && !syncing
+            ? "border-red-500/40 text-red-400 bg-red-500/10"
+            : !isOnline
             ? "border-amber-500/30 text-amber-400 bg-amber-500/10"
             : syncing
             ? "border-blue-500/30 text-blue-400 bg-blue-500/10"
@@ -191,7 +196,9 @@ export function OfflineStatusBadge() {
         )}
         style={{ minHeight: "var(--tap-min)" }}
       >
-        {!isOnline ? (
+        {comProblema && isOnline && !syncing ? (
+          <AlertTriangle size={15} />
+        ) : !isOnline ? (
           <WifiOff size={15} />
         ) : syncing ? (
           <RefreshCw size={15} className="animate-spin" />
@@ -200,8 +207,8 @@ export function OfflineStatusBadge() {
         ) : (
           <Wifi size={15} />
         )}
-        {pendingCount > 0 && (
-          <span className="bg-black/30 px-1.5 py-0.5 rounded-md text-[10px]">{pendingCount}</span>
+        {pendingCount + failedItems.length > 0 && (
+          <span className="bg-black/30 px-1.5 py-0.5 rounded-md text-[10px]">{pendingCount + failedItems.length}</span>
         )}
       </button>
 

@@ -30,6 +30,26 @@ async function safeSyncStore(
     }
   }
 
+  // OS criada offline: mesma lógica do Backlog. A cópia provisória (OS-OFF-xxxx / temp_...)
+  // só continua pendente enquanto o "create" dela existe na fila (inclusive se falhou — aí
+  // fica pra tentar de novo). Depois de enviada, o servidor já tem a OS com o número real e a
+  // cópia provisória ficava pra sempre no aparelho, contando como "não sincronizada".
+  // O site (app/os/NovoModal.tsx) não grava temp_numero_os no payload: se houver qualquer
+  // create de OS sem esse campo na fila, não dá pra saber qual é qual e nada é apagado.
+  let tempOSNaFila: { nums: Set<string>; ambiguo: boolean } | null = null;
+  if (storeName === "ordens_servico") {
+    try {
+      const fila = await localDb.getAll<any>("sync_queue");
+      const creates = fila.filter((q) => q?.entity === "os" && q?.action === "create");
+      tempOSNaFila = {
+        nums: new Set(creates.map((q) => q?.payload?.temp_numero_os).filter(Boolean).map(String)),
+        ambiguo: creates.some((q) => !q?.payload?.temp_numero_os),
+      };
+    } catch {
+      tempOSNaFila = null;
+    }
+  }
+
   // 2. Filtra itens locais para deletar: aqueles que não estão no servidor,
   // mas que NÃO sejam rascunhos ou registros criados offline pendentes de sync.
   const toDelete = localItems.filter((item: any) => {
@@ -43,6 +63,17 @@ async function safeSyncStore(
                       
     const isTempOS = storeName === "ordens_servico" && 
                      (String(item.numero_os).startsWith("OS-OFF-") || String(item.numero_os).startsWith("temp_"));
+
+    // Só apaga quando há prova de que foi enviada (o replay grava sync_os_map_<provisório> com o
+    // número real). Sem essa prova, a cópia fica e aparece na central de sincronização do app.
+    if (isTempOS && tempOSNaFila && !tempOSNaFila.ambiguo && !serverIds.has(item[idField])) {
+      if (tempOSNaFila.nums.has(String(item.numero_os))) return false;
+      try {
+        return typeof window !== "undefined" && !!localStorage.getItem(`sync_os_map_${item.numero_os}`);
+      } catch {
+        return false;
+      }
+    }
 
     return !serverIds.has(item[idField]) && !isPending && !isTempOS;
   });

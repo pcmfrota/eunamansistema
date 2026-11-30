@@ -16,6 +16,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/checklist-mecanicos": "Checklist Mecânico",
   "/os": "Ordens de Serviço",
   "/equipamentos": "Equipamentos (teste)",
+  "/sincronizacao": "Sincronização",
 };
 
 export function AppShell({ children }: { children: ReactNode }) {

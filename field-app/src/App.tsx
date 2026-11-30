@@ -7,6 +7,7 @@ import { AppShell } from "./ui/primitives/AppShell";
 import { LoginScreen } from "./screens/LoginScreen";
 import { MenuScreen } from "./screens/MenuScreen";
 import { EquipamentosScreen } from "./screens/EquipamentosScreen";
+import { SincronizacaoScreen } from "./screens/SincronizacaoScreen";
 import PneusPage from "./modules/pneus/PneusPage";
 import BacklogPage from "./modules/backlog/BacklogPage";
 import CaptacaoPage from "./modules/captacao/CaptacaoPage";
@@ -89,6 +90,7 @@ function Conteudo() {
         <Route path="/checklist-mecanicos" element={<RotaProtegida path="/checklist-mecanicos"><ChecklistMecanicosPage /></RotaProtegida>} />
         <Route path="/os" element={<RotaProtegida path="/os"><OSPage /></RotaProtegida>} />
         <Route path="/equipamentos" element={<EquipamentosScreen />} />
+        <Route path="/sincronizacao" element={<SincronizacaoScreen />} />
         <Route path="*" element={<Navigate to="/menu" replace />} />
       </Routes>
     </AppShell>

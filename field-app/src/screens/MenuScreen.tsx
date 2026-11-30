@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/components/auth-context";
+import { SyncStatusCard } from "../ui/primitives/SyncStatusCard";
 import { Fuel, Truck, Circle, ListChecks, Droplets, Clock, Globe, Gauge, Wrench, ClipboardCheck, Hammer } from "lucide-react";
 
 // 5 módulos de maior uso em campo — mesma prioridade da barra fixa (BottomNav.tsx).
@@ -61,6 +62,10 @@ export function MenuScreen() {
         </button>
       </div>
 
+      <div className="mb-4">
+        <SyncStatusCard />
+      </div>
+
       <div className="space-y-2">
         {prioritarios.map((m) => {
           const Icone = m.icone;
@@ -74,7 +79,7 @@ export function MenuScreen() {
               <div className={`p-2 rounded-xl ${m.cor}`}>
                 <Icone size={18} />
               </div>
-              <span className="font-bold text-sm">{m.nome}</span>
+              <span className="font-bold text-sm text-zinc-100">{m.nome}</span>
             </button>
           );
         })}
@@ -96,7 +101,7 @@ export function MenuScreen() {
               <div className={`p-2 rounded-xl ${m.cor}`}>
                 <Icone size={18} />
               </div>
-              <span className="font-bold text-sm">{m.nome}</span>
+              <span className="font-bold text-sm text-zinc-100">{m.nome}</span>
             </button>
           );
         })}
@@ -109,7 +114,7 @@ export function MenuScreen() {
           <div className="p-2 rounded-xl text-amber-500 bg-amber-500/10">
             <Globe size={18} />
           </div>
-          <span className="font-bold text-sm">Módulos de Escritório</span>
+          <span className="font-bold text-sm text-zinc-100">Módulos de Escritório</span>
         </button>
       </div>
     </div>

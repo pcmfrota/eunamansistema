@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Wrench, Plus, Trash2, Eye, Search, Pencil, CheckCircle2, Camera, FolderOpen, CalendarClock, CheckCheck, ShieldCheck, PlayCircle, Lock, ArrowLeft, X, CloudOff } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
+import { SyncStatusCard } from "../../ui/primitives/SyncStatusCard";
 import { HubCard, OSCard, grupoStatus, dentroDoPeriodo, PERIODOS, ROTULO_VISAO, type VisaoOS, type FiltroPeriodo } from "./OSHub";
 import { useAuth } from "@/components/auth-context";
 import { useOffline } from "@/components/offline-provider";
@@ -972,11 +973,7 @@ export default function OSClient({
             )}
           </div>
 
-          {resumo.naoSincronizadas > 0 && (
-            <p className="flex items-center gap-1.5 text-[11px] font-bold text-amber-400">
-              <CloudOff size={13} /> {resumo.naoSincronizadas} OS ainda não sincronizada{resumo.naoSincronizadas > 1 ? "s" : ""} com o sistema
-            </p>
-          )}
+          <SyncStatusCard />
 
           <div className="space-y-2">
             <p className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Últimas OS</p>
