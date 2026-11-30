@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Wrench, ChevronRight, Plus, Trash2, Eye, Search, Pencil, CheckCircle2, Camera } from "lucide-react";
+import { Wrench, Plus, Trash2, Eye, Search, Pencil, CheckCircle2, Camera, FolderOpen, CalendarClock, CheckCheck, ShieldCheck, PlayCircle, Lock, ArrowLeft, X, CloudOff } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { HubCard, OSCard, grupoStatus, dentroDoPeriodo, PERIODOS, ROTULO_VISAO, type VisaoOS, type FiltroPeriodo } from "./OSHub";
 import { useAuth } from "@/components/auth-context";
 import { useOffline } from "@/components/offline-provider";
 import { localDb, deserializeToFormData } from "@/lib/offline-db";
@@ -11,7 +13,6 @@ import { BottomSheet } from "../../ui/primitives/BottomSheet";
 import { CHAVE_ABRIR_OS_PENDENTE } from "../../ui/primitives/OfflineSyncSheet";
 import { ActionSheet, ActionSheetItem } from "../../ui/primitives/ActionSheet";
 import { ConfirmDialog } from "../../ui/primitives/ConfirmDialog";
-import { SegmentedTabs } from "../../ui/primitives/SegmentedTabs";
 import { EmptyState } from "../../ui/primitives/EmptyState";
 import { Fab } from "../../ui/primitives/Fab";
 import { useToast } from "../../ui/primitives/Toast";
@@ -282,7 +283,22 @@ export default function OSClient({
 
   const [ordens, setOrdens] = useState<any[]>(ordensIniciais);
   const [busca, setBusca] = useState("");
-  const [aba, setAba] = useState<"lista" | "validacao">("lista");
+  // Tela atual vai na URL (#/os?v=aberta) — o botão voltar do Android volta pros cards.
+  const [params, setParams] = useSearchParams();
+  const visaoUrl = params.get("v") as VisaoOS | null;
+  const visao: VisaoOS = visaoUrl && ["aberta", "programado", "fechada", "validacao"].includes(visaoUrl) ? visaoUrl : "hub";
+  const [periodo, setPeriodo] = useState<FiltroPeriodo>("todas");
+  const irPara = (v: VisaoOS) => {
+    setBusca("");
+    setPeriodo("todas");
+    if (v === "hub") setParams({});
+    else setParams({ v });
+  };
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setAgora(Date.now()), 60000);
+    return () => clearInterval(t);
+  }, []);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(blankForm());
@@ -368,12 +384,48 @@ export default function OSClient({
 
   const pendentesValidacao = useMemo(() => ordens.filter((o) => podeAprovarEstaOS(o)), [ordens, role]);
 
+  const porGrupo = useMemo(() => {
+    const g = { aberta: [] as any[], programado: [] as any[], fechada: [] as any[] };
+    ordens.forEach((o) => {
+      const k = grupoStatus(o);
+      if (k !== "outra") g[k].push(o);
+    });
+    return g;
+  }, [ordens]);
+
+  const resumo = useMemo(() => {
+    const hojeIni = new Date(agora);
+    hojeIni.setHours(0, 0, 0, 0);
+    const amanhaIni = hojeIni.getTime() + 86400000;
+    const mesIni = new Date(hojeIni.getFullYear(), hojeIni.getMonth(), 1).getTime();
+    const dt = (v?: string) => (v ? new Date(v).getTime() : NaN);
+    return {
+      abertasMais24h: porGrupo.aberta.filter((o) => agora - dt(o.data_abertura) > 24 * 3600000).length,
+      programadasHoje: porGrupo.programado.filter((o) => dt(o.data_abertura) >= hojeIni.getTime() && dt(o.data_abertura) < amanhaIni).length,
+      fechadasHoje: porGrupo.fechada.filter((o) => dt(o.data_fechamento) >= hojeIni.getTime()).length,
+      fechadasMes: porGrupo.fechada.filter((o) => dt(o.data_fechamento) >= mesIni).length,
+      naoSincronizadas: ordens.filter((o) => o._isPendingSync).length,
+    };
+  }, [porGrupo, ordens, agora]);
+
   const listaFiltrada = useMemo(() => {
-    const base = aba === "validacao" ? pendentesValidacao : ordens;
+    if (visao === "hub") return [];
+    const base = visao === "validacao" ? pendentesValidacao : porGrupo[visao];
+    const termo = busca.trim().toLowerCase();
+    const dataRef = (o: any): string => (visao === "fechada" ? o.data_fechamento || o.data_abertura : o.data_abertura) || "";
     return [...base]
-      .filter((o) => !busca || (o.placa || "").toLowerCase().includes(busca.toLowerCase()) || (o.numero_os || "").toLowerCase().includes(busca.toLowerCase()))
-      .sort((a, b) => (b.data_abertura || "").localeCompare(a.data_abertura || ""));
-  }, [ordens, pendentesValidacao, aba, busca]);
+      .filter((o) => !termo || [o.placa, o.numero_os, o.modulo, o.motivo, o.local].some((c) => String(c || "").toLowerCase().includes(termo)))
+      .filter((o) => dentroDoPeriodo(dataRef(o), periodo, new Date(agora)))
+      // Programadas: a mais próxima primeiro; abertas: a mais antiga (mais urgente) primeiro; fechadas/validação: a mais recente.
+      .sort((a, b) =>
+        visao === "programado" || visao === "aberta" ? dataRef(a).localeCompare(dataRef(b)) : dataRef(b).localeCompare(dataRef(a))
+      );
+  }, [porGrupo, pendentesValidacao, visao, busca, periodo, agora]);
+
+  const recentes = useMemo(
+    () => [...ordens].sort((a, b) => (b.data_abertura || "").localeCompare(a.data_abertura || "")).slice(0, 5),
+    [ordens]
+  );
 
   // ── Ponte nativa da câmera (EunamanCamera) — serviço único em lib/nativeCamera.ts ──
   const { openCamera: abrirCameraNativa } = useNativeCamera("eunaman_os_active_photo_field", (alvo, compressed) => {
@@ -459,16 +511,16 @@ export default function OSClient({
     abrirCameraNativa(alvo, () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info"), { max });
   };
 
-  const abrirNovo = () => {
+  const abrirNovo = (preset?: Partial<ReturnType<typeof blankForm>>) => {
     setEditingId(null);
-    const novoForm = blankForm();
+    const novoForm = { ...blankForm(), ...(preset || {}) };
     setForm(novoForm);
     setCargoExpandido(null);
     setDescricaoExpandida(indexPrimeiraDescricaoIncompleta(novoForm.descricoes_atividade));
     setSheetOpen(true);
   };
 
-  const abrirEdicao = async (o: any) => {
+  const abrirEdicao = async (o: any, preset?: Partial<ReturnType<typeof blankForm>>) => {
     setEditingId(o.id);
     setCargoExpandido(null);
     let fotosExtra: any = {};
@@ -538,6 +590,7 @@ export default function OSClient({
       cargos: cargosSalvos,
       cargosPulados: cargosPuladosSalvos,
       fotos: fotosExtra.fotos || o.fotos || [],
+      ...(preset || {}),
     });
     setDescricaoExpandida(indexPrimeiraDescricaoIncompleta(descricoesSalvas));
     setSheetOpen(true);
@@ -825,6 +878,12 @@ export default function OSClient({
 
   const actionSheetItems: ActionSheetItem[] = actionItem
     ? [
+        ...(podeCriar && grupoStatus(actionItem) === "programado"
+          ? [{ key: "iniciar", label: "Iniciar manutenção (abrir OS)", icon: PlayCircle, onSelect: () => abrirEdicao(actionItem, { status: "Aberta", data_abertura: getCurrentLocalDatetime() }) } as ActionSheetItem]
+          : []),
+        ...(podeCriar && grupoStatus(actionItem) === "aberta"
+          ? [{ key: "fechar", label: "Fechar OS", icon: Lock, onSelect: () => abrirEdicao(actionItem, { status: "Fechada", data_fechamento: getCurrentLocalDatetime() }) } as ActionSheetItem]
+          : []),
         { key: "ver", label: "Ver Ficha / Compartilhar", icon: Eye, onSelect: () => abrirVisualizacao(actionItem) },
         ...(podeCriar ? [{ key: "editar", label: "Editar", icon: Pencil, onSelect: () => abrirEdicao(actionItem) } as ActionSheetItem] : []),
         ...(podeAprovarEstaOS(actionItem)
@@ -837,55 +896,161 @@ export default function OSClient({
     : [];
 
   return (
-    <div className="min-h-full p-4 space-y-3 pb-24">
-      <SegmentedTabs
-        items={[
-          { key: "lista", label: "Lista" },
-          ...(podeAprovar ? [{ key: "validacao", label: `Validação${pendentesValidacao.length > 0 ? ` (${pendentesValidacao.length})` : ""}` }] : []),
-        ]}
-        value={aba}
-        onChange={(v) => setAba(v as "lista" | "validacao")}
-      />
+    <div className="min-h-full p-4 space-y-4 pb-28">
+      {visao === "hub" ? (
+        <>
+          {!isOnline && (
+            <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs font-bold text-amber-300">
+              <CloudOff size={14} className="shrink-0" /> Sem conexão — o que você lançar fica salvo no aparelho e sobe sozinho quando a internet voltar.
+            </div>
+          )}
 
-      <div className="flex items-center gap-2 px-3.5 py-3 rounded-xl border border-zinc-800 bg-zinc-900">
-        <Search size={16} className="text-zinc-500" />
-        <input
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar placa ou nº da OS..."
-          className="flex-1 bg-transparent text-sm font-semibold text-zinc-100 outline-none placeholder:text-zinc-600"
-        />
-      </div>
-
-      {listaFiltrada.length === 0 ? (
-        <EmptyState icon={Wrench} title="Nenhuma OS encontrada" description="Toque em Nova OS para abrir uma ordem de serviço." />
-      ) : (
-        <div className="space-y-2">
-          {listaFiltrada.map((o) => (
-            <ListRow
-              key={o.id}
-              icon={<Wrench size={18} />}
-              title={`${o.numero_os || "—"} · ${o.placa}`}
-              subtitle={(o.data_abertura || "").slice(0, 10).split("-").reverse().join("/")}
-              badge={
-                <span className={`text-[9px] font-black uppercase tracking-wide ${statusColor(o.status)}`}>
-                  {o.status || "Aberta"}
-                  {o.aprovado === false ? ` · Pendente${o.aprovado_pcm === false ? " PCM" : ""}${o.aprovado_supervisor === false ? " Supervisor" : ""}` : ""}
-                </span>
-              }
-              onClick={() => {
-                setActionItem(o);
-                // Já começa a buscar/comprimir a ficha assim que o ActionSheet abre — ganha o
-                // tempo de reação do usuário até ele de fato tocar em "Ver Ficha".
-                prefetchFichaDados(o);
-              }}
-              rightSlot={<ChevronRight size={16} className="text-zinc-600" />}
+          <div className="grid grid-cols-2 gap-3">
+            {podeCriar && <HubCard icon={Plus} titulo="Nova OS" detalhe="Abrir ordem de serviço" cor="" destaque onClick={() => abrirNovo()} />}
+            <HubCard
+              icon={FolderOpen}
+              titulo="Abertas"
+              valor={porGrupo.aberta.length}
+              detalhe={resumo.abertasMais24h ? `${resumo.abertasMais24h} há mais de 24 h` : "Em manutenção agora"}
+              cor="bg-orange-500/15 text-orange-400"
+              onClick={() => irPara("aberta")}
             />
-          ))}
-        </div>
-      )}
+            <HubCard
+              icon={CalendarClock}
+              titulo="Programadas"
+              valor={porGrupo.programado.length}
+              detalhe={resumo.programadasHoje ? `${resumo.programadasHoje} para hoje` : "Manutenções agendadas"}
+              cor="bg-violet-500/15 text-violet-400"
+              onClick={() => irPara("programado")}
+            />
+            <HubCard
+              icon={CheckCheck}
+              titulo="Fechadas"
+              valor={porGrupo.fechada.length}
+              detalhe={`${resumo.fechadasHoje} hoje · ${resumo.fechadasMes} no mês`}
+              cor="bg-emerald-500/15 text-emerald-400"
+              onClick={() => irPara("fechada")}
+            />
+            {podeAprovar && (
+              <div className={podeCriar ? "col-span-2" : ""}>
+              <HubCard
+                icon={ShieldCheck}
+                titulo="Validação"
+                valor={pendentesValidacao.length}
+                detalhe="Aguardando sua aprovação"
+                cor="bg-sky-500/15 text-sky-400"
+                onClick={() => irPara("validacao")}
+              />
+              </div>
+            )}
+          </div>
 
-      {podeCriar && aba === "lista" && <Fab onClick={abrirNovo} icon={<Plus size={20} />} label="Nova OS" />}
+          {resumo.naoSincronizadas > 0 && (
+            <p className="flex items-center gap-1.5 text-[11px] font-bold text-amber-400">
+              <CloudOff size={13} /> {resumo.naoSincronizadas} OS ainda não sincronizada{resumo.naoSincronizadas > 1 ? "s" : ""} com o sistema
+            </p>
+          )}
+
+          <div className="space-y-2">
+            <p className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Últimas OS</p>
+            {recentes.length === 0 ? (
+              <EmptyState icon={Wrench} title="Nenhuma OS ainda" description="Toque em Nova OS para abrir a primeira ordem de serviço." />
+            ) : (
+              recentes.map((o) => (
+                <OSCard
+                  key={o.id}
+                  o={o}
+                  agora={agora}
+                  onClick={() => {
+                    setActionItem(o);
+                    prefetchFichaDados(o);
+                  }}
+                />
+              ))
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => irPara("hub")}
+              aria-label="Voltar para os cards"
+              className="flex items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300 active:bg-zinc-800"
+              style={{ minWidth: 44, minHeight: 44 }}
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="min-w-0">
+              <p className="text-base font-black text-zinc-50 leading-tight">{ROTULO_VISAO[visao]}</p>
+              <p className="text-[11px] font-semibold text-zinc-500">
+                {listaFiltrada.length} {listaFiltrada.length === 1 ? "ordem" : "ordens"}
+                {visao === "aberta" && resumo.abertasMais24h > 0 ? ` · ${resumo.abertasMais24h} há mais de 24 h` : ""}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 px-3.5 py-3 rounded-xl border border-zinc-800 bg-zinc-900">
+            <Search size={16} className="text-zinc-500" />
+            <input
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar placa, nº da OS, módulo ou motivo..."
+              className="flex-1 min-w-0 bg-transparent text-sm font-semibold text-zinc-100 outline-none placeholder:text-zinc-600"
+            />
+            {busca && (
+              <button type="button" onClick={() => setBusca("")} aria-label="Limpar busca" className="text-zinc-500">
+                <X size={16} />
+              </button>
+            )}
+          </div>
+
+          <div className="flex gap-2 overflow-x-auto -mx-1 px-1">
+            {PERIODOS.map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => setPeriodo(p.key)}
+                className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border ${
+                  periodo === p.key ? "bg-amber-600 border-amber-500 text-white" : "bg-zinc-900 border-zinc-800 text-zinc-400"
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          {listaFiltrada.length === 0 ? (
+            <EmptyState
+              icon={Wrench}
+              title={busca || periodo !== "todas" ? "Nada encontrado com esse filtro" : "Nenhuma OS aqui"}
+              description={visao === "aberta" ? "Toque em Nova OS para abrir uma ordem de serviço." : visao === "programado" ? "Toque em Programar OS para agendar uma manutenção." : undefined}
+            />
+          ) : (
+            <div className="space-y-2">
+              {listaFiltrada.map((o) => (
+                <OSCard
+                  key={o.id}
+                  o={o}
+                  agora={agora}
+                  onClick={() => {
+                    setActionItem(o);
+                    // Já começa a buscar/comprimir a ficha assim que o ActionSheet abre — ganha o
+                    // tempo de reação do usuário até ele de fato tocar em "Ver Ficha".
+                    prefetchFichaDados(o);
+                  }}
+                />
+              ))}
+            </div>
+          )}
+
+          {podeCriar && visao === "aberta" && <Fab onClick={() => abrirNovo()} icon={<Plus size={20} />} label="Nova OS" />}
+          {podeCriar && visao === "programado" && (
+            <Fab onClick={() => abrirNovo({ status: "Programado" })} icon={<CalendarClock size={20} />} label="Programar OS" />
+          )}
+        </>
+      )}
 
       {/* ─── FORMULÁRIO ─── */}
       <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={editingId ? "Editar OS" : "Nova OS"} fullHeight>
@@ -902,7 +1067,7 @@ export default function OSClient({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelCls}>Início Manutenção *</label>
+              <label className={labelCls}>{form.status === "Programado" ? "Data programada *" : "Início Manutenção *"}</label>
               <input
                 type="datetime-local"
                 value={form.data_abertura}
