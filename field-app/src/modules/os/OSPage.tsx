@@ -45,17 +45,20 @@ export default function OSPage() {
   const [colaboradores, setColaboradores] = useState<any[]>([]);
   const [ordens, setOrdens] = useState<any[]>([]);
   const [motivos, setMotivos] = useState<string[]>([]);
+  // Backlog da frota: a OS mostra os itens pendentes da placa escolhida pra fechar junto.
+  const [backlogs, setBacklogs] = useState<any[]>([]);
 
   useEffect(() => {
     let active = true;
 
     const loadData = async () => {
       try {
-        const stores = await localDb.getManyStores<{ equipamentos: any[]; colaboradores: any[]; ordens_servico: any[]; aux_config: any[] }>([
+        const stores = await localDb.getManyStores<{ equipamentos: any[]; colaboradores: any[]; ordens_servico: any[]; aux_config: any[]; backlog: any[] }>([
           "equipamentos",
           "colaboradores",
           "ordens_servico",
           "aux_config",
+          "backlog",
         ]);
 
         if (active) {
@@ -63,24 +66,27 @@ export default function OSPage() {
           setColaboradores(stores.colaboradores || []);
           setOrdens(stores.ordens_servico || []);
           setMotivos(buildMotivos(stores.ordens_servico || [], stores.aux_config || []));
+          setBacklogs(stores.backlog || []);
           setLoading(false);
         }
 
         if (isOnline) {
           const { syncTables } = await import("@/lib/offline-sync");
-          const syncSuccess = await syncTables(["equipamentos", "colaboradores", "ordens_servico", "aux_config"]);
+          const syncSuccess = await syncTables(["equipamentos", "colaboradores", "ordens_servico", "aux_config", "backlog"]);
           if (syncSuccess) {
-            const fresh = await localDb.getManyStores<{ equipamentos: any[]; colaboradores: any[]; ordens_servico: any[]; aux_config: any[] }>([
+            const fresh = await localDb.getManyStores<{ equipamentos: any[]; colaboradores: any[]; ordens_servico: any[]; aux_config: any[]; backlog: any[] }>([
               "equipamentos",
               "colaboradores",
               "ordens_servico",
               "aux_config",
+              "backlog",
             ]);
             if (active) {
               setEquipamentos(buildEquipamentos(fresh.equipamentos || []));
               setColaboradores(fresh.colaboradores || []);
               setOrdens(fresh.ordens_servico || []);
               setMotivos(buildMotivos(fresh.ordens_servico || [], fresh.aux_config || []));
+              setBacklogs(fresh.backlog || []);
             }
           }
         }
@@ -94,10 +100,12 @@ export default function OSPage() {
 
     window.addEventListener("offline-sync-completed", loadData);
     window.addEventListener("offline-db-updated-ordens_servico", loadData);
+    window.addEventListener("offline-db-updated-backlog", loadData);
     return () => {
       active = false;
       window.removeEventListener("offline-sync-completed", loadData);
       window.removeEventListener("offline-db-updated-ordens_servico", loadData);
+      window.removeEventListener("offline-db-updated-backlog", loadData);
     };
   }, [isOnline]);
 
@@ -109,5 +117,5 @@ export default function OSPage() {
     );
   }
 
-  return <OSClient equipamentos={equipamentos} colaboradores={colaboradores} ordensIniciais={ordens} motivos={motivos} />;
+  return <OSClient equipamentos={equipamentos} colaboradores={colaboradores} ordensIniciais={ordens} motivos={motivos} backlogs={backlogs} />;
 }

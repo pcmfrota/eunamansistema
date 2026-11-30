@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Wrench, Plus, Trash2, Eye, Search, Pencil, CheckCircle2, Camera, FolderOpen, CalendarClock, CheckCheck, ShieldCheck, PlayCircle, Lock, ArrowLeft, X, CloudOff } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { SyncStatusCard } from "../../ui/primitives/SyncStatusCard";
+import { BacklogPendentesCard, backlogsDaPlaca, textoBacklog } from "./BacklogPendentes";
+import { encerrarBacklogs } from "../backlog/actions";
 import { HubCard, OSCard, grupoStatus, dentroDoPeriodo, PERIODOS, ROTULO_VISAO, type VisaoOS, type FiltroPeriodo } from "./OSHub";
 import { useAuth } from "@/components/auth-context";
 import { useOffline } from "@/components/offline-provider";
@@ -54,6 +56,8 @@ type DescricaoAtividadeForm = {
   mecanico_nome: string;
   mecanico_matricula: string;
   mecanico_assinatura: string;
+  /** Descrição criada a partir de um item de backlog fechado nesta OS. */
+  backlog_id?: string;
 };
 const blankDescricaoAtividade = (): DescricaoAtividadeForm => ({
   descricao: "",
@@ -92,7 +96,7 @@ function FotoSlot({ label, url, onCapture, onClear }: { label: string; url?: str
     <button
       type="button"
       onClick={url ? onClear : onCapture}
-      className="aspect-video rounded-xl border border-dashed border-zinc-700 bg-zinc-900 flex flex-col items-center justify-center gap-1 overflow-hidden relative"
+      className="w-full h-28 rounded-xl border border-dashed border-zinc-700 bg-zinc-900 flex flex-col items-center justify-center gap-1 overflow-hidden relative"
     >
       {url ? (
         <img src={url} className="w-full h-full object-cover" />
@@ -236,6 +240,8 @@ function blankForm() {
     cargos: blankCargos(),
     cargosPulados: [] as string[],
     fotos: [] as string[],
+    /** Itens de backlog da placa que esta OS resolve — encerrados ao salvar. */
+    backlogs_fechar: [] as string[],
   };
 }
 
@@ -244,7 +250,9 @@ export default function OSClient({
   colaboradores,
   ordensIniciais,
   motivos = [],
+  backlogs = [],
 }: {
+  backlogs?: any[];
   equipamentos: any[];
   colaboradores: any[];
   ordensIniciais: any[];
@@ -642,6 +650,7 @@ export default function OSClient({
       cargos: cargosSalvos,
       cargosPulados: cargosPuladosSalvos,
       fotos: fotosExtra.fotos || o.fotos || [],
+      backlogs_fechar: [],
       ...(preset || {}),
     });
     setDescricaoExpandida(indexPrimeiraDescricaoIncompleta(descricoesSalvas));
@@ -701,7 +710,82 @@ export default function OSClient({
 
   const onSelecionarPlaca = (equipamentoId: string) => {
     const eq = equipamentos.find((e) => e.id === equipamentoId);
-    setForm((p) => ({ ...p, equipamento_id: equipamentoId, placa: eq?.placa || "", modulo: eq?.modulo || "", operacao_tipo: eq?.categoria || "" }));
+    setForm((p) => {
+      // Trocou de placa: os backlogs marcados eram da placa anterior — sai deles e das descrições geradas.
+      const semBacklog = p.descricoes_atividade.filter((d) => !d.backlog_id);
+      return {
+        ...p, equipamento_id: equipamentoId, placa: eq?.placa || "", modulo: eq?.modulo || "", operacao_tipo: eq?.categoria || "",
+        backlogs_fechar: [],
+        descricoes_atividade: p.backlogs_fechar.length ? (semBacklog.length ? semBacklog : [blankDescricaoAtividade()]) : p.descricoes_atividade,
+      };
+    });
+  };
+
+  // ── Backlog pendente da placa ─────────────────────────────────────────────
+  const backlogsPendentes = useMemo(
+    () => backlogsDaPlaca(backlogs, form.equipamento_id, form.placa),
+    [backlogs, form.equipamento_id, form.placa]
+  );
+  const fecharBacklogNaOS = (b: any, horaInicio: string, horaFim: string) => {
+    const id = String(b.id);
+    setForm((p) => {
+      if (p.backlogs_fechar.includes(id)) return p;
+      const bloco: DescricaoAtividadeForm = { ...blankDescricaoAtividade(), descricao: `[Backlog] ${textoBacklog(b)}`, hora_inicio: horaInicio, hora_fim: horaFim, backlog_id: id };
+      const arr = [...p.descricoes_atividade];
+      // Reaproveita o primeiro bloco se ainda estiver em branco.
+      const vazio = arr.findIndex((d) => !d.descricao.trim() && !d.hora_inicio && !d.hora_fim && !d.foto && !d.backlog_id);
+      if (vazio >= 0) arr[vazio] = { ...arr[vazio], ...bloco, mecanico_nome: arr[vazio].mecanico_nome, mecanico_matricula: arr[vazio].mecanico_matricula, mecanico_assinatura: arr[vazio].mecanico_assinatura };
+      else arr.push(bloco);
+      return { ...p, descricoes_atividade: arr, backlogs_fechar: [...p.backlogs_fechar, id] };
+    });
+    setDescricaoExpandida(null);
+    toast.show("Item adicionado à OS — será encerrado ao salvar.", "success");
+  };
+  const desfazerBacklogNaOS = (b: any) => {
+    const id = String(b.id);
+    setForm((p) => {
+      const arr = p.descricoes_atividade.filter((d) => d.backlog_id !== id);
+      return { ...p, descricoes_atividade: arr.length ? arr : [blankDescricaoAtividade()], backlogs_fechar: p.backlogs_fechar.filter((x) => x !== id) };
+    });
+  };
+
+  // Ao terminar de digitar o horímetro/KM, já pede a foto do painel (uma vez por campo).
+  const fotoPedidaRef = useRef<Set<string>>(new Set());
+  const pedirFotoSeFaltar = (campo: "foto_horimetro" | "foto_km", valor: string) => {
+    if (!valor.trim() || form[campo] || fotoPedidaRef.current.has(campo)) return;
+    fotoPedidaRef.current.add(campo);
+    abrirCamera(campo);
+  };
+  useEffect(() => {
+    if (sheetOpen) fotoPedidaRef.current = new Set();
+  }, [sheetOpen]);
+
+  // Encerra no backlog os itens fechados nesta OS (online direto; offline vai pra fila).
+  const encerrarBacklogsDaOS = async (numeroOS: string) => {
+    const ids = form.backlogs_fechar;
+    if (!ids.length) return;
+    const dataConclusao = (form.data_fechamento || form.data_abertura || getCurrentLocalDatetime()).slice(0, 10);
+    const itens = backlogs.filter((b) => ids.includes(String(b.id)));
+    const encerrado = (b: any) => ({ ...b, status: "ENCERRADO", os: numeroOS, data_conclusao: dataConclusao });
+    try {
+      const realIds = ids.filter((id) => !id.startsWith("temp_"));
+      if (isOnline && realIds.length === ids.length) {
+        const res = await encerrarBacklogs(ids, numeroOS, dataConclusao);
+        if (res && "error" in res) throw new Error(res.error);
+        for (const b of itens) await localDb.put("backlog", encerrado(b));
+      } else {
+        for (const b of itens) {
+          const { _isPendingSync, ...limpo } = b;
+          await localDb.addToQueue("backlog", "update", encerrado(limpo));
+          await localDb.put("backlog", { ...encerrado(b), _isPendingSync: true });
+        }
+        window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
+      }
+      window.dispatchEvent(new CustomEvent("offline-db-updated-backlog"));
+      toast.show(`${ids.length} ${ids.length === 1 ? "item do backlog encerrado" : "itens do backlog encerrados"}.`, "success");
+    } catch (err: any) {
+      toast.show("OS salva, mas não foi possível encerrar o backlog: " + (err?.message || String(err)), "error");
+    }
   };
 
   const horasManutencao = useMemo(() => {
@@ -826,6 +910,7 @@ export default function OSClient({
         await localDb.put("ordens_servico", saved);
         setOrdens((prev) => (editingId ? prev.map((o) => (o.id === editingId ? saved : o)) : [saved, ...prev]));
         toast.show(editingId ? "OS atualizada!" : "OS criada!", "success");
+        await encerrarBacklogsDaOS(saved.numero_os);
       } else if (editingId) {
         const current = ordens.find((o) => o.id === editingId);
         // fields.descricoes_atividade é uma STRING (JSON.stringify, ver buildFields — é o
@@ -844,6 +929,7 @@ export default function OSClient({
         setOrdens((prev) => prev.map((o) => (o.id === editingId ? updated : o)));
         window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
         toast.show("OS atualizada offline — sincroniza quando a conexão voltar.", "success");
+        await encerrarBacklogsDaOS(current?.numero_os || "");
       } else {
         const tempId = `temp_os_${Date.now()}`;
         const tempNum = `OS-OFF-${Math.floor(Math.random() * 9000) + 1000}`;
@@ -863,6 +949,7 @@ export default function OSClient({
         setOrdens((prev) => [optimistic, ...prev]);
         window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
         toast.show("OS criada offline — sincroniza quando a conexão voltar.", "success");
+        await encerrarBacklogsDaOS(tempNum);
       }
       window.dispatchEvent(new CustomEvent("offline-db-updated-ordens_servico"));
       setSheetOpen(false);
@@ -1126,68 +1213,89 @@ export default function OSClient({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={labelCls}>{form.status === "Programado" ? "Data programada *" : "Início Manutenção *"}</label>
-              <input
-                type="datetime-local"
-                value={form.data_abertura}
-                onChange={(e) => setForm((p) => ({ ...p, data_abertura: e.target.value }))}
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className={labelCls}>Fechamento</label>
-              <input
-                type="datetime-local"
-                value={form.data_fechamento}
-                onChange={(e) => setForm((p) => ({ ...p, data_fechamento: e.target.value, status: e.target.value ? "Fechada" : p.status }))}
-                className={inputCls}
-              />
-            </div>
+          {/* Um campo abaixo do outro (lado a lado ficava apertado no celular). */}
+          <div>
+            <label className={labelCls}>{form.status === "Programado" ? "Data programada *" : "Início Manutenção *"}</label>
+            <input
+              type="datetime-local"
+              value={form.data_abertura}
+              onChange={(e) => setForm((p) => ({ ...p, data_abertura: e.target.value }))}
+              className={inputCls}
+            />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={labelCls}>Status *</label>
-              <select value={form.status} onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))} className={inputCls}>
-                {STATUS_OPTIONS.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>Placa *</label>
-              <SearchableSelect value={form.equipamento_id} onChange={onSelecionarPlaca} options={placasOptions} placeholder="Selecione o equipamento..." />
-            </div>
+          <div>
+            <label className={labelCls}>Fechamento</label>
+            <input
+              type="datetime-local"
+              value={form.data_fechamento}
+              onChange={(e) => setForm((p) => ({ ...p, data_fechamento: e.target.value, status: e.target.value ? "Fechada" : p.status }))}
+              className={inputCls}
+            />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={labelCls}>Horímetro</label>
-              <input type="number" step="0.1" value={form.horimetro} onChange={(e) => setForm((p) => ({ ...p, horimetro: e.target.value }))} className={inputCls} />
-            </div>
-            <div>
-              <label className={labelCls}>KM</label>
-              <input type="number" step="0.1" value={form.km} onChange={(e) => setForm((p) => ({ ...p, km: e.target.value }))} className={inputCls} />
-            </div>
+          <div>
+            <label className={labelCls}>Status *</label>
+            <select value={form.status} onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))} className={inputCls}>
+              {STATUS_OPTIONS.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={labelCls}>Operação (Tipo)</label>
-              <input value={form.operacao_tipo} onChange={(e) => setForm((p) => ({ ...p, operacao_tipo: e.target.value }))} className={inputCls} />
-            </div>
-            <div>
-              <label className={labelCls}>Local da Atividade</label>
-              <input value={form.local} onChange={(e) => setForm((p) => ({ ...p, local: e.target.value }))} className={inputCls} />
-            </div>
+          <div>
+            <label className={labelCls}>Placa *</label>
+            <SearchableSelect value={form.equipamento_id} onChange={onSelecionarPlaca} options={placasOptions} placeholder="Selecione o equipamento..." />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <FotoSlot label="Foto Horímetro" url={form.foto_horimetro} onCapture={() => abrirCamera("foto_horimetro")} onClear={() => setForm((p) => ({ ...p, foto_horimetro: "" }))} />
-            <FotoSlot label="Foto KM" url={form.foto_km} onCapture={() => abrirCamera("foto_km")} onClear={() => setForm((p) => ({ ...p, foto_km: "" }))} />
+          {/* Horímetro e KM com a foto do painel logo abaixo — ao terminar de digitar, a câmera abre sozinha. */}
+          <div className="space-y-2">
+            <label className={labelCls}>Horímetro</label>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.1"
+              value={form.horimetro}
+              onChange={(e) => setForm((p) => ({ ...p, horimetro: e.target.value }))}
+              onBlur={(e) => pedirFotoSeFaltar("foto_horimetro", e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+              className={inputCls}
+            />
+            <FotoSlot label="Foto do horímetro" url={form.foto_horimetro} onCapture={() => abrirCamera("foto_horimetro")} onClear={() => setForm((p) => ({ ...p, foto_horimetro: "" }))} />
           </div>
+
+          <div className="space-y-2">
+            <label className={labelCls}>KM</label>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.1"
+              value={form.km}
+              onChange={(e) => setForm((p) => ({ ...p, km: e.target.value }))}
+              onBlur={(e) => pedirFotoSeFaltar("foto_km", e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+              className={inputCls}
+            />
+            <FotoSlot label="Foto do KM" url={form.foto_km} onCapture={() => abrirCamera("foto_km")} onClear={() => setForm((p) => ({ ...p, foto_km: "" }))} />
+          </div>
+
+          <div>
+            <label className={labelCls}>Operação (Tipo)</label>
+            <input value={form.operacao_tipo} onChange={(e) => setForm((p) => ({ ...p, operacao_tipo: e.target.value }))} className={inputCls} />
+          </div>
+
+          <div>
+            <label className={labelCls}>Local da Atividade</label>
+            <input value={form.local} onChange={(e) => setForm((p) => ({ ...p, local: e.target.value }))} className={inputCls} />
+          </div>
+
+          <BacklogPendentesCard
+            pendentes={backlogsPendentes}
+            selecionados={form.backlogs_fechar}
+            onFechar={fecharBacklogNaOS}
+            onDesfazer={desfazerBacklogNaOS}
+            inputCls={inputCls}
+          />
 
           {/* Descrições da atividade — lista repetível, cada bloco com horário inicial/final
               e foto própria (sem limite de quantidade) */}
