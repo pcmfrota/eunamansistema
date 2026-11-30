@@ -374,7 +374,8 @@ export default function LubrificacaoClient({
             <SearchableSelect value={form.placa} onChange={onSelecionarPlaca} options={placasOptions} placeholder="Selecione o equipamento..." />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          {/* Data numa linha e Início/Fim na outra: lado a lado, o horário era cortado ("07:0"). */}
+          <div className="grid grid-cols-1 gap-3">
             <div>
               <label className={labelCls}>Data</label>
               <input type="date" value={form.data_registro.slice(0, 10)} onChange={(e) => setForm((p) => ({ ...p, data_registro: e.target.value }))} className={inputCls} />

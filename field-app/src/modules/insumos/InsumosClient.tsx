@@ -157,6 +157,8 @@ export default function InsumosClient({
   useVoltarFecha(view !== "hub", () => setView("hub"));
   const [busca, setBusca] = useState("");
   const [fichaAtiva, setFichaAtiva] = useState<FichaCompleta | null>(null);
+  // Ficha aberta: voltar do Android fecha a ficha (volta pros Comboios) antes de sair do módulo.
+  useVoltarFecha(!!fichaAtiva, () => setFichaAtiva(null));
   const [carregandoId, setCarregandoId] = useState<string | null>(null);
   const [comboioMenu, setComboioMenu] = useState<Comboio | null>(null);
   const [comboioEstoque, setComboioEstoque] = useState<Comboio | null>(null);

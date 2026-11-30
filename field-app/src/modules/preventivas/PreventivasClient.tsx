@@ -380,11 +380,13 @@ export default function PreventivasClient({
                   const proxima = p.ultimo_horimetro + p.intervalo_horas;
                   const falta = proxima - p.horimetro_atual;
                   const Icon = STATUS_ICON[status];
+                  // Soma de decimais gerava "-41.799999999…" — formata em pt-BR com no máximo 1 casa.
+                  const fmtH = (v: number) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
                   return (
                     <ListRow
                       key={p.id}
                       title={p.equipamentos?.placa || p.equipamento_id}
-                      subtitle={`Atual: ${p.horimetro_atual} · Próxima: ${proxima} · Falta: ${falta}`}
+                      subtitle={`Atual: ${fmtH(p.horimetro_atual)} · Próxima: ${fmtH(proxima)} · Falta: ${fmtH(falta)}`}
                       badge={
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase flex items-center gap-1 ${STATUS_BADGE[status]}`}>
                           <Icon size={10} /> {status}

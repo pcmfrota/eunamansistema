@@ -4,6 +4,19 @@ import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { useVoltarFecha } from "../../lib/backStack";
 
+// Trava de rolagem da página com contador: com duas janelas abertas (ex.: confirmação por cima
+// do formulário) fechando juntas, guardar/restaurar o "overflow anterior" de cada uma deixava a
+// página travada (sem rolar) dependendo da ordem. Só libera quando a última janela fecha.
+let janelasAbertas = 0;
+function travarRolagem() {
+  janelasAbertas++;
+  document.body.style.overflow = "hidden";
+}
+function liberarRolagem() {
+  janelasAbertas = Math.max(0, janelasAbertas - 1);
+  if (janelasAbertas === 0) document.body.style.overflow = "";
+}
+
 export function BottomSheet({
   open,
   onClose,
@@ -24,11 +37,8 @@ export function BottomSheet({
   useEffect(() => {
     if (!open) return;
     // Esc é tratado pela pilha de etapas (lib/backStack.ts).
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
+    travarRolagem();
+    return liberarRolagem;
   }, [open]);
 
   if (!open) return null;
