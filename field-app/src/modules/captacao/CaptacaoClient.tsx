@@ -64,6 +64,7 @@ import { Fab } from '../../ui/primitives/Fab';
 import { StatTile } from '../../ui/primitives/StatTile';
 import { useToast } from '../../ui/primitives/Toast';
 import { getCurrentLocalDate, getCurrentLocalDatetime } from '@/src/utils/dateUtils';
+import { useVoltarFecha } from "../../lib/backStack";
 
 // Utility for robust UUID generation (Safe for Android WebView)
 const generateId = () => {
@@ -620,6 +621,9 @@ export default function CaptacaoClient({
   const [showFichaPaper, setShowFichaPaper] = useState(true);
   
   const [activeScreen, setActiveScreen] = useState<'home' | 'list' | 'details'>('home');
+  // Voltar do Android volta uma etapa (sub-tela -> menu do módulo) em vez de sair da tela.
+  useVoltarFecha(activeScreen === 'list', () => setActiveScreen('home'));
+  useVoltarFecha(activeScreen === 'details', () => setActiveScreen('list'));
   const [isFichaModalOpen, setIsFichaModalOpen] = useState(false);
   const [isSavingFicha, setIsSavingFicha] = useState(false);
   const [isLancamentoModalOpen, setIsLancamentoModalOpen] = useState(false);
@@ -792,6 +796,7 @@ export default function CaptacaoClient({
   }, [activeScreen]);
 
   const [showCamera, setShowCamera] = useState(false);
+  useVoltarFecha(showCamera, () => setShowCamera(false));
 
   // Search and status filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -830,6 +835,7 @@ export default function CaptacaoClient({
   }, [calendario, fichas]);
   const [isExporting, setIsExporting] = useState(false);
   const [isFichaExpanded, setIsFichaExpanded] = useState(false);
+  useVoltarFecha(isFichaExpanded, () => setIsFichaExpanded(false));
   const [zoomScale, setZoomScale] = useState(1);
 
   // Signature Pad States & Logic

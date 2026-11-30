@@ -41,6 +41,7 @@ import { StatTile } from "../../ui/primitives/StatTile";
 import { EmptyState } from "../../ui/primitives/EmptyState";
 import { Fab } from "../../ui/primitives/Fab";
 import { useToast } from "../../ui/primitives/Toast";
+import { useVoltarFecha } from "../../lib/backStack";
 
 interface MaoDeObraClientProps {
   initialFichas: FichaMaoObraItem[];
@@ -135,6 +136,8 @@ export default function MaoDeObraClient({
   const isAdmin = profile?.role === "admin" || userRole === "admin";
 
   const [activeTab, setActiveTab] = useState<"menu" | "form" | "historico" | "dashboard" | "catalogos">("menu");
+  // Voltar do Android volta uma etapa (sub-tela -> menu do módulo) em vez de sair da tela.
+  useVoltarFecha(activeTab !== "menu", () => setActiveTab("menu"));
   const [actionSheetFichaId, setActionSheetFichaId] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const [filtrosOpen, setFiltrosOpen] = useState(false);

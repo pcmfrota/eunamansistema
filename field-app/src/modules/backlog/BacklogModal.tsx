@@ -29,6 +29,7 @@ import { useNativeCamera, compressPhoto } from '../../lib/nativeCamera'
 import { BottomSheet } from '../../ui/primitives/BottomSheet'
 import { useToast } from '../../ui/primitives/Toast'
 import { FotosEvidencia, FotoExpandidaOverlay } from '../../ui/primitives/FotosEvidencia'
+import { useVoltarFecha } from "../../lib/backStack";
 
 // ─── Types and Config ────────────────────────────────────────────────────────
 type Placa = { id: string; placa: string; modulo: string | null; area?: string | null }
@@ -94,6 +95,12 @@ export default function BacklogModal({
   editData?: any;
 }) {
   const [step, setStep] = useState(1)
+  // Assistente em etapas: voltar do Android volta uma etapa (retorna false pra continuar
+  // aberto enquanto ainda houver etapa anterior).
+  useVoltarFecha(step > 1, () => {
+    setStep((s) => Math.max(1, s - 1))
+    if (step - 1 > 1) return false
+  })
   const [loading, setLoading] = useState(false)
   const isSubmitting = useRef(false)
   const { isOnline } = useOffline()

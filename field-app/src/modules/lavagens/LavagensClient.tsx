@@ -32,6 +32,7 @@ import { Fab } from "../../ui/primitives/Fab";
 import { useToast } from "../../ui/primitives/Toast";
 import { saveLavagem, deleteLavagem, getLavagemImagens, Lavagem } from "./actions";
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
+import { useVoltarFecha } from "../../lib/backStack";
 
 // Checklist do que foi lavado — igual ao app principal (app/lavagens/LavagensClient.tsx),
 // diferente pra caminhão (frota pesada) e carro (frota leve).
@@ -94,6 +95,8 @@ export default function LavagensClient({
   }, []);
 
   const [view, setView] = useState<View>("menu");
+  // Voltar do Android volta uma etapa (sub-tela -> menu do módulo) em vez de sair da tela.
+  useVoltarFecha(view !== "menu", () => setView("menu"));
   const [lavagens, setLavagens] = useState<Lavagem[]>(lavagensIniciais);
   const [busca, setBusca] = useState("");
   const [filtroStatus, setFiltroStatus] = useState<"Todos" | "Lavado" | "Pendente" | "Não realizado">("Todos");

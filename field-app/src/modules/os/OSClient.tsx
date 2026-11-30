@@ -293,8 +293,11 @@ export default function OSClient({
   const irPara = (v: VisaoOS) => {
     setBusca("");
     setPeriodo("todas");
-    if (v === "hub") setParams({});
-    else setParams({ v });
+    // Voltar pros cards = voltar no histórico (senão o botão do Android "reabria" a lista).
+    if (v === "hub") {
+      if ((window.history.state?.idx ?? 0) > 0) window.history.back();
+      else setParams({}, { replace: true });
+    } else setParams({ v });
   };
   const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => {
@@ -378,6 +381,23 @@ export default function OSClient({
     });
   };
   const [confirmDelete, setConfirmDelete] = useState<any>(null);
+
+  // Fechar o formulário (X, toque fora ou voltar do Android) com alterações não salvas pede
+  // confirmação — antes, voltar descartava tudo sem aviso.
+  const formOriginalRef = useRef<string>("");
+  const [confirmarDescarte, setConfirmarDescarte] = useState(false);
+  useEffect(() => {
+    if (sheetOpen) formOriginalRef.current = JSON.stringify(form);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetOpen]);
+  const fecharFormulario = (): boolean | void => {
+    if (salvando) return false;
+    if (JSON.stringify(form) !== formOriginalRef.current) {
+      setConfirmarDescarte(true);
+      return false;
+    }
+    setSheetOpen(false);
+  };
 
   useEffect(() => setOrdens(ordensIniciais), [ordensIniciais]);
 
@@ -1090,7 +1110,7 @@ export default function OSClient({
       )}
 
       {/* ─── FORMULÁRIO ─── */}
-      <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={editingId ? "Editar OS" : "Nova OS"} fullHeight>
+      <BottomSheet open={sheetOpen} onClose={fecharFormulario} title={editingId ? "Editar OS" : "Nova OS"} fullHeight>
         <div className="space-y-4 pb-4">
           <div>
             <label className={labelCls}>Horário Real da Parada *</label>
@@ -1570,6 +1590,16 @@ export default function OSClient({
 
       <ActionSheet open={!!actionItem} onClose={() => setActionItem(null)} title={actionItem ? `OS ${actionItem.numero_os}` : undefined} items={actionSheetItems} />
 
+      <ConfirmDialog
+        open={confirmarDescarte}
+        onClose={() => setConfirmarDescarte(false)}
+        onConfirm={() => setSheetOpen(false)}
+        title={editingId ? "Descartar as alterações?" : "Descartar esta OS?"}
+        description="O que você preencheu ainda não foi salvo e será perdido."
+        confirmLabel="Descartar"
+        cancelLabel="Continuar editando"
+        destructive
+      />
       <ConfirmDialog
         open={!!confirmDelete}
         onClose={() => setConfirmDelete(null)}

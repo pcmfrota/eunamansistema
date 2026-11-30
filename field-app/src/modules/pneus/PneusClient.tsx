@@ -28,6 +28,7 @@ import { StatTile } from "../../ui/primitives/StatTile";
 import { EmptyState } from "../../ui/primitives/EmptyState";
 import { Fab } from "../../ui/primitives/Fab";
 import { useToast } from "../../ui/primitives/Toast";
+import { useVoltarFecha } from "../../lib/backStack";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Equipamento = { id: string; placa: string; tipo?: string | null; modulo?: string | null; categoria?: string | null; status?: string | null; deleted_at?: string | null };
@@ -149,6 +150,8 @@ export default function PneusClient({
 
   // Tela inicial é o menu de cards — mais limpa, principalmente pra uso no app.
   const [tab, setTab] = useState<Tab>("menu");
+  // Voltar do Android volta uma etapa (sub-tela -> menu do módulo) em vez de sair da tela.
+  useVoltarFecha(tab !== "menu", () => setTab("menu"));
   const handleSetTab = (t: Tab) => { setTab(t); setModuloFiltro("TODOS"); setCondicaoFiltro("TODOS"); };
   // Filtros (placa/data/status) ficam ocultos por padrão dentro de cada seção.
   const [showFiltros, setShowFiltros] = useState(false);

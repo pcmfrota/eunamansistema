@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
+import { useVoltarFecha } from "../../lib/backStack";
 
 export function BottomSheet({
   open,
@@ -11,11 +12,15 @@ export function BottomSheet({
   fullHeight = false,
 }: {
   open: boolean;
-  onClose: () => void;
+  /** Pode retornar false pra cancelar o fechamento (ex.: confirmar descarte). */
+  onClose: () => boolean | void;
   title?: string;
   children: ReactNode;
   fullHeight?: boolean;
 }) {
+  // Botão/gesto voltar do Android fecha a janela (em vez de sair da tela).
+  useVoltarFecha(open, onClose);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

@@ -47,6 +47,7 @@ import {
   persistirFichaLocal, persistirLinhaLocal, removerLinhaLocal,
 } from "./offlineInsumos";
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
+import { useVoltarFecha } from "../../lib/backStack";
 
 function formatarPlaca(placa: string) {
   const m = placa.match(/^([A-Z]{3})(\d[A-Z0-9]{3})$/);
@@ -152,6 +153,8 @@ export default function InsumosClient({
     setMounted(true);
   }, []);
   const [view, setView] = useState<View>("hub");
+  // Voltar do Android volta uma etapa (sub-tela -> menu do módulo) em vez de sair da tela.
+  useVoltarFecha(view !== "hub", () => setView("hub"));
   const [busca, setBusca] = useState("");
   const [fichaAtiva, setFichaAtiva] = useState<FichaCompleta | null>(null);
   const [carregandoId, setCarregandoId] = useState<string | null>(null);

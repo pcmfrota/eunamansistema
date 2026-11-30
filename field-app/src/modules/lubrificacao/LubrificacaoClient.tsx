@@ -34,6 +34,7 @@ import {
   ChecklistItem,
 } from "./actions";
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
+import { useVoltarFecha } from "../../lib/backStack";
 
 // Mesmos itens padrão do app principal (app/lubrificacao/LubrificacaoClient.tsx) — dado de
 // negócio real, não layout, não reinventar.
@@ -125,6 +126,8 @@ export default function LubrificacaoClient({
   }, []);
 
   const [view, setView] = useState<View>("menu");
+  // Voltar do Android volta uma etapa (sub-tela -> menu do módulo) em vez de sair da tela.
+  useVoltarFecha(view !== "menu", () => setView("menu"));
   const [fichas, setFichas] = useState<FichaLubrificacao[]>(fichasIniciais);
   const [busca, setBusca] = useState("");
 

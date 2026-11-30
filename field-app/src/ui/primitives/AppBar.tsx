@@ -19,7 +19,13 @@ export function AppBar({
     >
       {showBack ? (
         <button
-          onClick={() => navigate("/menu")}
+          // Volta uma etapa (fecha janela/sub-tela/tela anterior), igual ao botão do Android.
+          // Sem histórico (app reaberto direto nesta tela), vai pro Início.
+          onClick={() => {
+            const st = window.history.state;
+            if (st && (st.idx > 0 || st.__etapa)) window.history.back();
+            else navigate("/menu");
+          }}
           aria-label="Voltar"
           className="flex items-center justify-center rounded-xl text-zinc-300 active:bg-zinc-800"
           style={{ minWidth: "var(--tap-min)", minHeight: "var(--tap-min)" }}

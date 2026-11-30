@@ -26,6 +26,7 @@ import { Fab } from "../../ui/primitives/Fab";
 import { useToast } from "../../ui/primitives/Toast";
 import { registrarHorimetro, atualizarPreventiva, excluirPreventiva } from "./actions";
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
+import { useVoltarFecha } from "../../lib/backStack";
 
 type Equipamento = { id: string; placa: string; modelo?: string; tipo?: string; categoria?: string; modulo?: string };
 
@@ -104,6 +105,8 @@ export default function PreventivasClient({
   const toast = useToast();
 
   const [view, setView] = useState<View>("menu");
+  // Voltar do Android volta uma etapa (sub-tela -> menu do módulo) em vez de sair da tela.
+  useVoltarFecha(view !== "menu", () => setView("menu"));
   const [preventivas, setPreventivas] = useState<Preventiva[]>(preventivasIniciais);
   const [busca, setBusca] = useState("");
   const [categoriaFiltro, setCategoriaFiltro] = useState<"Todos" | "Pesados" | "Leves" | "Zocar">("Todos");
