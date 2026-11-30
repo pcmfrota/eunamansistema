@@ -14,6 +14,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/lavagens": "Lavagens",
   "/preventivas": "Preventivas",
   "/lubrificacao": "Lubrificação",
+  "/insumos": "Insumos",
   "/checklist-mecanicos": "Checklist Mecânico",
   "/os": "Ordens de Serviço",
   "/equipamentos": "Equipamentos (teste)",
