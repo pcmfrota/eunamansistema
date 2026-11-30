@@ -105,7 +105,7 @@ export function HubCard({
     <button
       type="button"
       onClick={onClick}
-      className={`relative flex flex-col justify-between gap-3 p-4 rounded-2xl border text-left overflow-hidden transition-transform active:scale-[0.97] ${
+      className={`relative w-full flex flex-col justify-between gap-3 p-4 rounded-2xl border text-left overflow-hidden transition-transform active:scale-[0.97] ${
         destaque ? "bg-amber-600 border-amber-500 text-white" : "bg-zinc-900 border-zinc-800"
       }`}
       style={{ minHeight: 132 }}

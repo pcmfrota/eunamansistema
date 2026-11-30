@@ -294,3 +294,24 @@ export async function excluirOrdemServico(id: string) {
     return { error: error.message };
   }
 }
+
+// Total real por status no servidor — o aparelho guarda só as 1.000 OS mais recentes
+// (lib/offline-sync.ts), então a contagem local de Fechadas fica travada em ~1.000.
+export async function contarOSPorStatus(): Promise<{ aberta: number; programado: number; fechada: number } | null> {
+  try {
+    const supabase = createClient();
+    const contar = async (padrao: string) => {
+      const { count, error } = await supabase
+        .from('ordens_servico')
+        .select('id', { count: 'exact', head: true })
+        .not('equipamento_id', 'is', null)
+        .ilike('status', padrao);
+      if (error) throw error;
+      return count ?? 0;
+    };
+    const [aberta, programado, fechada] = await Promise.all([contar('abert%'), contar('programad%'), contar('fechad%')]);
+    return { aberta, programado, fechada };
+  } catch {
+    return null;
+  }
+}

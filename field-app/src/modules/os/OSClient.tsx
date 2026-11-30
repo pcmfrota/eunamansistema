@@ -28,6 +28,7 @@ import {
   excluirOrdemServico,
   aprovarOrdemServico,
   getOSImagensClient,
+  contarOSPorStatus,
 } from "./actions";
 
 const STATUS_OPTIONS = ["Aberta", "Programado", "Fechada"] as const;
@@ -392,6 +393,32 @@ export default function OSClient({
     });
     return g;
   }, [ordens]);
+
+  // Total do servidor (online) — o aparelho só guarda as 1.000 OS mais recentes.
+  // Guarda o último total visto online pra continuar mostrando o número real sem internet.
+  const [totaisServidor, setTotaisServidor] = useState<{ aberta: number; programado: number; fechada: number } | null>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("eunaman_os_totais_servidor") || "null");
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    if (!isOnline) return;
+    let ativo = true;
+    contarOSPorStatus().then((t) => {
+      if (!ativo || !t) return;
+      setTotaisServidor(t);
+      try {
+        localStorage.setItem("eunaman_os_totais_servidor", JSON.stringify(t));
+      } catch {}
+    });
+    return () => { ativo = false; };
+  }, [isOnline, ordens]);
+  // Só Fechadas passa do limite de 1.000 guardadas no aparelho; Abertas/Programadas locais já
+  // estão completas e refletem na hora o que foi feito offline.
+  const total = (k: "aberta" | "programado" | "fechada") =>
+    k === "fechada" ? Math.max(porGrupo[k].length, totaisServidor?.[k] ?? 0) : porGrupo[k].length;
 
   const resumo = useMemo(() => {
     const hojeIni = new Date(agora);
@@ -910,7 +937,7 @@ export default function OSClient({
             <HubCard
               icon={FolderOpen}
               titulo="Abertas"
-              valor={porGrupo.aberta.length}
+              valor={total("aberta")}
               detalhe={resumo.abertasMais24h ? `${resumo.abertasMais24h} há mais de 24 h` : "Em manutenção agora"}
               cor="bg-orange-500/15 text-orange-400"
               onClick={() => irPara("aberta")}
@@ -918,7 +945,7 @@ export default function OSClient({
             <HubCard
               icon={CalendarClock}
               titulo="Programadas"
-              valor={porGrupo.programado.length}
+              valor={total("programado")}
               detalhe={resumo.programadasHoje ? `${resumo.programadasHoje} para hoje` : "Manutenções agendadas"}
               cor="bg-violet-500/15 text-violet-400"
               onClick={() => irPara("programado")}
@@ -926,7 +953,7 @@ export default function OSClient({
             <HubCard
               icon={CheckCheck}
               titulo="Fechadas"
-              valor={porGrupo.fechada.length}
+              valor={total("fechada")}
               detalhe={`${resumo.fechadasHoje} hoje · ${resumo.fechadasMes} no mês`}
               cor="bg-emerald-500/15 text-emerald-400"
               onClick={() => irPara("fechada")}
@@ -997,6 +1024,13 @@ export default function OSClient({
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               placeholder="Buscar placa, nº da OS, módulo ou motivo..."
+              // A regra global de input (background !important) deixava a busca branca no tema escuro do app.
+              ref={(el) => {
+                if (!el) return;
+                el.style.setProperty("background-color", "transparent", "important");
+                el.style.setProperty("border-color", "transparent", "important");
+                el.style.setProperty("color", "#f4f4f5", "important");
+              }}
               className="flex-1 min-w-0 bg-transparent text-sm font-semibold text-zinc-100 outline-none placeholder:text-zinc-600"
             />
             {busca && (
@@ -1020,6 +1054,12 @@ export default function OSClient({
               </button>
             ))}
           </div>
+
+          {visao !== "validacao" && total(visao) > porGrupo[visao].length && (
+            <p className="text-[11px] font-semibold text-zinc-500">
+              Mostrando as {porGrupo[visao].length.toLocaleString("pt-BR")} mais recentes guardadas no aparelho (de {total(visao).toLocaleString("pt-BR")} no sistema).
+            </p>
+          )}
 
           {listaFiltrada.length === 0 ? (
             <EmptyState
