@@ -385,9 +385,12 @@ export default function OSClient({
   // Fechar o formulário (X, toque fora ou voltar do Android) com alterações não salvas pede
   // confirmação — antes, voltar descartava tudo sem aviso.
   const formOriginalRef = useRef<string>("");
+  // Rascunho restaurado (app reaberto com o formulário aberto) conta como alterado.
+  const rascunhoRestauradoRef = useRef(false);
   const [confirmarDescarte, setConfirmarDescarte] = useState(false);
   useEffect(() => {
-    if (sheetOpen) formOriginalRef.current = JSON.stringify(form);
+    if (sheetOpen) formOriginalRef.current = rascunhoRestauradoRef.current ? "" : JSON.stringify(form);
+    rascunhoRestauradoRef.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetOpen]);
   const fecharFormulario = (): boolean | void => {
@@ -545,6 +548,7 @@ export default function OSClient({
           });
           setEditingId(parsed.editingId ?? null);
           setDescricaoExpandida(indexPrimeiraDescricaoIncompleta(descricoesRestauradas));
+          rascunhoRestauradoRef.current = true;
           setSheetOpen(true);
         }
       }

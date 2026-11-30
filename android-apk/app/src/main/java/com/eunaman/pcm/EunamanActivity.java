@@ -232,6 +232,20 @@ public class EunamanActivity extends AppCompatActivity {
             }
             return;
         }
+        // Voltar por etapa: primeiro pergunta ao app de campo se há uma janela/sub-tela aberta
+        // (field-app/src/lib/backStack.ts). Se houver, ele fecha só ela e o voltar para aqui.
+        if (webView != null) {
+            webView.evaluateJavascript(
+                "(function(){try{return !!(window.__eunamanVoltar&&window.__eunamanVoltar());}catch(e){return false;}})()",
+                valor -> {
+                    if (!"true".equals(valor)) voltarNoHistoricoOuMinimizar();
+                });
+            return;
+        }
+        voltarNoHistoricoOuMinimizar();
+    }
+
+    private void voltarNoHistoricoOuMinimizar() {
         // App de campo embutido (Fase 3 do redesenho nativo): o HashRouter (React Router)
         // grava historico de navegacao real dentro do proprio WebView, entao
         // webView.canGoBack()/goBack() ja navegam pela pilha de rotas da SPA exatamente

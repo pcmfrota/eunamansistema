@@ -1,75 +1,60 @@
 import { useEffect, useRef } from "react";
 
 // "Voltar por etapa": janelas (BottomSheet, menus, confirmações, fichas) e sub-telas internas
-// dos módulos entram no histórico do WebView. Assim o botão/gesto voltar do Android (que chama
-// webView.goBack()) fecha primeiro a janela de cima, depois a sub-tela, e só então sai da tela —
-// como nos apps profissionais. Antes, abrir "Nova OS" e voltar saía direto pro Início.
+// dos módulos ficam numa pilha. O botão/gesto voltar do Android pergunta primeiro ao app
+// (EunamanActivity.handleBackNavigation -> window.__eunamanVoltar()) se há uma etapa aberta:
+// se houver, fecha só a de cima; senão, segue o histórico normal das rotas.
 //
-// Como funciona: cada etapa aberta faz history.pushState (mesma URL, estado marcado). Voltar
-// dispara popstate -> fecha a etapa do topo. Fechar pelo X/código consome a entrada com
-// history.back(). As operações no histórico passam por uma fila, porque history.back() é
-// assíncrono — sem isso, "fecha um menu e abre um formulário" no mesmo toque se atropelava.
+// Primeira versão usava history.pushState por etapa, mas o Chromium/WebView IGNORA no voltar
+// as entradas criadas sem toque do usuário (ex.: formulário restaurado do rascunho ao reabrir
+// o app) — o voltar minimizava o app. Perguntar ao JS direto não tem esse problema.
 
-type Etapa = { id: number; fechar: () => boolean | void; url: string };
+type Etapa = { id: number; fechar: () => boolean | void };
 
 const pilha: Etapa[] = [];
 let proximoId = 1;
-let fila: Promise<void> = Promise.resolve();
-let aguardandoVolta: (() => void) | null = null;
-let iniciado = false;
 
-const enfileirar = (op: () => Promise<void> | void) => {
-  fila = fila.then(op).catch(() => {});
-};
-
-function voltarUm(): Promise<void> {
-  return new Promise((resolve) => {
-    const fim = () => {
-      if (aguardandoVolta === fim) aguardandoVolta = null;
-      resolve();
-    };
-    aguardandoVolta = fim;
-    history.back();
-    setTimeout(fim, 500); // segurança, se o popstate não vier
-  });
+/** Fecha a etapa de cima. Retorna true se havia etapa (o voltar foi "consumido"). */
+export function voltarEtapa(): boolean {
+  const topo = pilha[pilha.length - 1];
+  if (!topo) return false;
+  pilha.pop();
+  // fechar() pode retornar false (ex.: formulário com dados não salvos pede confirmação):
+  // a etapa continua aberta.
+  if (topo.fechar() === false && !pilha.includes(topo)) {
+    // A confirmação aberta dentro de fechar() já se empilhou por cima; recoloca esta abaixo dela.
+    const i = pilha.findIndex((e) => e.id > topo.id);
+    if (i < 0) pilha.push(topo);
+    else pilha.splice(i, 0, topo);
+  }
+  return true;
 }
 
-function empilharEntrada(id: number) {
-  history.pushState({ ...(history.state || {}), __etapa: id }, "", location.href);
+/**
+ * Sem etapa aberta e sem tela anterior no histórico (ex.: app reaberto direto numa tela de
+ * módulo), voltar leva ao Início em vez de minimizar o app — só no Início é que minimiza.
+ */
+export function voltarParaInicio(): boolean {
+  const idx = (window.history.state?.idx as number | undefined) ?? 0;
+  const hash = window.location.hash || "";
+  if (idx > 0 || hash === "" || hash.startsWith("#/menu") || hash === "#/") return false;
+  window.location.replace("#/menu");
+  return true;
 }
 
-function iniciar() {
-  if (iniciado || typeof window === "undefined") return;
-  iniciado = true;
-  window.addEventListener("popstate", () => {
-    // Volta feita por nós mesmos (fechou pelo X/código): só consome a entrada.
-    const estado = history.state?.__etapa as number | undefined;
-    if (aguardandoVolta) {
-      aguardandoVolta();
-      // Se a volta caiu numa entrada morta (ex.: duas janelas fechadas de uma vez), pula ela também.
-      if (estado && !pilha.some((e) => e.id === estado)) enfileirar(voltarUm);
-      return;
+if (typeof window !== "undefined") {
+  (window as any).__eunamanVoltar = () => voltarEtapa() || voltarParaInicio();
+  // Fora do APK (navegador comum), Esc também volta uma etapa.
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && pilha.length) {
+      e.preventDefault();
+      voltarEtapa();
     }
-    const topo = pilha[pilha.length - 1];
-    if (topo && estado !== topo.id) {
-      // Usuário voltou: a entrada da etapa do topo saiu do histórico -> fecha essa etapa.
-      pilha.pop();
-      const vetou = topo.fechar() === false;
-      if (vetou) {
-        // Ex.: formulário com dados não salvos pediu confirmação — a etapa continua aberta.
-        pilha.push(topo);
-        enfileirar(() => empilharEntrada(topo.id));
-      }
-      return;
-    }
-    // Caiu numa entrada de etapa que já não existe (ex.: trocou de tela com a janela aberta):
-    // pula ela, pra o usuário não precisar apertar voltar "no vazio".
-    if (estado && !pilha.some((e) => e.id === estado)) enfileirar(voltarUm);
   });
 }
 
 /**
- * Enquanto `aberto`, a etapa fica no histórico: voltar chama `fechar`. Se `fechar` retornar
+ * Enquanto `aberto`, a etapa fica na pilha: voltar chama `fechar`. Se `fechar` retornar
  * false, o fechamento é cancelado (a etapa continua aberta).
  */
 export function useVoltarFecha(aberto: boolean, fechar: () => boolean | void) {
@@ -77,20 +62,11 @@ export function useVoltarFecha(aberto: boolean, fechar: () => boolean | void) {
   fecharRef.current = fechar;
   useEffect(() => {
     if (!aberto) return;
-    iniciar();
-    const etapa: Etapa = { id: proximoId++, fechar: () => fecharRef.current(), url: location.href };
+    const etapa: Etapa = { id: proximoId++, fechar: () => fecharRef.current() };
     pilha.push(etapa);
-    enfileirar(() => empilharEntrada(etapa.id));
     return () => {
       const i = pilha.indexOf(etapa);
-      if (i < 0) return; // já fechada pelo voltar
-      pilha.splice(i, 1);
-      // Fechou pelo X/código: consome a entrada — só se ainda estamos na mesma tela (se a rota
-      // mudou com a janela aberta, voltar levaria de volta à tela anterior; a entrada fica
-      // "morta" e é pulada pelo popstate acima).
-      enfileirar(() => {
-        if (location.href === etapa.url && history.state?.__etapa === etapa.id) return voltarUm();
-      });
+      if (i >= 0) pilha.splice(i, 1);
     };
   }, [aberto]);
 }
