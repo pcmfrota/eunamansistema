@@ -714,7 +714,9 @@ export default function OSClient({
       // Trocou de placa: os backlogs marcados eram da placa anterior — sai deles e das descrições geradas.
       const semBacklog = p.descricoes_atividade.filter((d) => !d.backlog_id);
       return {
-        ...p, equipamento_id: equipamentoId, placa: eq?.placa || "", modulo: eq?.modulo || "", operacao_tipo: eq?.categoria || "",
+        ...p, equipamento_id: equipamentoId, placa: eq?.placa || "", modulo: eq?.modulo || "", // Categoria do caminhão = tipo do equipamento (COMBOIO, PIPA, MUNCK...) — mesmo valor que o
+        // site grava em operacao_tipo (antes o app gravava "PESADA"/"LEVE").
+        operacao_tipo: eq?.tipo || eq?.categoria || "",
         backlogs_fechar: [],
         descricoes_atividade: p.backlogs_fechar.length ? (semBacklog.length ? semBacklog : [blankDescricaoAtividade()]) : p.descricoes_atividade,
       };
@@ -1248,6 +1250,17 @@ export default function OSClient({
             <SearchableSelect value={form.equipamento_id} onChange={onSelecionarPlaca} options={placasOptions} placeholder="Selecione o equipamento..." />
           </div>
 
+          {/* Preenchida sozinha ao escolher a placa (dá pra corrigir se precisar). */}
+          <div>
+            <label className={labelCls}>Categoria</label>
+            <input
+              value={form.operacao_tipo}
+              onChange={(e) => setForm((p) => ({ ...p, operacao_tipo: e.target.value.toUpperCase() }))}
+              placeholder={form.equipamento_id ? "" : "Escolha a placa"}
+              className={inputCls}
+            />
+          </div>
+
           {/* Horímetro e KM com a foto do painel logo abaixo — ao terminar de digitar, a câmera abre sozinha. */}
           <div className="space-y-2">
             <label className={labelCls}>Horímetro</label>
@@ -1279,10 +1292,6 @@ export default function OSClient({
             <FotoSlot label="Foto do KM" url={form.foto_km} onCapture={() => abrirCamera("foto_km")} onClear={() => setForm((p) => ({ ...p, foto_km: "" }))} />
           </div>
 
-          <div>
-            <label className={labelCls}>Operação (Tipo)</label>
-            <input value={form.operacao_tipo} onChange={(e) => setForm((p) => ({ ...p, operacao_tipo: e.target.value }))} className={inputCls} />
-          </div>
 
           <div>
             <label className={labelCls}>Local da Atividade</label>

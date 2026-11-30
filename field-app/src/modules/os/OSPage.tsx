@@ -16,6 +16,7 @@ function buildEquipamentos(raw: any[]) {
     id: e.id,
     placa: e.placa,
     categoria: e.categoria,
+    tipo: e.tipo,
     co: e.co,
     area: e.area,
     local: e.local,
