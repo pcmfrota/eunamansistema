@@ -889,7 +889,7 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
                     if (!active || !payload?.length) return null
                     const data = payload[0]
                     return (
-                      <div className="bg-zinc-950 text-white px-3 py-1.5 rounded-xl border border-zinc-800 text-[10px] font-black uppercase tracking-wider">
+                      <div className="bg-zinc-950 text-zinc-50 px-3 py-1.5 rounded-xl border border-zinc-800 text-[10px] font-black uppercase tracking-wider">
                         CRITICIDADE {data.name}: <span className="text-cyan-400">{data.value}</span>
                       </div>
                     )
@@ -916,7 +916,7 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
                     if (!active || !payload?.length) return null
                     const data = payload[0]
                     return (
-                      <div className="bg-zinc-950 text-white px-3 py-1.5 rounded-xl border border-zinc-800 text-[10px] font-black uppercase tracking-wider">
+                      <div className="bg-zinc-950 text-zinc-50 px-3 py-1.5 rounded-xl border border-zinc-800 text-[10px] font-black uppercase tracking-wider">
                         {data.name}: <span className="text-blue-400">{data.value}</span>
                       </div>
                     )
@@ -944,7 +944,7 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
                     if (!active || !payload?.length) return null
                     const data = payload[0]
                     return (
-                      <div className="bg-zinc-950 text-white px-3 py-1.5 rounded-xl border border-zinc-800 text-[10px] font-black uppercase tracking-wider">
+                      <div className="bg-zinc-950 text-zinc-50 px-3 py-1.5 rounded-xl border border-zinc-800 text-[10px] font-black uppercase tracking-wider">
                         {data.name}: <span className="text-emerald-400">{data.value}</span>
                       </div>
                     )
@@ -972,7 +972,7 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
                     if (!active || !payload?.length) return null
                     const data = payload[0]
                     return (
-                      <div className="bg-zinc-950 text-white px-3 py-1.5 rounded-xl border border-zinc-800 text-[10px] font-black uppercase tracking-wider">
+                      <div className="bg-zinc-950 text-zinc-50 px-3 py-1.5 rounded-xl border border-zinc-800 text-[10px] font-black uppercase tracking-wider">
                         {data.name}: <span className="text-indigo-400">{data.value}</span>
                       </div>
                     )
@@ -1091,7 +1091,7 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
                   if (!active || !payload?.length) return null
                   const data = payload[0].payload
                   return (
-                    <div className="bg-zinc-950 text-white p-3 rounded-2xl border border-zinc-800 text-[10px] font-black uppercase tracking-wider flex flex-col gap-1">
+                    <div className="bg-zinc-950 text-zinc-50 p-3 rounded-2xl border border-zinc-800 text-[10px] font-black uppercase tracking-wider flex flex-col gap-1">
                       <span className="text-indigo-400 border-b border-zinc-800 pb-1 mb-1">{data.name}</span>
                       <span className="flex items-center justify-between gap-4">Pendentes: <span className="text-amber-400">{data.pendente}</span></span>
                       <span className="flex items-center justify-between gap-4">Programados: <span className="text-emerald-400">{data.programado}</span></span>

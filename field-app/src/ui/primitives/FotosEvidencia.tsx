@@ -86,7 +86,7 @@ export function FotoExpandidaOverlay({ foto, onClose }: { foto: string | null; o
     <div className="fixed inset-0 z-[700] flex items-center justify-center bg-black/95 p-4" onClick={onClose}>
       <button
         onClick={onClose}
-        className="absolute top-6 right-6 p-3 bg-zinc-900 text-white rounded-full border border-zinc-800"
+        className="absolute top-6 right-6 p-3 bg-zinc-900 text-zinc-50 rounded-full border border-zinc-800"
         style={{ minWidth: "44px", minHeight: "44px" }}
       >
         <X size={18} />

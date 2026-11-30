@@ -48,6 +48,8 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import android.content.res.Configuration;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -839,9 +841,38 @@ public class EunamanActivity extends AppCompatActivity {
         }
     }
 
+    /** Modo escuro do sistema (Configurações do Android), independente do tema do app. */
+    private boolean sistemaEmModoEscuro() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    // uiMode está em configChanges (a Activity não é recriada ao trocar claro/escuro no
+    // sistema) — então avisamos o app de campo aqui pra ele trocar o tema na hora.
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (webView != null) {
+            webView.evaluateJavascript("if(window.onEunamanSystemTheme){window.onEunamanSystemTheme(" + sistemaEmModoEscuro() + ");}", null);
+        }
+    }
+
     private class EunamanJsBridge {
         @JavascriptInterface
         public void logout() { runOnUiThread(EunamanActivity.this::performNativeLogout); }
+
+        /** Tema do sistema, pro modo "Automático" do app de campo. */
+        @JavascriptInterface
+        public boolean isSystemDark() { return sistemaEmModoEscuro(); }
+
+        /** Ícones da barra de status/navegação escuros (tema claro) ou claros (tema escuro). */
+        @JavascriptInterface
+        public void setSystemBarsLight(boolean claro) {
+            runOnUiThread(() -> {
+                WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                c.setAppearanceLightStatusBars(claro);
+                c.setAppearanceLightNavigationBars(claro);
+            });
+        }
 
         // App de campo (embutido, file://) <-> site ao vivo (módulos de escritório) —
         // ver plano em C:\Users\pcmeu\.claude\plans\misty-bubbling-cookie.md. O app de

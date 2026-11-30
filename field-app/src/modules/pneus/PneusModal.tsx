@@ -275,20 +275,20 @@ export default function PneusModal({
         {/* Content */}
         {savedRecord ? (
           <div className="space-y-6 flex flex-col items-center justify-center text-center py-6">
-            <div className="p-4 bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400 rounded-full shadow-inner">
+            <div className="p-4 bg-emerald-900/40 text-emerald-400 rounded-full shadow-inner">
               <CheckCircle2 size={40} />
             </div>
             <div className="space-y-1">
               <h3 className="text-lg font-bold tracking-tight">Boletim registrado com sucesso!</h3>
-              <p className="text-sm text-zinc-500 dark:text-zinc-400 font-medium">
-                {savedRecord.equipamentos?.placa && <>Placa <span className="font-bold text-zinc-700 dark:text-zinc-300">{savedRecord.equipamentos.placa}</span> · </>}
-                Registrado por <span className="font-bold text-zinc-700 dark:text-zinc-300">{savedRecord.registrado_por_nome || 'Você'}</span>
+              <p className="text-sm text-zinc-400 font-medium">
+                {savedRecord.equipamentos?.placa && <>Placa <span className="font-bold text-zinc-300">{savedRecord.equipamentos.placa}</span> · </>}
+                Registrado por <span className="font-bold text-zinc-300">{savedRecord.registrado_por_nome || 'Você'}</span>
               </p>
             </div>
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setShowPreview(true)}
-                className="flex items-center gap-2 px-6 py-3 text-sm font-bold text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 rounded-xl transition-all"
+                className="flex items-center gap-2 px-6 py-3 text-sm font-bold text-zinc-300 border border-zinc-800 hover:bg-zinc-900 rounded-xl transition-all"
               >
                 <Eye size={18} />
                 Ver Ficha
@@ -312,7 +312,7 @@ export default function PneusModal({
         ) : (
         <div className="space-y-6">
           {error && (
-            <div className="p-4 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-xl flex items-start gap-3 text-red-600 dark:text-red-400 animate-in slide-in-from-top-2">
+            <div className="p-4 bg-red-950/30 border border-red-900/50 rounded-xl flex items-start gap-3 text-red-400 animate-in slide-in-from-top-2">
               <AlertCircle size={20} className="shrink-0 mt-0.5" />
               <p className="text-sm font-medium">{error}</p>
             </div>
@@ -321,7 +321,7 @@ export default function PneusModal({
           <form id="pneus-form" onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="space-y-6">
             <div className="flex flex-col md:flex-row gap-4">
               <div className="flex flex-col gap-1.5 md:flex-1 md:min-w-[180px]">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">Equipamento *</label>
+                <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider">Equipamento *</label>
                 <div className="relative">
                   <SearchableSelect 
                     name="equipamento_id"
@@ -333,36 +333,36 @@ export default function PneusModal({
                 </div>
               </div>
               <div className="flex flex-col gap-1.5 md:w-auto shrink-0">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">Data *</label>
+                <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider">Data *</label>
                 <input 
                   name="data_inspecao" 
                   type="datetime-local" 
                   value={form.data_inspecao}
                   onChange={handleInputChange}
                   required 
-                  className="w-full px-3 py-2.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm focus:ring-2 focus:ring-orange-500 outline-none font-medium text-zinc-900 dark:text-zinc-100" 
+                  className="w-full px-3 py-2.5 bg-zinc-900 border border-zinc-800 rounded-xl text-sm focus:ring-2 focus:ring-orange-500 outline-none font-medium text-zinc-100" 
                 />
               </div>
               <div className="flex flex-col gap-1.5 md:w-1/4">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">Km Atual</label>
+                <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider">Km Atual</label>
                 <input 
                   name="km_atual" 
                   type="number" 
                   value={form.km_atual}
                   onChange={handleInputChange}
                   placeholder="0"
-                  className="w-full px-3 py-2.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm focus:ring-2 focus:ring-orange-500 outline-none font-medium text-zinc-900 dark:text-zinc-100" 
+                  className="w-full px-3 py-2.5 bg-zinc-900 border border-zinc-800 rounded-xl text-sm focus:ring-2 focus:ring-orange-500 outline-none font-medium text-zinc-100" 
                 />
               </div>
               <div className="flex flex-col gap-1.5 md:w-1/4">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">Horímetro</label>
+                <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider">Horímetro</label>
                 <input 
                   name="horimetro_registro" 
                   type="number" 
                   value={form.horimetro_registro}
                   onChange={handleInputChange}
                   placeholder="0"
-                  className="w-full px-3 py-2.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm focus:ring-2 focus:ring-orange-500 outline-none font-medium text-zinc-900 dark:text-zinc-100" 
+                  className="w-full px-3 py-2.5 bg-zinc-900 border border-zinc-800 rounded-xl text-sm focus:ring-2 focus:ring-orange-500 outline-none font-medium text-zinc-100" 
                 />
               </div>
             </div>
@@ -380,9 +380,9 @@ export default function PneusModal({
                 {POSI_LABELS.map(([label, key]) => (
                   <div
                     key={key}
-                    className="flex flex-col gap-1.5 p-2.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl transition-all focus-within:ring-2 focus-within:ring-orange-500/30 focus-within:border-orange-500"
+                    className="flex flex-col gap-1.5 p-2.5 bg-zinc-900 border border-zinc-800 rounded-xl transition-all focus-within:ring-2 focus-within:ring-orange-500/30 focus-within:border-orange-500"
                   >
-                    <span className="text-[10px] font-black text-orange-500 dark:text-orange-400">{label}</span>
+                    <span className="text-[10px] font-black text-orange-400">{label}</span>
                     <div className="grid grid-cols-3 gap-2">
                       <div className="flex flex-col gap-0.5">
                         <span className="text-[9px] font-semibold text-zinc-400 uppercase tracking-wide">Dir.</span>
@@ -394,7 +394,7 @@ export default function PneusModal({
                           value={form[`${key}_s1` as keyof typeof form]}
                           onChange={handleInputChange}
                           placeholder="--"
-                          className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1.5 text-sm w-full outline-none text-zinc-900 dark:text-zinc-100 font-bold placeholder-zinc-300 dark:placeholder-zinc-700"
+                          className=" bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-sm w-full outline-none text-zinc-100 font-bold placeholder-zinc-700"
                         />
                       </div>
                       <div className="flex flex-col gap-0.5">
@@ -407,7 +407,7 @@ export default function PneusModal({
                           value={form[key as keyof typeof form]}
                           onChange={handleInputChange}
                           placeholder="--"
-                          className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1.5 text-sm w-full outline-none text-zinc-900 dark:text-zinc-100 font-bold placeholder-zinc-300 dark:placeholder-zinc-700"
+                          className=" bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-sm w-full outline-none text-zinc-100 font-bold placeholder-zinc-700"
                         />
                       </div>
                       <div className="flex flex-col gap-0.5">
@@ -420,7 +420,7 @@ export default function PneusModal({
                           value={form[`${key}_s3` as keyof typeof form]}
                           onChange={handleInputChange}
                           placeholder="--"
-                          className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1.5 text-sm w-full outline-none text-zinc-900 dark:text-zinc-100 font-bold placeholder-zinc-300 dark:placeholder-zinc-700"
+                          className=" bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-sm w-full outline-none text-zinc-100 font-bold placeholder-zinc-700"
                         />
                       </div>
                     </div>
@@ -431,14 +431,14 @@ export default function PneusModal({
               {/* Explica a lógica de cálculo da condição geral bem embaixo dos campos de
                   medição — é aqui que quem está registrando entende por que o sistema
                   classificou o boletim daquele jeito. */}
-              <div className="p-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-2">
+              <div className="p-3 bg-zinc-900 border border-zinc-800 rounded-xl space-y-2">
                 <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">Como a condição geral é calculada</p>
-                <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] font-bold text-zinc-700 dark:text-zinc-300">
+                <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] font-bold text-zinc-300">
                   <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" /> Crítico — sulco até 4mm</span>
                   <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-yellow-400 shrink-0" /> Recapagem — sulco de 5 a 6mm</span>
                   <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" /> Bom — sulco acima de 6mm</span>
                 </div>
-                <p className="text-[10px] text-zinc-400 dark:text-zinc-500 leading-relaxed">
+                <p className="text-[10px] text-zinc-500 leading-relaxed">
                   Vale o <b>pior valor entre o Sulco 2 (meio)</b> de todas as posições — Sulco 1 (direito) e Sulco 3 (esquerdo) são só apoio visual, não entram nessa conta. <b>Exemplo:</b> se 10 posições estão com meio em 12mm e o TDE está com meio em 3mm, a condição geral vira <b>CRÍTICO</b>.
                 </p>
               </div>
@@ -446,13 +446,13 @@ export default function PneusModal({
 
             <div className="flex flex-col md:flex-row gap-6">
               <div className="flex flex-col gap-1.5 md:w-1/3">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">Condição Geral</label>
+                <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider">Condição Geral</label>
                 <div className="relative">
                   <select 
                     name="condicao" 
                     value={form.condicao}
                     onChange={handleInputChange}
-                    className="w-full pl-3 pr-10 py-2.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm focus:ring-2 focus:ring-orange-500 outline-none appearance-none font-bold"
+                    className="w-full pl-3 pr-10 py-2.5 bg-zinc-900 border border-zinc-800 rounded-xl text-sm focus:ring-2 focus:ring-orange-500 outline-none appearance-none font-bold"
                   >
                     <option value="BOM">BOM</option>
                     <option value="RECAPAGEM">RECAPAGEM</option>
@@ -462,7 +462,7 @@ export default function PneusModal({
                 </div>
               </div>
               <div className="flex flex-col gap-1.5 md:w-1/3">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
+                <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
                    <Camera size={14} className="text-orange-500" /> Câmera / Foto
                 </label>
                 {(() => {
@@ -520,14 +520,14 @@ export default function PneusModal({
                 })()}
               </div>
               <div className="flex flex-col gap-1.5 md:w-1/3">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">Observações</label>
+                <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider">Observações</label>
                 <textarea 
                   name="observacoes" 
                   value={form.observacoes}
                   onChange={handleInputChange}
                   rows={1} 
                   placeholder="Notas adicionais..." 
-                  className="w-full px-3 py-2.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm focus:ring-2 focus:ring-orange-500 outline-none resize-none font-medium h-[42px]" 
+                  className="w-full px-3 py-2.5 bg-zinc-900 border border-zinc-800 rounded-xl text-sm focus:ring-2 focus:ring-orange-500 outline-none resize-none font-medium h-[42px]" 
                 />
               </div>
             </div>

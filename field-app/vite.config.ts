@@ -53,6 +53,9 @@ export default defineConfig({
       // Resto de lib/ e components/ é puro TypeScript sem nada do Next.js — reaproveita
       // direto do repo principal, sem copiar.
       { find: "@/lib", replacement: path.resolve(__dirname, "../lib") },
+      // Componentes do site com variantes dark: próprias — embrulhados com "tema-web" (modo claro/escuro).
+      { find: "@/components/SearchableSelect", replacement: path.resolve(__dirname, "src/compat/SearchableSelect.tsx") },
+      { find: "@/components/FichaPreviewModal", replacement: path.resolve(__dirname, "src/compat/FichaPreviewModal.tsx") },
       { find: "@/components", replacement: path.resolve(__dirname, "../components") },
       { find: "@/hooks", replacement: path.resolve(__dirname, "../hooks") },
       { find: "@/src/models", replacement: path.resolve(__dirname, "../src/models") },

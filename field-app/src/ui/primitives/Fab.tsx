@@ -21,7 +21,7 @@ export function Fab({
       }}
     >
       {icon}
-      {label && <span className="text-sm pr-1">{label}</span>}
+      {label && <span className="text-sm pr-1 text-white">{label}</span>}
     </button>
   );
 }

@@ -846,7 +846,7 @@ export default function MaoDeObraClient({
                         <button
                           type="button"
                           onClick={() => setPendingConfirm({ kind: "reabrir-ficha", id: editingId })}
-                          className="px-3 py-2 bg-zinc-700 active:bg-zinc-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"
+                          className="px-3 py-2 bg-zinc-700 active:bg-zinc-600 text-zinc-50 rounded-lg text-xs font-bold flex items-center gap-1.5"
                           style={{ minHeight: "var(--tap-min)" }}
                         >
                           <RefreshCcw size={13} /> Reabrir Jornada

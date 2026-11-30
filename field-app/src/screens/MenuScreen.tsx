@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/components/auth-context";
 import { SyncStatusCard } from "../ui/primitives/SyncStatusCard";
+import { AparenciaSelector } from "../ui/primitives/ThemeControls";
 import { Fuel, Truck, Circle, ListChecks, Droplets, Clock, Globe, Gauge, Wrench, ClipboardCheck, Hammer } from "lucide-react";
 
 // 5 módulos de maior uso em campo — mesma prioridade da barra fixa (BottomNav.tsx).
@@ -116,6 +117,10 @@ export function MenuScreen() {
           </div>
           <span className="font-bold text-sm text-zinc-100">Módulos de Escritório</span>
         </button>
+      </div>
+
+      <div className="mt-6">
+        <AparenciaSelector />
       </div>
     </div>
   );

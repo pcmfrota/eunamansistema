@@ -379,7 +379,7 @@ const getMonthName = (m: any) => {
 // Standalone Printable Sheet View component/helper function
 const renderPaperFicha = (ficha: any, onPhotoClick?: (url: string) => void, calendario?: any[]) => {
   return (
-    <div className="w-[1080px] bg-white text-zinc-950 p-5 font-sans mx-auto text-[10px] leading-normal border border-black select-none shadow-xl print:shadow-none print:border-0 print:p-0">
+    <div className="tema-web w-[1080px] bg-white text-zinc-950 p-5 font-sans mx-auto text-[10px] leading-normal border border-black select-none shadow-xl print:shadow-none print:border-0 print:p-0">
       
       {/* Enforce landscape style tag */}
       <style dangerouslySetInnerHTML={{__html: "@media print { @page { size: landscape; margin: 8mm; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }"}} />
@@ -1871,10 +1871,10 @@ export default function CaptacaoClient({
 
               {/* Elemento oculto no layout mas ativo no DOM para impressão/PDF */}
               <div className={cn(
-                "fixed pointer-events-none -z-50 print:static print:opacity-100 print:pointer-events-auto bg-white text-zinc-950",
+                "fixed pointer-events-none -z-50 print:static print:opacity-100 print:pointer-events-auto tema-web bg-white text-zinc-950",
                 isExporting ? "opacity-100 left-0 top-0" : "opacity-0 -left-[9999px]"
               )}>
-                <div id="ficha-captacao-print" className="min-w-[1080px] w-[1080px] shrink-0 bg-white text-zinc-955">
+                <div id="ficha-captacao-print" className="tema-web min-w-[1080px] w-[1080px] shrink-0 bg-white text-zinc-955">
                   {renderPaperFicha(selectedFicha, setActivePhoto, calendario)}
                 </div>
               </div>
@@ -1898,7 +1898,7 @@ export default function CaptacaoClient({
 
                 {/* Mês/Período Operacional Select */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">Mês / Período Operacional</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Mês / Período Operacional</label>
                   <select
                     required
                     value={newFichaData.ano && newFichaData.mes ? `${newFichaData.ano}-${newFichaData.mes}` : ''}
@@ -1906,7 +1906,7 @@ export default function CaptacaoClient({
                       const [ano, mes] = e.target.value.split('-').map(Number);
                       setNewFichaData(prev => ({ ...prev, ano, mes }));
                     }}
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-zinc-200 font-bold"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-200 font-bold"
                   >
                     <option value="">Selecione o Mês Operacional...</option>
                     {periodOptions.map(opt => (
@@ -1938,14 +1938,14 @@ export default function CaptacaoClient({
                       value={newFichaData.placaCustom}
                       onChange={e => setNewFichaData({ ...newFichaData, placaCustom: e.target.value })}
                       placeholder="Digitar placa do caminhão..."
-                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none mt-2 text-zinc-900 dark:text-white font-mono uppercase"
+                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none mt-2 text-white font-mono uppercase"
                     />
                   )}
                 </div>
 
                 {/* Driver Select / Input */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">Motorista</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Motorista</label>
                   <SearchableSelect 
                     name="motorista"
                     value={newFichaData.motorista}
@@ -1964,18 +1964,18 @@ export default function CaptacaoClient({
                       value={newFichaData.motoristaCustom}
                       onChange={e => setNewFichaData({ ...newFichaData, motoristaCustom: e.target.value })}
                       placeholder="Nome completo do motorista..."
-                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none mt-2 text-zinc-900 dark:text-white"
+                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none mt-2 text-white"
                     />
                   )}
                 </div>
 
                 {/* Process select */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">Processo</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Processo</label>
                   <select
                     value={newFichaData.processo}
                     onChange={e => setNewFichaData({ ...newFichaData, processo: e.target.value })}
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-zinc-200 font-bold"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-200 font-bold"
                   >
                     <option value="Colheita">Colheita</option>
                     <option value="Silvicultura">Silvicultura</option>
@@ -1985,34 +1985,34 @@ export default function CaptacaoClient({
 
                 {/* Supervisor Suzano */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">Supervisor Suzano</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Supervisor Suzano</label>
                   <input 
                     type="text"
                     value={newFichaData.supervisor_suzano}
                     onChange={e => setNewFichaData({ ...newFichaData, supervisor_suzano: e.target.value })}
                     placeholder="Nome do supervisor Suzano..."
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-white font-semibold"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-white font-semibold"
                   />
                 </div>
 
                 {/* Document details */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-black text-zinc-555 dark:text-zinc-500 uppercase tracking-wider">Código Doc.</label>
+                    <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Código Doc.</label>
                     <input 
                       type="text"
                       value={newFichaData.codigo}
                       onChange={e => setNewFichaData({ ...newFichaData, codigo: e.target.value })}
-                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-500 dark:text-zinc-400 font-mono"
+                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-400 font-mono"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-black text-zinc-555 dark:text-zinc-500 uppercase tracking-wider">Revisão Doc.</label>
+                    <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Revisão Doc.</label>
                     <input 
                       type="text"
                       value={newFichaData.revisao}
                       onChange={e => setNewFichaData({ ...newFichaData, revisao: e.target.value })}
-                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-500 dark:text-zinc-400 font-mono"
+                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-400 font-mono"
                     />
                   </div>
                 </div>
@@ -2063,7 +2063,7 @@ export default function CaptacaoClient({
 
                 {/* Data */}
                 <div className="space-y-1.5 col-span-2">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">Data do Lançamento</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Data do Lançamento</label>
                   <input 
                     type="date"
                     required
@@ -2077,14 +2077,14 @@ export default function CaptacaoClient({
                       const period = Array.isArray(calendario) ? calendario.find(p => p && p.mes === selectedFicha.mes && p.ano === selectedFicha.ano) : null;
                       return period?.data_fim || undefined;
                     })()}
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-white font-mono"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-white font-mono"
                   />
                   {(() => {
                     const period = Array.isArray(calendario) ? calendario.find(p => p && p.mes === selectedFicha.mes && p.ano === selectedFicha.ano) : null;
                     if (!period) return null;
                     return (
-                      <p className="text-[9px] text-zinc-500 dark:text-zinc-400 font-semibold mt-1">
-                        * Período operacional permitido: de <span className="font-bold text-blue-600 dark:text-blue-400">{safeFormatDate(period.data_inicio, 'dd/MM/yyyy')}</span> até <span className="font-bold text-blue-600 dark:text-blue-400">{safeFormatDate(period.data_fim, 'dd/MM/yyyy')}</span>
+                      <p className="text-[9px] text-zinc-400 font-semibold mt-1">
+                        * Período operacional permitido: de <span className="font-bold text-blue-400">{safeFormatDate(period.data_inicio, 'dd/MM/yyyy')}</span> até <span className="font-bold text-blue-600 dark:text-blue-400">{safeFormatDate(period.data_fim, 'dd/MM/yyyy')}</span>
                       </p>
                     );
                   })()}
@@ -2092,122 +2092,122 @@ export default function CaptacaoClient({
 
                 {/* ID Ponto */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">ID Ponto / Outorga*</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">ID Ponto / Outorga*</label>
                   <input 
                     type="text"
                     required
                     value={newLancamentoData.id_ponto}
                     onChange={e => setNewLancamentoData({ ...newLancamentoData, id_ponto: e.target.value })}
                     placeholder="Código do ponto..."
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-white font-mono"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-white font-mono"
                   />
                 </div>
 
                 {/* Volume Captado */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-555 dark:text-zinc-500 uppercase tracking-wider">Volume Captado (Litros)</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Volume Captado (Litros)</label>
                   <input 
                     type="number"
                     required
                     value={newLancamentoData.volume_captado}
                     onChange={e => setNewLancamentoData({ ...newLancamentoData, volume_captado: e.target.value })}
                     placeholder="Ex: 10000"
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-white font-mono font-bold"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-white font-mono font-bold"
                   />
                 </div>
 
                 {/* Hora Inicial */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">Hora Inicial (HH:MM)</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Hora Inicial (HH:MM)</label>
                   <input 
                     type="time"
                     required
                     value={newLancamentoData.hora_inicial}
                     onChange={e => setNewLancamentoData({ ...newLancamentoData, hora_inicial: e.target.value })}
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-white font-mono"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-white font-mono"
                   />
                 </div>
 
                 {/* Hora Final */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">Hora Final (HH:MM)</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Hora Final (HH:MM)</label>
                   <input 
                     type="time"
                     required
                     value={newLancamentoData.hora_final}
                     onChange={e => setNewLancamentoData({ ...newLancamentoData, data_final: undefined, hora_final: e.target.value })}
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-white font-mono"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-white font-mono"
                   />
                 </div>
 
                 {/* Fazenda Captada */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">Fazenda Captada</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Fazenda Captada</label>
                   <input 
                     type="text"
                     required
                     value={newLancamentoData.fazenda_captada}
                     onChange={e => setNewLancamentoData({ ...newLancamentoData, fazenda_captada: e.target.value })}
                     placeholder="Ex: Flores 74"
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-white"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-white"
                   />
                 </div>
 
                 {/* UP Captação */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">UP da Captação</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">UP da Captação</label>
                   <input 
                     type="text"
                     required
                     value={newLancamentoData.up_captacao}
                     onChange={e => setNewLancamentoData({ ...newLancamentoData, up_captacao: e.target.value })}
                     placeholder="Ex: 15Bx17"
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-white font-mono"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-white font-mono"
                   />
                 </div>
 
                 {/* Atividade */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">Atividade</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Atividade</label>
                   <input 
                     type="text"
                     required
                     value={newLancamentoData.atividade}
                     onChange={e => setNewLancamentoData({ ...newLancamentoData, atividade: e.target.value })}
                     placeholder="Ex: Lavagem"
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-white"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-white"
                   />
                 </div>
 
                 {/* Fazenda Atividade */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">Fazenda da Atividade</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">Fazenda da Atividade</label>
                   <input 
                     type="text"
                     required
                     value={newLancamentoData.fazenda_atividade}
                     onChange={e => setNewLancamentoData({ ...newLancamentoData, fazenda_atividade: e.target.value })}
                     placeholder="Ex: Flores 77"
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-white"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-white"
                   />
                 </div>
 
                 {/* UP Atividade */}
                 <div className="space-y-1.5 col-span-2">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">UP da Atividade</label>
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">UP da Atividade</label>
                   <input 
                     type="text"
                     required
                     value={newLancamentoData.up_atividade}
                     onChange={e => setNewLancamentoData({ ...newLancamentoData, up_atividade: e.target.value })}
                     placeholder="Ex: 15Bx18"
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-zinc-900 dark:text-white font-mono"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-white font-mono"
                   />
                 </div>
 
                 {/* Photo Upload Box */}
-                <div className="col-span-2 pt-3 border-t border-zinc-200 dark:border-zinc-900 space-y-1.5">
-                  <label className="text-[10px] font-black text-zinc-550 dark:text-zinc-500 uppercase tracking-wider">📸 Foto do Ponto de Captação</label>
+                <div className="col-span-2 pt-3 border-t border-zinc-900 space-y-1.5">
+                  <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">📸 Foto do Ponto de Captação</label>
                   <UploadBox 
                     label="Tirar Foto do Ponto"
                     url={newLancamentoData.foto_ponto}
@@ -2435,32 +2435,32 @@ export default function CaptacaoClient({
 
       {/* ─── FULLSCREEN EXPANDED FICHA VIEW ─── */}
       {isFichaExpanded && selectedFicha && mounted && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[9999] bg-white dark:bg-zinc-950 flex flex-col animate-in fade-in duration-200 select-none print:hidden">
+        <div className="fixed inset-0 z-[9999] bg-zinc-950 flex flex-col animate-in fade-in duration-200 select-none print:hidden">
           {/* Header of fullscreen view */}
-          <header className="p-3 border-b border-zinc-200 dark:border-zinc-855 flex flex-col sm:flex-row gap-2 items-center justify-between bg-zinc-50/90 dark:bg-zinc-900/90 backdrop-blur-md sticky top-0 z-10">
+          <header className="p-3 border-b border-zinc-855 flex flex-col sm:flex-row gap-2 items-center justify-between bg-zinc-900/90 backdrop-blur-md sticky top-0 z-10">
             <div className="flex items-center gap-2">
               <span className="p-1.5 bg-blue-600 rounded-lg text-white"><Droplets size={14} /></span>
-              <h3 className="font-extrabold text-zinc-900 dark:text-white text-xs uppercase tracking-wide">
+              <h3 className="font-extrabold text-white text-xs uppercase tracking-wide">
                 Ficha: {selectedFicha.placa} ({getMonthName(selectedFicha.mes)} {selectedFicha.ano})
               </h3>
             </div>
             
             {/* Zoom controls & Close */}
             <div className="flex flex-wrap items-center justify-center gap-2 w-full sm:w-auto">
-              <div className="flex items-center bg-zinc-105 dark:bg-zinc-955 rounded-xl p-0.5 border border-zinc-200 dark:border-zinc-800">
+              <div className="flex items-center bg-zinc-955 rounded-xl p-0.5 border border-zinc-800">
                 <button 
                   onClick={() => setZoomScale(z => Math.max(0.3, Number((z - 0.1).toFixed(1))))} 
-                  className="px-2.5 py-1.5 hover:bg-zinc-200 dark:hover:bg-zinc-900 rounded-lg text-xs font-black text-zinc-550 dark:text-zinc-450 hover:text-zinc-800 dark:hover:text-white transition-colors"
+                  className="px-2.5 py-1.5 hover:bg-zinc-900 rounded-lg text-xs font-black text-zinc-450 hover:text-white transition-colors"
                   title="Diminuir Zoom"
                 >
                   A-
                 </button>
-                <span className="text-[10px] font-mono text-zinc-700 dark:text-zinc-400 font-bold px-3 py-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850/30 rounded-md">
+                <span className="text-[10px] font-mono text-zinc-400 font-bold px-3 py-1 bg-zinc-900 border border-zinc-850/30 rounded-md">
                   {Math.round(zoomScale * 100)}%
                 </span>
                 <button 
                   onClick={() => setZoomScale(z => Math.min(2.0, Number((z + 0.1).toFixed(1))))} 
-                  className="px-2.5 py-1.5 hover:bg-zinc-200 dark:hover:bg-zinc-900 rounded-lg text-xs font-black text-zinc-550 dark:text-zinc-450 hover:text-zinc-800 dark:hover:text-white transition-colors"
+                  className="px-2.5 py-1.5 hover:bg-zinc-900 rounded-lg text-xs font-black text-zinc-450 hover:text-white transition-colors"
                   title="Aumentar Zoom"
                 >
                   A+
@@ -2469,7 +2469,7 @@ export default function CaptacaoClient({
 
               <button 
                 onClick={() => setZoomScale(0.35)} 
-                className="px-3 py-1.5 bg-white hover:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[10px] font-black text-zinc-650 dark:text-zinc-455 hover:text-zinc-800 dark:hover:text-white transition-colors"
+                className="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-xl text-[10px] font-black text-zinc-455 hover:text-white transition-colors"
                 title="Ajustar ao Celular"
               >
                 Ajustar
@@ -2477,7 +2477,7 @@ export default function CaptacaoClient({
 
               <button 
                 onClick={() => setZoomScale(1.0)} 
-                className="px-3 py-1.5 bg-white hover:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[10px] font-black text-zinc-650 dark:text-zinc-455 hover:text-zinc-800 dark:hover:text-white transition-colors mr-2"
+                className="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-xl text-[10px] font-black text-zinc-455 hover:text-white transition-colors mr-2"
                 title="Resetar Zoom"
               >
                 100%
@@ -2494,7 +2494,7 @@ export default function CaptacaoClient({
           </header>
           
           {/* Body of fullscreen view with zoom and scroll support */}
-          <div className="flex-1 overflow-auto p-4 md:p-8 flex items-start justify-start bg-zinc-100 dark:bg-zinc-955 custom-scrollbar touch-pan-x touch-pan-y">
+          <div className="flex-1 overflow-auto p-4 md:p-8 flex items-start justify-start bg-zinc-955 custom-scrollbar touch-pan-x touch-pan-y">
             <div 
               className="origin-top-left"
               style={{ 
@@ -2504,7 +2504,7 @@ export default function CaptacaoClient({
                 transformOrigin: 'top left'
               }}
             >
-              <div className="w-[1080px] shrink-0 bg-white p-4 rounded-xl shadow-2xl text-zinc-955">
+              <div className="tema-web w-[1080px] shrink-0 bg-white p-4 rounded-xl shadow-2xl text-zinc-955">
                 {renderPaperFicha(selectedFicha, setActivePhoto, calendario)}
               </div>
             </div>

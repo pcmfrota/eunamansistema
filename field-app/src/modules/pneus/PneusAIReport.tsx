@@ -163,7 +163,7 @@ export default function PneusAIReport({ inspecoes, onClose }: PneusAIReportProps
 
             {/* Recomendações Técnicas */}
             <div className="bg-zinc-900 p-8 rounded-[2rem] border border-zinc-800 shadow-xl space-y-6">
-              <h3 className="text-lg font-black uppercase text-white flex items-center gap-3">
+              <h3 className="text-lg font-black uppercase text-zinc-50 flex items-center gap-3">
                 <Waves className="text-orange-500" size={20} />
                 Próximos Passos
               </h3>
@@ -228,7 +228,7 @@ function StepItem({ num, title, text }: { num: string, title: string, text: stri
     <div className="flex gap-4">
       <div className="text-xl font-black text-orange-500/50 leading-none">{num}</div>
       <div className="space-y-1">
-        <h5 className="text-white text-sm font-black uppercase tracking-tight">{title}</h5>
+        <h5 className="text-zinc-50 text-sm font-black uppercase tracking-tight">{title}</h5>
         <p className="text-zinc-400 text-[11px] font-medium leading-relaxed">{text}</p>
       </div>
     </div>

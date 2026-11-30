@@ -1520,7 +1520,7 @@ export default function OSClient({
       </BottomSheet>
 
       {fichaBusyMsg && (
-        <div className="fixed inset-0 z-[1300] flex flex-col items-center justify-center bg-zinc-950/90 backdrop-blur-md text-white">
+        <div className="fixed inset-0 z-[1300] flex flex-col items-center justify-center bg-zinc-950/90 backdrop-blur-md text-zinc-50">
           <div className="w-10 h-10 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" />
           <p className="mt-3 text-sm font-bold text-zinc-300">{fichaBusyMsg}</p>
         </div>

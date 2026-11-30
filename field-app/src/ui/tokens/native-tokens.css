@@ -40,3 +40,46 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
 }
+
+/* ── Modo claro/escuro ─────────────────────────────────────────────────────────────
+   O app herda app/globals.css do site, que pinta texto solto (p/span/label) e todos os
+   inputs com variáveis do tema do site. Aqui elas são redefinidas nos tons do app, para
+   cada modo — antes, no app (sempre escuro e sem a classe .dark), isso deixava texto
+   cinza-escuro em fundo preto e campos brancos. A paleta zinc/destaques vem de theme.css. */
+html:not(.dark) {
+  --bg-primary: #f4f4f5;
+  --bg-secondary: #ffffff;
+  --bg-card: #ffffff;
+  --bg-input: #ffffff;
+  --text-primary: #18181b;
+  --text-secondary: #3f3f46;
+  --text-muted: #71717a;
+  --text-placeholder: #a1a1aa;
+  --border-color: rgba(0, 0, 0, 0.1);
+  --border-input: #d4d4d8;
+  --native-bg: #f4f4f5;
+  --native-surface: #ffffff;
+  --native-border: #e4e4e7;
+  --native-text: #09090b;
+  --native-text-muted: #71717a;
+}
+html.dark {
+  --bg-primary: #09090b;
+  --bg-secondary: #18181b;
+  --bg-card: #18181b;
+  --bg-input: #18181b;
+  --text-primary: #fafafa;
+  --text-secondary: #d4d4d8;
+  --text-muted: #a1a1aa;
+  --text-placeholder: #71717a;
+  --border-color: rgba(255, 255, 255, 0.08);
+  --border-input: #3f3f46;
+}
+html, body {
+  background-color: var(--native-bg);
+  color: var(--text-primary);
+}
+/* Troca de tema suave (sem animar a primeira pintura). */
+html.tema-transicao, html.tema-transicao * {
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease !important;
+}

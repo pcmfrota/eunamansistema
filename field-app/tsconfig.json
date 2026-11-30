@@ -18,6 +18,8 @@
       "@/components/auth-context": ["./src/compat/auth-context.tsx"],
       "@/components/offline-provider": ["./src/compat/offline-provider.tsx"],
       "@/components/premium-loader": ["./src/compat/premium-loader.tsx"],
+      "@/components/SearchableSelect": ["./src/compat/SearchableSelect.tsx"],
+      "@/components/FichaPreviewModal": ["./src/compat/FichaPreviewModal.tsx"],
       "@/src/repositories/PneusRepository": ["./src/repositories/PneusRepository.ts"],
       "@/src/repositories/EquipamentoRepository": ["./src/repositories/EquipamentoRepository.ts"],
       "@/src/services/CaptacaoService": ["./src/services/CaptacaoService.ts"],

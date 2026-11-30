@@ -4,6 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>EUNAMAN Campo</title>
+    <meta name="theme-color" content="#09090b" />
+    <script>
+      // Aplica o tema antes do React montar (evita piscar a cor errada ao abrir o app).
+      (function () {
+        try {
+          var p = localStorage.getItem("eunaman_tema");
+          var escuro = p === "escuro" ? true : p === "claro" ? false
+            : (window.EunamanApp && window.EunamanApp.isSystemDark ? window.EunamanApp.isSystemDark()
+            : window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (escuro) document.documentElement.classList.add("dark");
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

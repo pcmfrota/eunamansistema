@@ -24,13 +24,15 @@ export function StatTile({
   accent?: "amber" | "emerald" | "red" | "zinc";
 }) {
   return (
-    <div className="flex items-center gap-3 p-3.5 bg-zinc-900 border border-zinc-800 rounded-2xl">
-      <div className={`shrink-0 p-2 rounded-xl ${ACCENT_CLASS[accent]}`}>
-        <Icon size={18} />
+    // Empilhado (ícone em cima, número embaixo): cabe em grade de 3 colunas no celular sem
+    // cortar o número com "..." (antes "28.000 L" virava "28....").
+    <div className="flex flex-col gap-2 p-3 bg-zinc-900 border border-zinc-800 rounded-2xl min-w-0">
+      <div className={`self-start p-1.5 rounded-lg ${ACCENT_CLASS[accent]}`}>
+        <Icon size={16} />
       </div>
       <div className="min-w-0">
-        <p className="text-lg font-black text-zinc-50 leading-tight truncate">{value}</p>
-        <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500 truncate">{label}</p>
+        <p className="text-base font-black text-zinc-50 leading-tight tabular-nums [overflow-wrap:anywhere]">{value}</p>
+        <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-zinc-500 leading-tight">{label}</p>
       </div>
     </div>
   );

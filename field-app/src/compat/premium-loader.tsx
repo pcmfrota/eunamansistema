@@ -41,7 +41,7 @@ export function PremiumLoader({
                 stroke="currentColor"
                 strokeWidth="2"
                 fill="transparent"
-                className="text-zinc-200 dark:text-zinc-800"
+                className=" text-zinc-800"
               />
               <circle
                 cx="50%"
@@ -72,10 +72,10 @@ export function PremiumLoader({
       </div>
 
       <div className="flex flex-col items-center gap-3 text-center">
-        <h2 className="text-2xl font-black uppercase tracking-[0.3em] text-green-600 dark:text-green-500 drop-shadow-sm">
+        <h2 className="text-2xl font-black uppercase tracking-[0.3em] text-green-500 drop-shadow-sm">
           {text}
         </h2>
-        <div className="h-1 w-32 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden">
+        <div className="h-1 w-32 bg-zinc-800 rounded-full overflow-hidden">
            <div className="h-full bg-green-600 animate-[progress-bar_2s_infinite]" />
         </div>
         <p className="text-[11px] text-zinc-500 font-bold uppercase tracking-[0.2em] animate-pulse">

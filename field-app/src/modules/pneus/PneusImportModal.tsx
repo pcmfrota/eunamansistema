@@ -183,14 +183,14 @@ export default function PneusImportModal({ isOpen, onClose, onSuccess }: { isOpe
         {/* Content */}
         <div className="space-y-4">
           {result?.error && (
-            <div className="mb-6 p-4 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-xl flex items-start gap-3 text-red-600 dark:text-red-400">
+            <div className="mb-6 p-4 bg-red-950/30 border border-red-900/50 rounded-xl flex items-start gap-3 text-red-400">
               <AlertCircle size={20} className="shrink-0 mt-0.5" />
               <p className="text-sm font-medium">{result.error}</p>
             </div>
           )}
 
           {result?.success && (
-            <div className="mb-6 p-4 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 rounded-xl flex items-start gap-3 text-emerald-600 dark:text-emerald-400 animate-in zoom-in">
+            <div className="mb-6 p-4 bg-emerald-950/30 border border-emerald-900/50 rounded-xl flex items-start gap-3 text-emerald-400 animate-in zoom-in">
               <CheckCircle2 size={20} className="shrink-0 mt-0.5" />
               <div>
                 <p className="text-sm font-bold">Importação concluída com sucesso!</p>
@@ -204,7 +204,7 @@ export default function PneusImportModal({ isOpen, onClose, onSuccess }: { isOpe
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-2xl">
                 <button 
                   onClick={downloadTemplate}
-                  className="flex flex-col items-center gap-4 p-8 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-3xl hover:border-blue-500 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 transition-all group"
+                  className="flex flex-col items-center gap-4 p-8 border-2 border-dashed border-zinc-800 rounded-3xl hover:border-blue-500 hover:bg-blue-950/20 transition-all group"
                 >
                   <Download className="text-zinc-400 group-hover:text-blue-500 transition-colors" size={32} />
                   <div className="text-center">
@@ -215,7 +215,7 @@ export default function PneusImportModal({ isOpen, onClose, onSuccess }: { isOpe
 
                 <button 
                   onClick={() => fileRef.current?.click()}
-                  className="flex flex-col items-center gap-4 p-8 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-3xl hover:border-emerald-500 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 transition-all group"
+                  className="flex flex-col items-center gap-4 p-8 border-2 border-dashed border-zinc-800 rounded-3xl hover:border-emerald-500 hover:bg-emerald-950/20 transition-all group"
                 >
                   <Upload className="text-zinc-400 group-hover:text-emerald-500 transition-colors" size={32} />
                   <div className="text-center">
@@ -226,10 +226,10 @@ export default function PneusImportModal({ isOpen, onClose, onSuccess }: { isOpe
                 </button>
               </div>
 
-              <div className="w-full max-w-2xl p-5 bg-zinc-50 dark:bg-zinc-900/50 rounded-2xl border border-zinc-200 dark:border-zinc-800 flex gap-4">
+              <div className="w-full max-w-2xl p-5 bg-zinc-900/50 rounded-2xl border border-zinc-800 flex gap-4">
                  <AlertCircle size={20} className="text-orange-500 shrink-0" />
                  <div className="text-sm space-y-1">
-                   <p className="font-bold text-zinc-700 dark:text-zinc-300">Dicas para uma importação perfeita:</p>
+                   <p className="font-bold text-zinc-300">Dicas para uma importação perfeita:</p>
                    <ul className="text-xs text-zinc-500 font-medium list-disc ml-5 space-y-0.5">
                      <li>Use o formato <b>AAAA-MM-DD</b> para datas.</li>
                      <li>A coluna <b>Placa</b> deve ser idêntica ao cadastro da frota.</li>
@@ -244,16 +244,16 @@ export default function PneusImportModal({ isOpen, onClose, onSuccess }: { isOpe
               <div className="flex items-center justify-between px-2">
                  <div className="flex items-center gap-2">
                    <FileText size={18} className="text-zinc-400" />
-                   <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">{fileName}</span>
-                   <span className="text-[10px] bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded font-black text-zinc-500 uppercase">{rows.length} Linhas</span>
+                   <span className="text-sm font-bold text-zinc-300">{fileName}</span>
+                   <span className="text-[10px] bg-zinc-800 px-1.5 py-0.5 rounded font-black text-zinc-500 uppercase">{rows.length} Linhas</span>
                  </div>
                  <button onClick={() => setRows([])} className="text-xs font-bold text-red-500 hover:underline">Remover arquivo</button>
               </div>
 
-              <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+              <div className="border border-zinc-800 rounded-xl overflow-hidden">
                 <table className="w-full text-[11px] text-left border-collapse">
                   <thead>
-                    <tr className="bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800">
+                    <tr className=" bg-zinc-900 border-b border-zinc-800">
                       <th className="px-4 py-2 font-black text-zinc-500">Status</th>
                       <th className="px-4 py-2 font-black text-zinc-500">Placa</th>
                       <th className="px-4 py-2 font-black text-zinc-500">Data</th>
@@ -264,9 +264,9 @@ export default function PneusImportModal({ isOpen, onClose, onSuccess }: { isOpe
                       <th className="px-4 py-2 font-black text-zinc-500">Observações</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900 font-medium">
+                  <tbody className="divide-y divide-zinc-900 font-medium">
                     {rows.slice(0, 15).map((row, i) => (
-                      <tr key={i} className={!row._ok ? 'bg-red-50/50 dark:bg-red-900/10' : ''}>
+                      <tr key={i} className={!row._ok ? ' bg-red-900/10' : ''}>
                         <td className="px-4 py-2">
                           {row._ok ? (
                             <span className="text-emerald-500 flex items-center gap-1 font-bold"><CheckCircle2 size={12} /> OK</span>
@@ -286,7 +286,7 @@ export default function PneusImportModal({ isOpen, onClose, onSuccess }: { isOpe
                   </tbody>
                 </table>
                 {rows.length > 15 && (
-                  <div className="p-2 text-center bg-zinc-50/50 dark:bg-zinc-900/50 text-[10px] text-zinc-500 font-bold border-t border-zinc-200 dark:border-zinc-800">
+                  <div className="p-2 text-center bg-zinc-900/50 text-[10px] text-zinc-500 font-bold border-t border-zinc-800">
                     Exibindo 15 de {rows.length} registros...
                   </div>
                 )}
