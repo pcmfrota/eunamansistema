@@ -35,6 +35,8 @@ export default function InsumosPage() {
   const { isOnline } = useOffline();
   const [loading, setLoading] = useState(true);
   const [dados, setDados] = useState<Stores | null>(null);
+  // Buscando atualizações no servidor (a lista local pode estar vazia até terminar).
+  const [sincronizando, setSincronizando] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -48,11 +50,16 @@ export default function InsumosPage() {
         }
 
         if (isOnline) {
-          const { syncTables } = await import("@/lib/offline-sync");
-          const syncSuccess = await syncTables([...STORES]);
-          if (syncSuccess) {
-            const fresh = await localDb.getManyStores<Stores>([...STORES]);
-            if (active) setDados(fresh);
+          if (active) setSincronizando(true);
+          try {
+            const { syncTables } = await import("@/lib/offline-sync");
+            const syncSuccess = await syncTables([...STORES]);
+            if (syncSuccess) {
+              const fresh = await localDb.getManyStores<Stores>([...STORES]);
+              if (active) setDados(fresh);
+            }
+          } finally {
+            if (active) setSincronizando(false);
           }
         }
       } catch (err) {
@@ -91,6 +98,7 @@ export default function InsumosPage() {
       materiais={dados.insumos_materiais || []}
       modulos={dados.insumos_modulos || []}
       colaboradores={dados.colaboradores || []}
+      sincronizando={sincronizando}
     />
   );
 }

@@ -136,8 +136,9 @@ const STATUS_BADGE = {
 type View = "hub" | "fichas";
 
 export default function InsumosClient({
-  equipamentos, fichas, fichaInsumos, linhas, materiais, modulos, colaboradores,
+  equipamentos, fichas, fichaInsumos, linhas, materiais, modulos, colaboradores, sincronizando = false,
 }: {
+  sincronizando?: boolean;
   equipamentos: { id: string; placa: string; tipo: string; modelo?: string | null }[];
   fichas: FichaAbastecimento[];
   fichaInsumos: FichaInsumo[];
@@ -286,7 +287,18 @@ export default function InsumosClient({
             />
           </div>
 
-          {comboiosFiltrados.length === 0 ? (
+          {comboiosFiltrados.length === 0 && sincronizando && !busca ? (
+            // Lista vazia enquanto ainda busca no servidor: mostra carregando, não "nenhum".
+            <div className="space-y-2" aria-busy="true">
+              <p className="flex items-center justify-center gap-2 py-2 text-xs font-bold text-zinc-500">
+                <span className="h-3.5 w-3.5 rounded-full border-2 border-zinc-600 border-t-amber-500 animate-spin" />
+                Carregando comboios…
+              </p>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-[88px] rounded-2xl bg-zinc-900 border border-zinc-800 animate-pulse" />
+              ))}
+            </div>
+          ) : comboiosFiltrados.length === 0 ? (
             <EmptyState icon={Truck} title="Nenhum comboio encontrado" />
           ) : (
             <div className="space-y-2">
