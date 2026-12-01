@@ -35,21 +35,24 @@ const OSSchema = z.object({
   // app principal nunca pego lá porque o build do Next.js tolera erro de tipo; aqui o
   // field-app usa tsc --noEmit estrito, então corrigido só nesta cópia local.
   descricao: z.string().optional().nullable().transform((val) => val ?? 'Importação via Planilha'),
+  // Etapas: .passthrough() mantém campos novos (mecanico_id, backlog_id...) — antes o zod os descartava.
   descricoes_atividade: z
     .array(
-      z.object({
-        descricao: z.string(),
-        hora_inicio: z.string().optional().nullable(),
-        hora_fim: z.string().optional().nullable(),
-        foto: z.string().optional().nullable(),
-        mecanico_nome: z.string().optional().nullable(),
-        mecanico_matricula: z.string().optional().nullable(),
-        mecanico_assinatura: z.string().optional().nullable(),
-      })
+      z
+        .object({
+          descricao: z.string(),
+          hora_inicio: z.string().optional().nullable(),
+          hora_fim: z.string().optional().nullable(),
+          foto: z.string().optional().nullable(),
+          mecanico_nome: z.string().optional().nullable(),
+          mecanico_matricula: z.string().optional().nullable(),
+          mecanico_assinatura: z.string().optional().nullable(),
+          mecanico_id: z.string().optional().nullable(),
+        })
+        .passthrough()
     )
     .optional()
-    .nullable()
-    .default([]),
+    .nullable(),
   motivo: z.string().optional().nullable(),
   sistema: z.string().optional().nullable(),
   sub_sistema: z.string().optional().nullable(),
@@ -60,6 +63,8 @@ const OSSchema = z.object({
   observacoes: z.string().optional().nullable(),
   componente: z.string().optional().nullable(),
   mecanicos: z.array(z.string()).optional().nullable().default([]),
+  // ids do cadastro central de colaboradores (mecânicos executores)
+  mecanicos_ids: z.array(z.string().uuid()).optional().nullable(),
   assinatura_mecanico: z.string().optional().nullable(),
   fotos: z.array(z.string()).optional().nullable().default([]),
   aprovado: z.boolean().optional().default(true),
@@ -90,7 +95,7 @@ export class OSService {
 
     const validated = OSSchema.parse(data);
 
-    const { data: records, error } = await OSRepository.create(validated);
+    const { data: records, error } = await OSRepository.create(validated as unknown as OSInsert);
     if (error) throw new Error(error.message);
 
     return records && records.length > 0
@@ -115,7 +120,7 @@ export class OSService {
     const partialSchema = OSSchema.partial();
     const validated = partialSchema.parse(data);
 
-    const { data: records, error } = await OSRepository.update(id, validated as OSUpdate);
+    const { data: records, error } = await OSRepository.update(id, validated as unknown as OSUpdate);
     if (error) throw new Error(error.message);
 
     return records && records.length > 0

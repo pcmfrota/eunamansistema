@@ -7,7 +7,7 @@ function generateOSNumber(): string {
   return `OS-${Date.now()}`;
 }
 
-const OSSchema = z.object({
+export const OSSchema = z.object({
   id: z.string().uuid().optional(),
   numero_os: z.string().min(1, 'Número da OS é obrigatório').or(z.literal('').transform(() => generateOSNumber())),
   equipamento_id: z.string().min(1, 'Equipamento ID é obrigatório'),
@@ -25,6 +25,24 @@ const OSSchema = z.object({
   classe: z.string().default('CORRETIVA'),
   foi_enviado_reserva: z.boolean().default(false),
   descricao: z.string().optional().nullable().default('Importação via Planilha'),
+  // Etapas: .passthrough() mantém campos novos (mecanico_id, backlog_id...) — antes o zod os descartava.
+  descricoes_atividade: z
+    .array(
+      z
+        .object({
+          descricao: z.string(),
+          hora_inicio: z.string().optional().nullable(),
+          hora_fim: z.string().optional().nullable(),
+          foto: z.string().optional().nullable(),
+          mecanico_nome: z.string().optional().nullable(),
+          mecanico_matricula: z.string().optional().nullable(),
+          mecanico_assinatura: z.string().optional().nullable(),
+          mecanico_id: z.string().optional().nullable(),
+        })
+        .passthrough()
+    )
+    .optional()
+    .nullable(),
   motivo: z.string().optional().nullable(),
   sistema: z.string().optional().nullable(),
   sub_sistema: z.string().optional().nullable(),
@@ -35,6 +53,8 @@ const OSSchema = z.object({
   observacoes: z.string().optional().nullable(),
   componente: z.string().optional().nullable(),
   mecanicos: z.array(z.string()).optional().nullable().default([]),
+  // ids do cadastro central de colaboradores (mecânicos executores)
+  mecanicos_ids: z.array(z.string().uuid()).optional().nullable(),
   assinatura_mecanico: z.string().optional().nullable(),
   fotos: z.array(z.string()).optional().nullable().default([]),
   aprovado: z.boolean().optional().default(true),
