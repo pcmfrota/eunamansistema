@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, ArrowDown, FileClock, Smartphone, Cloud } from "lucide-react";
+import { useAutoSalvar, melhorRascunho, listarRascunhosLocais, lerRascunhosNuvem, descartarRascunho, limparMarcadoresFoto, contemFotoDeOutroAparelho, type Rascunho } from "@/lib/rascunhos";
+import { IndicadorRascunho } from "@/components/IndicadorRascunho";
 import { Wrench, Plus, Trash2, Eye, Search, Pencil, CheckCircle2, Camera, FolderOpen, CalendarClock, CheckCheck, ShieldCheck, PlayCircle, Lock, ArrowLeft, X, CloudOff } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { SyncStatusCard } from "../../ui/primitives/SyncStatusCard";
@@ -263,7 +266,8 @@ export default function OSClient({
   motivos?: string[];
 }) {
   const { isOnline } = useOffline();
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
+  const userId = (user as any)?.id || (profile as any)?.id || null;
   const toast = useToast();
 
   const role = (profile?.role || "").toLowerCase().trim();
@@ -400,6 +404,7 @@ export default function OSClient({
   // Rascunho restaurado (app reaberto com o formulário aberto) conta como alterado.
   const rascunhoRestauradoRef = useRef(false);
   const [confirmarDescarte, setConfirmarDescarte] = useState(false);
+  const [opcoesSaida, setOpcoesSaida] = useState(false);
   useEffect(() => {
     if (sheetOpen) formOriginalRef.current = rascunhoRestauradoRef.current ? "" : JSON.stringify(form);
     rascunhoRestauradoRef.current = false;
@@ -408,7 +413,9 @@ export default function OSClient({
   const fecharFormulario = (): boolean | void => {
     if (salvando) return false;
     if (JSON.stringify(form) !== formOriginalRef.current) {
-      setConfirmarDescarte(true);
+      // Já está salvo como rascunho (salvamento automático) — pergunta o que fazer.
+      void salvarRascunhoAgora();
+      setOpcoesSaida(true);
       return false;
     }
     setSheetOpen(false);
@@ -500,7 +507,7 @@ export default function OSClient({
   );
 
   // ── Ponte nativa da câmera (EunamanCamera) — serviço único em lib/nativeCamera.ts ──
-  const { openCamera: abrirCameraNativa } = useNativeCamera("eunaman_os_active_photo_field", (alvo, compressed) => {
+  const aplicarFotoCamera = (alvo: string, compressed: string) => {
     if (alvo === "foto_horimetro" || alvo === "foto_km") {
       setForm((p) => ({ ...p, [alvo]: compressed }));
     } else if (alvo === "fotos:+") {
@@ -531,6 +538,10 @@ export default function OSClient({
         return { ...p, descricoes_atividade: arr };
       });
     }
+  };
+  const { openCamera: abrirCameraNativa } = useNativeCamera("eunaman_os_active_photo_field", (alvo, compressed) => {
+    if (!hasRestoredRef.current) fotosNaFilaRef.current.push({ alvo, foto: compressed });
+    else aplicarFotoCamera(alvo, compressed);
   });
 
   // ── Rascunho do formulário (sobrevive ao reload que o Android dá na Activity
@@ -540,59 +551,135 @@ export default function OSClient({
   // anexada a um formulário em branco atrás de uma folha fechada: pro usuário parece
   // que "o app recarregou e perdeu tudo".
   const hasRestoredRef = React.useRef(false);
+  // Fotos que a câmera devolve antes do rascunho terminar de carregar (página recarregada
+  // pelo Android ao voltar da câmera): aplicadas depois, senão o rascunho as sobrescreveria.
+  const fotosNaFilaRef = useRef<{ alvo: string; foto: string }[]>([]);
 
+  // ── Rascunho com salvamento automático (lib/rascunhos.ts) ───────────────
+  // Aparelho (IndexedDB, com fotos) + Supabase (sem fotos, pra outro aparelho). Uma chave por
+  // formulário: OS nova = "nova:<uuid fixo>", edição = "edit:<id>" — reabrir nunca duplica.
+  const [chaveRascunho, setChaveRascunho] = useState<string>(() => `nova:${Date.now()}`);
+  const formSujo = sheetOpen && JSON.stringify(form) !== formOriginalRef.current;
+  const dadosRascunho = useMemo(() => ({ form, editingId, placa: form.placa }), [form, editingId]);
+  const {
+    estado: estadoRascunho,
+    ultimoSalvo,
+    salvarAgora: salvarRascunhoAgora,
+  } = useAutoSalvar({
+    userId,
+    tipo: "os",
+    chave: chaveRascunho,
+    dados: dadosRascunho,
+    ativo: sheetOpen && hasRestoredRef.current && formSujo,
+    online: isOnline,
+    registroId: editingId,
+  });
+
+  // Ponteiro síncrono (localStorage) de "formulário aberto" — pra reabrir sozinho quando a
+  // página recarrega (câmera). O conteúdo em si fica no IndexedDB.
   useEffect(() => {
     if (!mounted || !hasRestoredRef.current) return;
     try {
-      if (sheetOpen) {
-        localStorage.setItem("eunaman_os_form_draft", JSON.stringify({ form, editingId }));
-        localStorage.setItem("eunaman_os_sheet_open", "true");
-      } else {
-        localStorage.removeItem("eunaman_os_form_draft");
+      if (sheetOpen) localStorage.setItem("eunaman_os_rascunho_aberto", JSON.stringify({ chave: chaveRascunho, em: Date.now() }));
+      else {
+        localStorage.removeItem("eunaman_os_rascunho_aberto");
         localStorage.removeItem("eunaman_os_backlog_fechar");
-        localStorage.setItem("eunaman_os_sheet_open", "false");
       }
-    } catch (e) {
-      console.error("Erro ao salvar rascunho da OS:", e);
-    }
-  }, [form, editingId, sheetOpen, mounted]);
+    } catch {}
+  }, [sheetOpen, chaveRascunho, mounted]);
 
-  useEffect(() => {
-    if (!mounted) return;
-    try {
-      const sheetWasOpen = localStorage.getItem("eunaman_os_sheet_open");
-      const draft = localStorage.getItem("eunaman_os_form_draft");
-      if (sheetWasOpen === "true" && draft) {
-        const parsed = JSON.parse(draft);
-        if (parsed && typeof parsed === "object" && parsed.form) {
-          // Mescla com blankForm() pra rascunhos salvos antes dos campos novos (matriculas/
-          // cargos/cargosPulados/mecanico_* por descrição) não ficarem undefined.
-          const descricoesRestauradas = (parsed.form.descricoes_atividade || []).map((d: any) => ({ ...blankDescricaoAtividade(), ...d }));
-          setForm({
-            ...blankForm(),
-            ...parsed.form,
-            cargos: { ...blankCargos(), ...(parsed.form.cargos || {}) },
-            descricoes_atividade: descricoesRestauradas,
-          });
-          setEditingId(parsed.editingId ?? null);
-          setDescricaoExpandida(indexPrimeiraDescricaoIncompleta(descricoesRestauradas));
-          rascunhoRestauradoRef.current = true;
-          setSheetOpen(true);
-        }
-      }
-    } catch (e) {
-      console.error("Erro ao restaurar rascunho da OS:", e);
-    } finally {
-      hasRestoredRef.current = true;
+  // Rascunhos em aberto (deste e de outros aparelhos) — mostrados nos cards da OS.
+  const [rascunhos, setRascunhos] = useState<Rascunho<any>[]>([]);
+  const recarregarRascunhos = async () => {
+    if (!userId) return;
+    const locais = await listarRascunhosLocais<any>(userId, "os");
+    let nuvem: Rascunho<any>[] = [];
+    if (isOnline) {
+      try { nuvem = (await lerRascunhosNuvem<any>("os")).filter((r) => r.userId === userId); } catch {}
     }
-  }, [mounted]);
+    const porChave = new Map<string, Rascunho<any>>();
+    for (const r of [...nuvem, ...locais]) {
+      const atual = porChave.get(r.chave);
+      if (!atual || r.atualizadoEm > atual.atualizadoEm || (r.atualizadoEm === atual.atualizadoEm && !r.daNuvem)) porChave.set(r.chave, r);
+    }
+    setRascunhos(Array.from(porChave.values()).sort((a, b) => b.atualizadoEm - a.atualizadoEm));
+  };
+  useEffect(() => {
+    if (!sheetOpen) void recarregarRascunhos();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetOpen, userId, isOnline]);
+
+  const aplicarRascunho = (r: Rascunho<any>) => {
+    const d = r.daNuvem ? limparMarcadoresFoto(r.dados) : r.dados;
+    const pf = d?.form || {};
+    const descricoes = (pf.descricoes_atividade || []).map((x: any) => ({ ...blankDescricaoAtividade(), ...x }));
+    setForm({
+      ...blankForm(),
+      ...pf,
+      cargos: { ...blankCargos(), ...(pf.cargos || {}) },
+      descricoes_atividade: descricoes.length ? descricoes : [blankDescricaoAtividade()],
+    });
+    setEditingId(d?.editingId ?? null);
+    setChaveRascunho(r.chave);
+    setDescricaoExpandida(indexPrimeiraDescricaoIncompleta(descricoes.length ? descricoes : [blankDescricaoAtividade()]));
+    rascunhoRestauradoRef.current = true;
+    setSheetOpen(true);
+    if (r.daNuvem && contemFotoDeOutroAparelho(r.dados)) {
+      toast.show("Rascunho de outro aparelho: as fotos ficaram no aparelho onde foram tiradas.", "info");
+    }
+  };
+
+  // Ao abrir a tela: se o formulário estava aberto (página recarregada pela câmera, app
+  // fechado no meio), reabre sozinho com o último estado salvo.
+  useEffect(() => {
+    if (!mounted || !userId) return;
+    let ativo = true;
+    (async () => {
+      try {
+        // Migração do formato antigo (localStorage) — uma vez só.
+        const antigo = localStorage.getItem("eunaman_os_form_draft");
+        if (antigo && localStorage.getItem("eunaman_os_sheet_open") === "true") {
+          const parsed = JSON.parse(antigo);
+          if (parsed?.form && ativo) {
+            aplicarRascunho({ userId, tipo: "os", chave: parsed.editingId ? `edit:${parsed.editingId}` : `nova:${Date.now()}`, versao: 0, atualizadoEm: Date.now(), dados: parsed, dispositivo: "", statusSync: "local" });
+          }
+        } else {
+          const ponteiro = JSON.parse(localStorage.getItem("eunaman_os_rascunho_aberto") || "null");
+          if (ponteiro?.chave) {
+            const r = await melhorRascunho<any>(userId, "os", ponteiro.chave, isOnline);
+            if (r && ativo) aplicarRascunho(r);
+          }
+        }
+        localStorage.removeItem("eunaman_os_form_draft");
+        localStorage.removeItem("eunaman_os_sheet_open");
+      } catch (e) {
+        console.error("Erro ao restaurar rascunho da OS:", e);
+      } finally {
+        hasRestoredRef.current = true;
+        // Fotos que chegaram da câmera enquanto o rascunho carregava.
+        const fila = fotosNaFilaRef.current.splice(0);
+        if (fila.length) setTimeout(() => fila.forEach(({ alvo, foto }) => aplicarFotoCamera(alvo, foto)), 0);
+        void recarregarRascunhos();
+      }
+    })();
+    return () => { ativo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted, userId]);
+
+  const [rascunhoParaDescartar, setRascunhoParaDescartar] = useState<Rascunho<any> | null>(null);
+  const descartarRascunhoAtual = async () => {
+    if (userId) await descartarRascunho(userId, "os", chaveRascunho, isOnline);
+  };
 
   const abrirCamera = (alvo: string, max = 1) => {
+    // Grava o rascunho JÁ (a câmera pode fazer o Android recarregar a página).
+    void salvarRascunhoAgora();
     abrirCameraNativa(alvo, () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info"), { max });
   };
 
   const abrirNovo = (preset?: Partial<ReturnType<typeof blankForm>>) => {
     setEditingId(null);
+    setChaveRascunho(`nova:${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
     const novoForm = { ...blankForm(), ...(preset || {}) };
     setForm(novoForm);
     setCargoExpandido(null);
@@ -601,6 +688,14 @@ export default function OSClient({
   };
 
   const abrirEdicao = async (o: any, preset?: Partial<ReturnType<typeof blankForm>>) => {
+    // Já existe rascunho desta OS: continua dele (não perde o que foi digitado antes).
+    const rasc = !preset && rascunhos.find((r) => r.chave === `edit:${o.id}`);
+    if (rasc) {
+      aplicarRascunho(rasc);
+      toast.show("Continuando o rascunho desta OS.", "info");
+      return;
+    }
+    setChaveRascunho(`edit:${o.id}`);
     setEditingId(o.id);
     setCargoExpandido(null);
     let fotosExtra: any = {};
@@ -950,6 +1045,37 @@ export default function OSClient({
     return fields;
   };
 
+  const etapasPreenchidas = form.descricoes_atividade.filter((d) => d.descricao.trim()).length;
+  const [etapaParaExcluir, setEtapaParaExcluir] = useState<number | null>(null);
+  const adicionarEtapa = () =>
+    setForm((p) => {
+      const arr = [...p.descricoes_atividade, blankDescricaoAtividade()];
+      setDescricaoExpandida(arr.length - 1);
+      return { ...p, descricoes_atividade: arr };
+    });
+  const moverEtapa = (idx: number, dir: -1 | 1) =>
+    setForm((p) => {
+      const arr = [...p.descricoes_atividade];
+      const j = idx + dir;
+      if (j < 0 || j >= arr.length) return p;
+      [arr[idx], arr[j]] = [arr[j], arr[idx]];
+      return { ...p, descricoes_atividade: arr };
+    });
+  const excluirEtapa = (idx: number) => {
+    const removida = form.descricoes_atividade[idx];
+    setForm((p) => {
+      const arr = p.descricoes_atividade.filter((_, i) => i !== idx);
+      // Etapa que fechava um backlog: o backlog volta a ficar pendente.
+      const bl = removida?.backlog_id;
+      return {
+        ...p,
+        descricoes_atividade: arr.length ? arr : [blankDescricaoAtividade()],
+        ...(bl ? { backlogs_fechar: p.backlogs_fechar.filter((x) => x !== bl) } : {}),
+      };
+    });
+    setDescricaoExpandida(null);
+  };
+
   const temDescricaoPreenchida = useMemo(
     () => form.descricoes_atividade.some((d) => d.descricao.trim()),
     [form.descricoes_atividade]
@@ -1019,6 +1145,7 @@ export default function OSClient({
         await encerrarBacklogsDaOS(tempNum);
       }
       window.dispatchEvent(new CustomEvent("offline-db-updated-ordens_servico"));
+      await descartarRascunhoAtual();
       setSheetOpen(false);
     } finally {
       setSalvando(false);
@@ -1153,6 +1280,46 @@ export default function OSClient({
 
           <SyncStatusCard />
 
+          {rascunhos.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-[11px] font-black uppercase tracking-wider text-amber-500">
+                Em preenchimento ({rascunhos.length})
+              </p>
+              {rascunhos.map((r) => {
+                const pf = r.dados?.form || {};
+                const etapas = (pf.descricoes_atividade || []).filter((d: any) => String(d?.descricao || "").trim()).length;
+                const outro = r.daNuvem && r.dispositivo !== (typeof localStorage !== "undefined" ? localStorage.getItem("eunaman_dispositivo_id") : "");
+                const quando = new Date(r.atualizadoEm);
+                return (
+                  <div key={r.chave} className="rounded-2xl border border-amber-500/40 bg-amber-500/5 p-3.5 space-y-2.5">
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-xl bg-amber-500/15 text-amber-400 shrink-0"><FileClock size={18} /></div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-black text-zinc-50 truncate">
+                          {r.chave.startsWith("edit:") ? "Edição de OS" : "Nova OS"} · {pf.placa || "sem placa"}
+                        </p>
+                        <p className="text-[11px] text-zinc-400">
+                          {etapas} {etapas === 1 ? "etapa" : "etapas"} · salvo {quando.toLocaleDateString("pt-BR")} às {quando.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                        </p>
+                        <p className="text-[10px] font-bold text-zinc-500 flex items-center gap-1 mt-0.5">
+                          {outro ? <><Cloud size={11} /> De outro aparelho</> : <><Smartphone size={11} /> Neste aparelho{r.statusSync === "sincronizado" ? " · sincronizado" : " · aguardando sincronização"}</>}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button" onClick={() => aplicarRascunho(r)} className="rounded-xl bg-amber-600 active:bg-amber-700 text-xs font-black text-white" style={{ minHeight: 44 }}>
+                        Continuar
+                      </button>
+                      <button type="button" onClick={() => setRascunhoParaDescartar(r)} className="rounded-xl border border-zinc-800 bg-zinc-900 text-xs font-bold text-zinc-300" style={{ minHeight: 44 }}>
+                        Descartar
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           <div className="space-y-2">
             <p className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Últimas OS</p>
             {recentes.length === 0 ? (
@@ -1270,6 +1437,9 @@ export default function OSClient({
       {/* ─── FORMULÁRIO ─── */}
       <BottomSheet open={sheetOpen} onClose={fecharFormulario} title={editingId ? "Editar OS" : "Nova OS"} fullHeight>
         <div className="space-y-4 pb-4">
+          <div className="-mt-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800">
+            <IndicadorRascunho estado={formSujo ? estadoRascunho : "ocioso"} ultimoSalvo={ultimoSalvo} online={isOnline} onTentarDeNovo={() => void salvarRascunhoAgora()} />
+          </div>
           <div>
             <label className={labelCls}>Horário Real da Parada *</label>
             <input
@@ -1377,196 +1547,163 @@ export default function OSClient({
             onLimparFotos={() => setForm((p) => ({ ...p, backlog_fotos_tmp: [] }))}
           />
 
-          {/* Descrições da atividade — lista repetível, cada bloco com horário inicial/final
-              e foto própria (sem limite de quantidade) */}
-          <div className="p-3.5 rounded-xl bg-amber-950/10 border border-amber-900/30 space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] font-black text-amber-500 uppercase tracking-wide">Descrições da Atividade *</p>
-              <button
-                type="button"
-                onClick={() =>
-                  setForm((p) => {
-                    const arr = [...p.descricoes_atividade, blankDescricaoAtividade()];
-                    setDescricaoExpandida(arr.length - 1);
-                    return { ...p, descricoes_atividade: arr };
-                  })
-                }
-                className="text-[10px] font-black text-amber-500 uppercase"
-              >
-                + Adicionar Descrição
-              </button>
+          {/* Descrições da atividade por ETAPAS — cada etapa com descrição, horário, foto e
+              mecânico. Mesmo padrão visual dos demais campos do formulário. */}
+          <div className="space-y-2.5">
+            <div className="flex items-end justify-between gap-2">
+              <div>
+                <label className={labelCls + " mb-0"}>Descrições da Atividade *</label>
+                <p className="text-[11px] text-zinc-500">
+                  {etapasPreenchidas} de {form.descricoes_atividade.length} {form.descricoes_atividade.length === 1 ? "etapa preenchida" : "etapas preenchidas"}
+                </p>
+              </div>
             </div>
-            {form.descricoes_atividade.map((bloco, idx) => {
-              const removerBloco = () => {
-                setDescricaoExpandida((atual) => {
-                  if (atual === null) return atual;
-                  if (atual === idx) return Math.max(0, idx - 1);
-                  return atual > idx ? atual - 1 : atual;
-                });
-                setForm((p) => ({ ...p, descricoes_atividade: p.descricoes_atividade.filter((_, i) => i !== idx) }));
-              };
 
-              // Recolhida (padrão) — só um resumo + status; toca pra reabrir e editar.
+            {form.descricoes_atividade.map((bloco, idx) => {
+              const numero = String(idx + 1).padStart(2, "0");
+              const total = form.descricoes_atividade.length;
+              const atualizar = (campo: keyof DescricaoAtividadeForm, valor: string) =>
+                setForm((p) => {
+                  const arr = [...p.descricoes_atividade];
+                  arr[idx] = { ...arr[idx], [campo]: valor };
+                  return { ...p, descricoes_atividade: arr };
+                });
+              const preenchida = !!bloco.descricao.trim();
+
+              // ── Etapa recolhida: resumo + ações ──
               if (idx !== descricaoExpandida) {
                 return (
-                  <div
-                    key={idx}
-                    onClick={() => setDescricaoExpandida(idx)}
-                    className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <span className="text-[10px] font-black text-zinc-500 uppercase">Descrição {idx + 1}</span>
-                      {bloco.descricao.trim() && <p className="text-xs text-zinc-300 truncate mt-0.5">{bloco.descricao.trim()}</p>}
+                  <div key={idx} className={`rounded-xl border ${preenchida ? "border-zinc-800" : "border-amber-500/40"} bg-zinc-900`}>
+                    <button
+                      type="button"
+                      onClick={() => setDescricaoExpandida(idx)}
+                      className="w-full flex items-start gap-3 p-3.5 text-left"
+                    >
+                      <span className={`shrink-0 mt-0.5 flex items-center justify-center w-8 h-8 rounded-lg text-[11px] font-black ${preenchida ? "bg-emerald-500/15 text-emerald-400" : "bg-amber-500/15 text-amber-400"}`}>
+                        {numero}
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-[10px] font-black uppercase tracking-wide text-zinc-500">
+                          Etapa {numero}{bloco.backlog_id ? " · Backlog" : ""}
+                        </span>
+                        <span className={`block text-sm font-semibold truncate ${preenchida ? "text-zinc-100" : "text-amber-400"}`}>
+                          {preenchida ? bloco.descricao.trim() : "Toque para preencher"}
+                        </span>
+                        {(bloco.hora_inicio || bloco.mecanico_nome || bloco.foto) && (
+                          <span className="block text-[11px] text-zinc-500 truncate mt-0.5">
+                            {[
+                              bloco.hora_inicio && `${bloco.hora_inicio}${bloco.hora_fim ? `–${bloco.hora_fim}` : ""}`,
+                              bloco.mecanico_nome,
+                              bloco.foto && "com foto",
+                            ].filter(Boolean).join(" · ")}
+                          </span>
+                        )}
+                      </span>
+                      {preenchida ? <CheckCircle2 size={18} className="text-emerald-500 shrink-0 mt-1" /> : <Pencil size={16} className="text-amber-400 shrink-0 mt-1" />}
+                    </button>
+                    <div className="flex items-center justify-end gap-1 px-2 pb-2 -mt-1">
+                      <button type="button" disabled={idx === 0} onClick={() => moverEtapa(idx, -1)} aria-label="Subir etapa" className="p-2 rounded-lg text-zinc-400 active:bg-zinc-800 disabled:opacity-30">
+                        <ArrowUp size={16} />
+                      </button>
+                      <button type="button" disabled={idx === total - 1} onClick={() => moverEtapa(idx, 1)} aria-label="Descer etapa" className="p-2 rounded-lg text-zinc-400 active:bg-zinc-800 disabled:opacity-30">
+                        <ArrowDown size={16} />
+                      </button>
+                      {total > 1 && (
+                        <button type="button" onClick={() => setEtapaParaExcluir(idx)} aria-label="Excluir etapa" className="p-2 rounded-lg text-red-400 active:bg-red-500/10">
+                          <Trash2 size={16} />
+                        </button>
+                      )}
                     </div>
-                    {bloco.descricao.trim() ? (
-                      <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
-                    ) : (
-                      <span className="text-[10px] font-black text-amber-500 uppercase shrink-0">Preencher</span>
-                    )}
                   </div>
                 );
               }
 
+              // ── Etapa aberta: edição ──
               return (
-              <div key={idx} className="p-3 rounded-xl bg-zinc-900 border border-amber-700/50 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-black text-amber-500 uppercase">Descrição {idx + 1}</span>
-                  <div className="flex items-center gap-3 shrink-0">
-                    {/* Recolhe sem exigir nada preenchido — diferente de "Concluir Descrição"
-                        (mais abaixo), que valida o texto. Pra quando o usuário abriu esse
-                        bloco mas decidiu não usar agora, sem perder o que já tinha digitado. */}
-                    <button type="button" onClick={() => setDescricaoExpandida(null)} className="text-[10px] font-black text-zinc-500 uppercase">
-                      Fechar
+                <div key={idx} className="rounded-xl border border-amber-500/60 bg-zinc-900 p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 text-[11px] font-black">{numero}</span>
+                      <span className="text-xs font-black uppercase tracking-wide text-zinc-100">Etapa {numero}{bloco.backlog_id ? " · Backlog" : ""}</span>
+                    </span>
+                    <button type="button" onClick={() => setDescricaoExpandida(null)} className="text-[11px] font-black text-zinc-400 uppercase px-2 py-1">
+                      Recolher
                     </button>
-                    {form.descricoes_atividade.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={removerBloco}
-                        className="text-red-400 text-lg leading-none px-1"
-                      >
-                        ×
-                      </button>
+                  </div>
+
+                  <div>
+                    <label className={labelCls}>O que foi feito *</label>
+                    <textarea
+                      value={bloco.descricao}
+                      onChange={(e) => atualizar("descricao", e.target.value)}
+                      rows={3}
+                      placeholder="Descreva a falha ou a manutenção desta etapa..."
+                      className={inputCls + " resize-y leading-relaxed"}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className={labelCls}>Horário inicial</label>
+                      <input type="time" value={bloco.hora_inicio} onChange={(e) => atualizar("hora_inicio", e.target.value)} className={inputCls} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Horário final</label>
+                      <input type="time" value={bloco.hora_fim} onChange={(e) => atualizar("hora_fim", e.target.value)} className={inputCls} />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={labelCls}>Foto da etapa</label>
+                    <FotoSlot
+                      label="Foto desta etapa"
+                      url={bloco.foto}
+                      onCapture={() => abrirCamera(`descricao:${idx}`)}
+                      onClear={() => atualizar("foto", "")}
+                    />
+                  </div>
+
+                  {/* Mecânico responsável POR ESTA etapa (cada etapa pode ser de um mecânico). */}
+                  <div className="space-y-2">
+                    <label className={labelCls + " mb-0"}>Mecânico desta etapa</label>
+                    <SearchableSelect
+                      value={bloco.mecanico_nome}
+                      onChange={(v) => atualizar("mecanico_nome", v)}
+                      options={colaboradoresOptions}
+                      placeholder="Nome do mecânico..."
+                    />
+                    <input value={bloco.mecanico_matricula} onChange={(e) => atualizar("mecanico_matricula", e.target.value)} placeholder="Matrícula" className={inputCls} />
+                    {bloco.mecanico_nome.trim() && (
+                      <SignaturePad label={`Assinatura — ${bloco.mecanico_nome}`} value={bloco.mecanico_assinatura} onChange={(v) => atualizar("mecanico_assinatura", v)} />
                     )}
                   </div>
-                </div>
-                <textarea
-                  value={bloco.descricao}
-                  onChange={(e) =>
-                    setForm((p) => {
-                      const arr = [...p.descricoes_atividade];
-                      arr[idx] = { ...arr[idx], descricao: e.target.value };
-                      return { ...p, descricoes_atividade: arr };
-                    })
-                  }
-                  rows={2}
-                  placeholder="Descreva a falha ou manutenção..."
-                  className={inputCls}
-                />
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[10px] font-bold text-zinc-500 mb-1">Horário Inicial</label>
-                    <input
-                      type="time"
-                      value={bloco.hora_inicio}
-                      onChange={(e) =>
-                        setForm((p) => {
-                          const arr = [...p.descricoes_atividade];
-                          arr[idx] = { ...arr[idx], hora_inicio: e.target.value };
-                          return { ...p, descricoes_atividade: arr };
-                        })
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!bloco.descricao.trim()) {
+                        toast.show("Descreva o que foi feito nesta etapa antes de concluir.", "error");
+                        return;
                       }
-                      className={inputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-zinc-500 mb-1">Horário Final</label>
-                    <input
-                      type="time"
-                      value={bloco.hora_fim}
-                      onChange={(e) =>
-                        setForm((p) => {
-                          const arr = [...p.descricoes_atividade];
-                          arr[idx] = { ...arr[idx], hora_fim: e.target.value };
-                          return { ...p, descricoes_atividade: arr };
-                        })
-                      }
-                      className={inputCls}
-                    />
-                  </div>
+                      setDescricaoExpandida(null);
+                    }}
+                    className="w-full rounded-xl bg-amber-600 active:bg-amber-700 text-white text-sm font-black"
+                    style={{ minHeight: 48 }}
+                  >
+                    Concluir etapa {numero}
+                  </button>
                 </div>
-                <FotoSlot
-                  label="Foto desta descrição"
-                  url={bloco.foto}
-                  onCapture={() => abrirCamera(`descricao:${idx}`)}
-                  onClear={() =>
-                    setForm((p) => {
-                      const arr = [...p.descricoes_atividade];
-                      arr[idx] = { ...arr[idx], foto: "" };
-                      return { ...p, descricoes_atividade: arr };
-                    })
-                  }
-                />
-                {/* Assinatura do mecânico responsável POR ESTA atividade — cada descrição
-                    pode ser de um mecânico diferente, por isso a assinatura é por bloco. */}
-                <div className="pt-2.5 border-t border-zinc-800 space-y-2">
-                  <label className="block text-[10px] font-bold text-emerald-500 uppercase">Assinatura do Mecânico desta Atividade</label>
-                  <SearchableSelect
-                    value={bloco.mecanico_nome}
-                    onChange={(v) =>
-                      setForm((p) => {
-                        const arr = [...p.descricoes_atividade];
-                        arr[idx] = { ...arr[idx], mecanico_nome: v };
-                        return { ...p, descricoes_atividade: arr };
-                      })
-                    }
-                    options={colaboradoresOptions}
-                    placeholder="Nome do mecânico..."
-                  />
-                  <input
-                    value={bloco.mecanico_matricula}
-                    onChange={(e) =>
-                      setForm((p) => {
-                        const arr = [...p.descricoes_atividade];
-                        arr[idx] = { ...arr[idx], mecanico_matricula: e.target.value };
-                        return { ...p, descricoes_atividade: arr };
-                      })
-                    }
-                    placeholder="Matrícula"
-                    className={inputCls}
-                  />
-                  {bloco.mecanico_nome.trim() && (
-                    <SignaturePad
-                      label={`Assinatura — ${bloco.mecanico_nome}`}
-                      value={bloco.mecanico_assinatura}
-                      onChange={(v) =>
-                        setForm((p) => {
-                          const arr = [...p.descricoes_atividade];
-                          arr[idx] = { ...arr[idx], mecanico_assinatura: v };
-                          return { ...p, descricoes_atividade: arr };
-                        })
-                      }
-                    />
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!bloco.descricao.trim()) {
-                      toast.show("Descreva a atividade antes de concluir.", "error");
-                      return;
-                    }
-                    if (idx === form.descricoes_atividade.length - 1) {
-                      setForm((p) => ({ ...p, descricoes_atividade: [...p.descricoes_atividade, blankDescricaoAtividade()] }));
-                    }
-                    setDescricaoExpandida(idx + 1);
-                  }}
-                  className="w-full py-2.5 rounded-lg bg-amber-600 active:bg-amber-700 text-white text-xs font-black uppercase tracking-wide"
-                >
-                  Concluir Descrição
-                </button>
-              </div>
               );
             })}
+
+            <button
+              type="button"
+              onClick={adicionarEtapa}
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 bg-zinc-900 text-sm font-bold text-zinc-300 active:bg-zinc-800"
+              style={{ minHeight: 48 }}
+            >
+              <Plus size={16} /> Adicionar etapa {String(form.descricoes_atividade.length + 1).padStart(2, "0")}
+            </button>
           </div>
 
           <div>
@@ -1782,10 +1919,45 @@ export default function OSClient({
 
       <ActionSheet open={!!actionItem} onClose={() => setActionItem(null)} title={actionItem ? `OS ${actionItem.numero_os}` : undefined} items={actionSheetItems} />
 
+      <ActionSheet
+        open={opcoesSaida}
+        onClose={() => setOpcoesSaida(false)}
+        title="Sair da OS?"
+        items={[
+          { key: "manter", label: "Sair — o rascunho fica salvo", icon: FileClock, onSelect: () => { void salvarRascunhoAgora(); setSheetOpen(false); } },
+          { key: "descartar", label: "Descartar o que foi preenchido", icon: Trash2, destructive: true, onSelect: () => setConfirmarDescarte(true) },
+        ]}
+      />
+      <ConfirmDialog
+        open={etapaParaExcluir !== null}
+        onClose={() => setEtapaParaExcluir(null)}
+        onConfirm={() => { if (etapaParaExcluir !== null) excluirEtapa(etapaParaExcluir); }}
+        title={`Excluir a etapa ${String((etapaParaExcluir ?? 0) + 1).padStart(2, "0")}?`}
+        description={etapaParaExcluir !== null && form.descricoes_atividade[etapaParaExcluir]?.backlog_id ? "Ela fechava um item do backlog — o item volta a ficar pendente." : "O texto, horários, foto e assinatura desta etapa serão apagados."}
+        confirmLabel="Excluir etapa"
+        destructive
+      />
+      <ConfirmDialog
+        open={!!rascunhoParaDescartar}
+        onClose={() => setRascunhoParaDescartar(null)}
+        onConfirm={async () => {
+          if (rascunhoParaDescartar && userId) await descartarRascunho(userId, "os", rascunhoParaDescartar.chave, isOnline);
+          setRascunhoParaDescartar(null);
+          void recarregarRascunhos();
+          toast.show("Rascunho descartado.", "success");
+        }}
+        title="Descartar este rascunho?"
+        description="O que foi preenchido nele será apagado deste aparelho e da nuvem. Isso não pode ser desfeito."
+        confirmLabel="Descartar"
+        destructive
+      />
       <ConfirmDialog
         open={confirmarDescarte}
         onClose={() => setConfirmarDescarte(false)}
-        onConfirm={() => setSheetOpen(false)}
+        onConfirm={async () => {
+          await descartarRascunhoAtual();
+          setSheetOpen(false);
+        }}
         title={editingId ? "Descartar as alterações?" : "Descartar esta OS?"}
         description="O que você preencheu ainda não foi salvo e será perdido."
         confirmLabel="Descartar"
