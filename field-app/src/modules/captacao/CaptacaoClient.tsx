@@ -726,6 +726,9 @@ export default function CaptacaoClient({
 
   // Rascunho do lançamento com salvamento automático (aparelho + nuvem). Guarda também a
   // ficha aberta: depois de recarregar (câmera) a tela volta pra ficha com o lançamento aberto.
+  // Última ficha aberta: o rascunho continua vinculado a ela mesmo se a ficha sair da tela.
+  const ultimaFichaRef = useRef<string | null>(null);
+  if (selectedFicha?.id) ultimaFichaRef.current = selectedFicha.id;
   const rascunho = useRascunhoFormulario({
     tipo: "captacao_lancamento",
     form: newLancamentoData,
@@ -736,10 +739,15 @@ export default function CaptacaoClient({
     rotulo: (f: any) => [selectedFicha?.caminhao, f.data && String(f.data).split("-").reverse().join("/")].filter(Boolean).join(" · "),
     normalizar: (f: any) => ({ ...newLancamentoData, ...f }),
     legado: { draft: "eunaman_captacao_lancamento_draft", aberto: "eunaman_captacao_modal_open" },
-    extra: () => ({ fichaId: selectedFicha?.id || null, editingLancamentoId }),
+    extra: () => ({ fichaId: selectedFicha?.id || ultimaFichaRef.current, editingLancamentoId }),
     aplicarExtra: (e: any) => {
       const fic = e?.fichaId && fichas.find((x: any) => x.id === e.fichaId);
       if (fic) { setSelectedFicha(fic); setActiveScreen("details"); setViewMode("suzano"); setShowFichaPaper(true); }
+      else {
+        // Sem a ficha (rascunho antigo): leva pra lista; o lançamento abre na ficha escolhida.
+        setActiveScreen("list");
+        toast.show("Abra a ficha do caminhão para continuar o lançamento.", "info");
+      }
       if (e?.editingLancamentoId) setEditingLancamentoId(e.editingLancamentoId);
     },
   });

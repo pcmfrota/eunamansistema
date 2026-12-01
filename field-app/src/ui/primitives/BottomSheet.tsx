@@ -32,7 +32,7 @@ export function BottomSheet({
   fullHeight?: boolean;
 }) {
   // Botão/gesto voltar do Android fecha a janela (em vez de sair da tela).
-  useVoltarFecha(open, onClose);
+  useVoltarFecha(open, onClose, 1);
 
   useEffect(() => {
     if (!open) return;
