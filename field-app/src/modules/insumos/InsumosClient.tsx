@@ -733,26 +733,26 @@ function CabecalhoForm({ ficha, colaboradores, temTanque2, salvando, onSalvar }:
       <div>
         <label className="text-xs font-bold text-zinc-400 mb-1 block">Km/Horímetro Inicial</label>
         <input value={kmInicial} onChange={(e) => setKmInicial(e.target.value)} inputMode="decimal"
-          className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+          className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="text-xs font-bold text-zinc-400 mb-1 block">Régua Tanque 1 (L)</label>
           <input value={reguaT1} onChange={(e) => setReguaT1(e.target.value)} inputMode="decimal"
-            className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+            className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
         </div>
         {temTanque2 && (
           <div>
             <label className="text-xs font-bold text-zinc-400 mb-1 block">Régua Tanque 2 (L)</label>
             <input value={reguaT2} onChange={(e) => setReguaT2(e.target.value)} inputMode="decimal"
-              className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+              className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
           </div>
         )}
       </div>
       <div>
         <label className="text-xs font-bold text-zinc-400 mb-1 block">Observações</label>
         <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={3}
-          className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm" />
+          className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600" />
       </div>
       <button
         disabled={salvando}
@@ -910,24 +910,24 @@ function LinhaForm({ linhaInicial, equipamentos, temTanque2, salvando, onSalvar,
         <div>
           <label className="text-xs font-bold text-zinc-400 mb-1 block">Hora Inicial</label>
           <input type="time" value={horaInicial} onChange={(e) => setHoraInicial(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+            className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
         </div>
         <div>
           <label className="text-xs font-bold text-zinc-400 mb-1 block">Hora Final</label>
           <input type="time" value={horaFinal} onChange={(e) => setHoraFinal(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+            className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
         </div>
       </div>
       <div>
         <label className="text-xs font-bold text-zinc-400 mb-1 block">Horímetro</label>
         <input value={horimetro} onChange={(e) => setHorimetro(e.target.value)} inputMode="decimal"
-          className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+          className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="text-xs font-bold text-zinc-400 mb-1 block">Diesel (L)</label>
           <input value={dieselLitros} onChange={(e) => setDieselLitros(e.target.value)} inputMode="decimal"
-            className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+            className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
         </div>
         {temTanque2 && (
           <div>
@@ -953,7 +953,7 @@ function LinhaForm({ linhaInicial, equipamentos, temTanque2, salvando, onSalvar,
               value={valores[c.key as string]}
               onChange={(e) => setValores((p) => ({ ...p, [c.key as string]: e.target.value }))}
               inputMode="decimal"
-              className="w-full px-3 py-2.5 rounded-xl bg-white text-zinc-900 text-sm font-bold"
+              className="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold"
               style={{ minHeight: "var(--tap-min)" }}
             />
           </div>
@@ -963,7 +963,7 @@ function LinhaForm({ linhaInicial, equipamentos, temTanque2, salvando, onSalvar,
       <div>
         <label className="text-xs font-bold text-zinc-400 mb-1 block">Matrícula do Operador</label>
         <input value={matriculaOperador} onChange={(e) => setMatriculaOperador(e.target.value)}
-          className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+          className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
       </div>
 
       <div className="space-y-2">
@@ -1009,25 +1009,25 @@ function FecharForm({ ficha, temTanque2, salvando, onFechar }: {
       <div>
         <label className="text-xs font-bold text-zinc-400 mb-1 block">Km/Horímetro Final</label>
         <input value={kmFinal} onChange={(e) => setKmFinal(e.target.value)} inputMode="decimal"
-          className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+          className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="text-xs font-bold text-zinc-400 mb-1 block">Régua Tanque 1 Final (L)</label>
           <input value={reguaT1} onChange={(e) => setReguaT1(e.target.value)} inputMode="decimal"
-            className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+            className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
         </div>
         {temTanque2 && (
           <div>
             <label className="text-xs font-bold text-zinc-400 mb-1 block">Régua Tanque 2 Final (L)</label>
             <input value={reguaT2} onChange={(e) => setReguaT2(e.target.value)} inputMode="decimal"
-              className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+              className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
           </div>
         )}
       </div>
       <div>
         <label className="text-xs font-bold text-zinc-400 mb-1 block">Observações</label>
-        <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={3} className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm" />
+        <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={3} className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600" />
       </div>
       <button
         disabled={salvando}
@@ -1146,13 +1146,13 @@ function RecargaSheet({ comboio, modulos, materiais, colaboradores, equipamentos
         {origem === "ALMOXARIFADO" && (
           <div>
             <label className="text-xs font-bold text-zinc-400 mb-1 block">Depósito</label>
-            <input value={deposito} onChange={(e) => setDeposito(e.target.value)} className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+            <input value={deposito} onChange={(e) => setDeposito(e.target.value)} className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
           </div>
         )}
         {origem === "OUTRO" && (
           <div>
             <label className="text-xs font-bold text-zinc-400 mb-1 block">Descrição</label>
-            <input value={outroTexto} onChange={(e) => setOutroTexto(e.target.value)} className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }} />
+            <input value={outroTexto} onChange={(e) => setOutroTexto(e.target.value)} className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }} />
           </div>
         )}
 
@@ -1175,12 +1175,12 @@ function RecargaSheet({ comboio, modulos, materiais, colaboradores, equipamentos
                 value={item.quantidade || ""}
                 onChange={(e) => setItens((p) => p.map((i) => (i.key === item.key ? { ...i, quantidade: Number(e.target.value) || 0 } : i)))}
                 placeholder="Quantidade" inputMode="decimal"
-                className="w-full px-3 py-2.5 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }}
+                className="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }}
               />
               <input
                 value={item.req_nf || ""}
                 onChange={(e) => setItens((p) => p.map((i) => (i.key === item.key ? { ...i, req_nf: e.target.value } : i)))}
-                placeholder="REQ/NF" className="w-full px-3 py-2.5 rounded-xl bg-white text-zinc-900 text-sm font-bold" style={{ minHeight: "var(--tap-min)" }}
+                placeholder="REQ/NF" className="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }}
               />
             </div>
             <button onClick={() => setItens((p) => p.filter((i) => i.key !== item.key))} className="text-[10px] font-black text-red-400 uppercase tracking-widest">
@@ -1200,7 +1200,7 @@ function RecargaSheet({ comboio, modulos, materiais, colaboradores, equipamentos
         </div>
         <div>
           <label className="text-xs font-bold text-zinc-400 mb-1 block">Observação</label>
-          <textarea value={observacao} onChange={(e) => setObservacao(e.target.value)} rows={2} className="w-full px-4 py-3 rounded-xl bg-white text-zinc-900 text-sm" />
+          <textarea value={observacao} onChange={(e) => setObservacao(e.target.value)} rows={2} className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600" />
         </div>
         <SignaturePad value={assinatura} onChange={setAssinatura} />
 
