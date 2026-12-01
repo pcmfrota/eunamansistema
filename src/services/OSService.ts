@@ -107,7 +107,7 @@ export class OSService {
     }
 
     // Se numero_os vier vazio (OS importada sem número), gerar automaticamente
-    if (!data.numero_os || (data.numero_os as string).trim() === '') {
+    if ('numero_os' in data && (!data.numero_os || (data.numero_os as string).trim() === '')) {
       data.numero_os = generateOSNumber();
     }
 

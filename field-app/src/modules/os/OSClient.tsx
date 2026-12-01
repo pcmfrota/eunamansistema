@@ -29,7 +29,7 @@ const MAX_FOTOS_SERVICO = 5;
 import FichaPreviewModal from "@/components/FichaPreviewModal";
 import { gerarHtmlFichaOS, gerarFichaOSPDF, gerarBlobFichaOS, comprimirFotosParaFicha, type OSParaFicha, type FichaComprimida } from "./pdfFichaOS";
 import { FotoSlotProtegido } from "../../ui/primitives/FotoSlotProtegido";
-import { opcoesMecanicos, valorMecanico, resolverMecanico, type Colaborador } from "@/lib/colaboradores";
+import { opcoesMecanicos, valorMecanico, resolverMecanico, idMecanicoPorNome, type Colaborador } from "@/lib/colaboradores";
 import {
   criarOrdemServico,
   atualizarOrdemServico,
@@ -983,7 +983,8 @@ export default function OSClient({
     form.descricoes_atividade.forEach((d) => {
       const nome = d.mecanico_nome.trim();
       if (!nome || vistos.has(nome)) return;
-      vistos.set(nome, { matricula: d.mecanico_matricula.trim(), assinatura: d.mecanico_assinatura, id: d.mecanico_id || "" });
+      // OS antiga (só nome): liga ao cadastro pelo nome ao salvar.
+      vistos.set(nome, { matricula: d.mecanico_matricula.trim(), assinatura: d.mecanico_assinatura, id: d.mecanico_id || idMecanicoPorNome(nome, colaboradores as Colaborador[]) });
     });
     const nomes = Array.from(vistos.keys());
     return {
@@ -992,7 +993,7 @@ export default function OSClient({
       matriculas: nomes.map((n) => vistos.get(n)!.matricula),
       assinaturas: nomes.map((n) => vistos.get(n)!.assinatura),
     };
-  }, [form.descricoes_atividade]);
+  }, [form.descricoes_atividade, colaboradores]);
 
   // Desfaz o JSON.stringify de descricoes_atividade (ver buildFields) pro registro local
   // otimista (lista/ficha) — a fila/FormData precisa da string (mesmo parse do caminho
@@ -1043,7 +1044,7 @@ export default function OSClient({
             mecanico_nome: d.mecanico_nome || null,
             mecanico_matricula: d.mecanico_matricula || null,
             mecanico_assinatura: d.mecanico_assinatura || null,
-            mecanico_id: d.mecanico_id || null,
+            mecanico_id: d.mecanico_id || idMecanicoPorNome(d.mecanico_nome, colaboradores as Colaborador[]) || null,
           }))
       ),
       motivo: form.motivo,

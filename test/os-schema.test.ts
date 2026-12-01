@@ -29,3 +29,10 @@ describe("validação da OS (OSSchema)", () => {
     expect(() => OSSchema.parse({ ...base, mecanicos_ids: ["nao-e-uuid"] })).toThrow();
   });
 });
+
+describe("edição não troca o número da OS", () => {
+  it("validação parcial sem numero_os não gera número novo", () => {
+    const r = OSSchema.partial().parse({ status: "Aberta", observacoes: "x" });
+    expect(r.numero_os).toBeUndefined();
+  });
+});

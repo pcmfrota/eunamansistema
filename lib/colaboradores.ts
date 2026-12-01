@@ -73,3 +73,9 @@ export function resolverMecanico(valor: string, colaboradores: Colaborador[]): {
   const c = colaboradores.find((x) => x.id === valor);
   return c ? { id: c.id, nome: c.nome.trim(), matricula: String(c.matricula ?? "").trim() } : { id: null, nome: "", matricula: "" };
 }
+
+/** id do mecânico pelo nome (OS antigas, gravadas só com o nome), ou "" se não houver no cadastro. */
+export function idMecanicoPorNome(nome: string | null | undefined, colaboradores: Colaborador[]): string {
+  const v = valorMecanico(null, nome, colaboradores);
+  return v && !v.startsWith("nome:") ? v : "";
+}

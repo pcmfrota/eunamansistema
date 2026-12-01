@@ -205,6 +205,9 @@ export async function atualizarStatusOS(id: string, novoStatus: string) {
 export async function atualizarOrdemServico(id: string, formData: FormData) {
   try {
     const data = parseFormData(formData)
+    // Edição NUNCA troca o número da OS (parseFormData manda "" e o serviço gerava um número
+    // novo a cada edição — quebrava o vínculo backlog.os = numero_os e o histórico).
+    delete (data as any).numero_os;
     data.mecanicos = extractMecanicos(formData)
     // Mecânicos pelo ID do cadastro central (colaboradores); só quando o formulário mandou.
     if (formData.has("mecanicos_ids")) (data as any).mecanicos_ids = extractMecanicosIds(formData);
