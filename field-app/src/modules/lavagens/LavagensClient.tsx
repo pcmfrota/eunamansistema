@@ -33,6 +33,7 @@ import { useToast } from "../../ui/primitives/Toast";
 import { saveLavagem, deleteLavagem, getLavagemImagens, Lavagem } from "./actions";
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
 import { useVoltarFecha } from "../../lib/backStack";
+import { useRascunhoFormulario } from "../../lib/useRascunhoFormulario";
 
 // Checklist do que foi lavado — igual ao app principal (app/lavagens/LavagensClient.tsx),
 // diferente pra caminhão (frota pesada) e carro (frota leve).
@@ -165,48 +166,28 @@ export default function LavagensClient({
   // enquanto o app de Câmera nativo está em primeiro plano, pra liberar memória) —
   // mesmo padrão de CaptacaoClient.tsx/OSClient.tsx. form.id já distingue edição de
   // criação aqui, então não precisa de um editingId separado.
-  const hasRestoredRef = useRef(false);
-
-  useEffect(() => {
-    if (!mounted || !hasRestoredRef.current) return;
-    try {
-      if (sheetOpen) {
-        localStorage.setItem("eunaman_lavagens_form_draft", JSON.stringify(form));
-        localStorage.setItem("eunaman_lavagens_sheet_open", "true");
-      } else {
-        localStorage.removeItem("eunaman_lavagens_form_draft");
-        localStorage.setItem("eunaman_lavagens_sheet_open", "false");
-      }
-    } catch (e) {
-      console.error("Erro ao salvar rascunho de lavagem:", e);
-    }
-  }, [form, sheetOpen, mounted]);
-
-  useEffect(() => {
-    if (!mounted) return;
-    try {
-      const sheetWasOpen = localStorage.getItem("eunaman_lavagens_sheet_open");
-      const draft = localStorage.getItem("eunaman_lavagens_form_draft");
-      if (sheetWasOpen === "true" && draft) {
-        const parsed = JSON.parse(draft);
-        if (parsed && typeof parsed === "object") {
-          setForm(parsed);
-          setSheetOpen(true);
-        }
-      }
-    } catch (e) {
-      console.error("Erro ao restaurar rascunho de lavagem:", e);
-    } finally {
-      hasRestoredRef.current = true;
-    }
-  }, [mounted]);
+  // Rascunho com salvamento automático (aparelho + nuvem) — lib/useRascunhoFormulario.tsx.
+  const rascunho = useRascunhoFormulario({
+    tipo: "lavagem",
+    form,
+    setForm: setForm as any,
+    aberto: sheetOpen,
+    setAberto: setSheetOpen,
+    idRegistro: (form as any).id || null,
+    rotulo: (f: any) => f.placa || "",
+    normalizar: (f: any) => ({ ...BLANK_FORM, ...f }),
+    legado: { draft: "eunaman_lavagens_form_draft", aberto: "eunaman_lavagens_sheet_open" },
+  });
 
   const abrirNovo = () => {
+    rascunho.novo();
     setForm({ ...BLANK_FORM, data: hoje() });
     setSheetOpen(true);
   };
 
   const abrirEdicao = async (l: Lavagem) => {
+    const rascEdicao = rascunho.rascunhoDaEdicao(String((l as any).id));
+    if (rascEdicao) { rascunho.continuar(rascEdicao); toast.show("Continuando o rascunho deste registro.", "info"); return; }
     setForm({
       ...BLANK_FORM,
       ...l,
@@ -231,6 +212,7 @@ export default function LavagensClient({
   };
 
   const handleCapture = (field: string) => {
+    void rascunho.salvarAgora();
     abrirCameraNativa(field, () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info"));
   };
 
@@ -265,6 +247,7 @@ export default function LavagensClient({
         window.dispatchEvent(new CustomEvent("offline-db-updated-lavagens"));
         toast.show("Salvo offline — sincroniza quando voltar a conexão.", "success");
       }
+      await rascunho.concluir();
       setSheetOpen(false);
       localStorage.removeItem("eunaman_lavagens_active_field");
     } finally {
@@ -303,6 +286,7 @@ export default function LavagensClient({
     <div className="min-h-full">
       {view === "menu" && (
         <div className="p-4 space-y-2.5">
+          {rascunho.cards}
           <ListRow
             icon={<Droplets size={18} />}
             title="Registrar Lavagem"
@@ -416,7 +400,8 @@ export default function LavagensClient({
       {view === "menu" && <Fab onClick={abrirNovo} icon={<Plus size={20} />} label="Registrar" />}
 
       {/* ─── FORMULÁRIO DE LANÇAMENTO ─── */}
-      <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={form.id ? "Editar Lavagem" : "Registrar Lavagem"} fullHeight>
+      <BottomSheet open={sheetOpen} onClose={rascunho.fechar} title={form.id ? "Editar Lavagem" : "Registrar Lavagem"} fullHeight>
+        <div className="mb-3">{rascunho.indicador}</div>
         {!form.tipo_frota ? (
           <div className="space-y-3 pb-4">
             <p className="text-xs text-zinc-400">Qual tipo de equipamento foi lavado?</p>
@@ -585,6 +570,7 @@ export default function LavagensClient({
         description="Deseja realmente excluir este lançamento?"
         destructive
       />
+      {rascunho.dialogos}
     </div>
   );
 }

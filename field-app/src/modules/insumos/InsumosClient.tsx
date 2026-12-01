@@ -48,6 +48,9 @@ import {
 } from "./offlineInsumos";
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
 import { useVoltarFecha } from "../../lib/backStack";
+import { useAuth } from "@/components/auth-context";
+import { useAutoSalvar, melhorRascunho, descartarRascunho } from "@/lib/rascunhos";
+import { IndicadorRascunho } from "@/components/IndicadorRascunho";
 
 function formatarPlaca(placa: string) {
   const m = placa.match(/^([A-Z]{3})(\d[A-Z0-9]{3})$/);
@@ -668,6 +671,7 @@ function FichaScreen({ fichaInicial, comboio, equipamentos, colaboradores, isOnl
             temTanque2={temTanque2}
             salvando={salvando}
             onSalvar={salvarLinha}
+            chaveRascunho={`${ficha.id}:${linhaEdit === "nova" ? "nova" : (linhaEdit as any).id}`}
           />
         )}
       </BottomSheet>
@@ -778,7 +782,8 @@ const CAMPOS_INSUMO_LINHA: { key: keyof LinhaAbastecimento; label: string }[] = 
   { key: "arla", label: "Arla" },
 ];
 
-function LinhaForm({ linhaInicial, equipamentos, temTanque2, salvando, onSalvar }: {
+function LinhaForm({ linhaInicial, equipamentos, temTanque2, salvando, onSalvar, chaveRascunho }: {
+  chaveRascunho: string;
   linhaInicial: LinhaAbastecimento | null;
   equipamentos: { id: string; placa: string; tipo: string }[];
   temTanque2: boolean;
@@ -810,51 +815,65 @@ function LinhaForm({ linhaInicial, equipamentos, temTanque2, salvando, onSalvar 
   // enquanto o app de Câmera nativo está em primeiro plano) — mesmo padrão de
   // CaptacaoClient.tsx/OSClient.tsx, só que consolidando vários useState num objeto só
   // porque este formulário não usa um único `form` de estado.
-  const hasRestoredRef = useRef(false);
+  // Rascunho com salvamento automático (aparelho + nuvem), um por linha da ficha
+  // (ficha:nova ou ficha:<id da linha>). Fechar sem salvar mantém o rascunho; salvar apaga.
+  const { user, profile } = useAuth() as any;
+  const userId: string | null = user?.id || profile?.id || null;
+  const { isOnline } = useOffline();
+  const [pronto, setPronto] = useState(false);
+  const originalRef = useRef<string>("");
+  const dadosRascunho = useMemo(
+    () => ({
+      form: { equipamentoId, horaInicial, horaFinal, horimetro, tanqueDiesel, dieselLitros, matriculaOperador, assinatura, valores },
+      rotulo: equipamentos.find((e) => e.id === equipamentoId)?.placa || "",
+    }),
+    [equipamentoId, horaInicial, horaFinal, horimetro, tanqueDiesel, dieselLitros, matriculaOperador, assinatura, valores, equipamentos]
+  );
+  const sujo = pronto && JSON.stringify(dadosRascunho) !== originalRef.current;
+  const { estado: estadoRascunho, ultimoSalvo, salvarAgora } = useAutoSalvar({
+    userId, tipo: "insumos_linha", chave: chaveRascunho, dados: dadosRascunho, ativo: sujo, online: isOnline,
+  });
+
+  const aplicarRascunho = (p: any) => {
+    if (!p || typeof p !== "object") return;
+    if (p.equipamentoId !== undefined) setEquipamentoId(p.equipamentoId);
+    if (p.horaInicial !== undefined) setHoraInicial(p.horaInicial);
+    if (p.horaFinal !== undefined) setHoraFinal(p.horaFinal);
+    if (p.horimetro !== undefined) setHorimetro(p.horimetro);
+    if (p.tanqueDiesel !== undefined) setTanqueDiesel(p.tanqueDiesel);
+    if (p.dieselLitros !== undefined) setDieselLitros(p.dieselLitros);
+    if (p.matriculaOperador !== undefined) setMatriculaOperador(p.matriculaOperador);
+    if (p.assinatura) setAssinatura((atual) => atual || p.assinatura);
+    if (p.valores !== undefined) setValores(p.valores);
+  };
 
   useEffect(() => {
-    if (!mounted || !hasRestoredRef.current) return;
-    try {
-      const draft = { equipamentoId, horaInicial, horaFinal, horimetro, tanqueDiesel, dieselLitros, matriculaOperador, assinatura, valores };
-      localStorage.setItem("eunaman_insumos_linha_form_draft", JSON.stringify(draft));
-    } catch (e) {
-      console.error("Erro ao salvar rascunho da linha:", e);
-    }
-  }, [equipamentoId, horaInicial, horaFinal, horimetro, tanqueDiesel, dieselLitros, matriculaOperador, assinatura, valores, mounted]);
-
-  useEffect(() => {
-    if (!mounted) return;
-    try {
-      const draft = localStorage.getItem("eunaman_insumos_linha_form_draft");
-      if (draft) {
-        const parsed = JSON.parse(draft);
-        if (parsed && typeof parsed === "object") {
-          if (parsed.equipamentoId !== undefined) setEquipamentoId(parsed.equipamentoId);
-          if (parsed.horaInicial !== undefined) setHoraInicial(parsed.horaInicial);
-          if (parsed.horaFinal !== undefined) setHoraFinal(parsed.horaFinal);
-          if (parsed.horimetro !== undefined) setHorimetro(parsed.horimetro);
-          if (parsed.tanqueDiesel !== undefined) setTanqueDiesel(parsed.tanqueDiesel);
-          if (parsed.dieselLitros !== undefined) setDieselLitros(parsed.dieselLitros);
-          if (parsed.matriculaOperador !== undefined) setMatriculaOperador(parsed.matriculaOperador);
-          if (parsed.assinatura !== undefined) setAssinatura(parsed.assinatura);
-          if (parsed.valores !== undefined) setValores(parsed.valores);
+    if (!mounted || !userId) return;
+    let ativo = true;
+    (async () => {
+      try {
+        // Rascunho antigo (localStorage) — migra uma vez.
+        const antigo = localStorage.getItem("eunaman_insumos_linha_form_draft");
+        if (antigo) {
+          aplicarRascunho(JSON.parse(antigo));
+          localStorage.removeItem("eunaman_insumos_linha_form_draft");
+          originalRef.current = "";
+        } else {
+          const r = await melhorRascunho<any>(userId, "insumos_linha", chaveRascunho, isOnline);
+          if (r && ativo) {
+            aplicarRascunho(r.dados?.form);
+            originalRef.current = "";
+          } else originalRef.current = JSON.stringify(dadosRascunho);
         }
+      } catch (e) {
+        console.error("Erro ao restaurar rascunho da linha:", e);
+      } finally {
+        if (ativo) setPronto(true);
       }
-    } catch (e) {
-      console.error("Erro ao restaurar rascunho da linha:", e);
-    } finally {
-      hasRestoredRef.current = true;
-    }
-  }, [mounted]);
-
-  // Some embora via reload (JS reinicia do zero, este cleanup não roda) — só quando o
-  // usuário realmente fecha a folha (salvando ou cancelando), pra não vazar rascunho de
-  // uma linha pra a próxima "Nova Linha" aberta.
-  useEffect(() => {
-    return () => {
-      localStorage.removeItem("eunaman_insumos_linha_form_draft");
-    };
-  }, []);
+    })();
+    return () => { ativo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted, userId]);
 
   const equipamentoOptions = equipamentos.map((e) => ({ value: e.id, label: e.placa }));
 
@@ -873,11 +892,16 @@ function LinhaForm({ linhaInicial, equipamentos, temTanque2, salvando, onSalvar 
       assinatura_operador_url: assinatura || null,
     };
     CAMPOS_INSUMO_LINHA.forEach((c) => { (payload as any)[c.key] = valores[c.key as string] ? Number(valores[c.key as string]) : 0; });
+    if (userId) void descartarRascunho(userId, "insumos_linha", chaveRascunho, isOnline);
+    setPronto(false);
     onSalvar(payload);
   }
 
   return (
     <div className="space-y-4 pb-4">
+      <div className="flex items-center px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800">
+        <IndicadorRascunho estado={sujo ? estadoRascunho : "ocioso"} ultimoSalvo={ultimoSalvo} online={isOnline} onTentarDeNovo={() => void salvarAgora()} />
+      </div>
       <div>
         <label className="text-xs font-bold text-zinc-400 mb-1 block">Equipamento *</label>
         <SearchableSelect options={equipamentoOptions} value={equipamentoId} onChange={setEquipamentoId} placeholder="Selecione o equipamento..." />
@@ -945,11 +969,11 @@ function LinhaForm({ linhaInicial, equipamentos, temTanque2, salvando, onSalvar 
       <div className="space-y-2">
         <label className="text-xs font-bold text-zinc-400 block">Assinatura ou Foto do Operador</label>
         {assinatura ? (
-          <button onClick={() => camera.openCamera("assinatura", () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info"))} className="relative aspect-video w-full rounded-xl overflow-hidden border border-zinc-800">
+          <button onClick={() => { void salvarAgora(); camera.openCamera("assinatura", () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info")); }} className="relative aspect-video w-full rounded-xl overflow-hidden border border-zinc-800">
             <img src={assinatura} className="w-full h-full object-contain bg-white" />
           </button>
         ) : (
-          <button onClick={() => camera.openCamera("assinatura", () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info"))}
+          <button onClick={() => { void salvarAgora(); camera.openCamera("assinatura", () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info")); }}
             className="w-full aspect-video rounded-xl border border-dashed border-zinc-700 bg-zinc-900 flex flex-col items-center justify-center gap-1">
             <Camera size={20} className="text-zinc-500" />
             <span className="text-[10px] font-bold text-zinc-500">Tirar foto</span>

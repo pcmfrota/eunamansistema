@@ -35,6 +35,7 @@ import {
 } from "./actions";
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
 import { useVoltarFecha } from "../../lib/backStack";
+import { useRascunhoFormulario } from "../../lib/useRascunhoFormulario";
 
 // Mesmos itens padrão do app principal (app/lubrificacao/LubrificacaoClient.tsx) — dado de
 // negócio real, não layout, não reinventar.
@@ -165,52 +166,33 @@ export default function LubrificacaoClient({
   // enquanto o app de Câmera nativo está em primeiro plano) — mesmo padrão de
   // CaptacaoClient.tsx/OSClient.tsx/LavagensClient.tsx. form.id já distingue edição de
   // criação aqui, então não precisa de um editingId separado.
-  const hasRestoredRef = React.useRef(false);
-
-  useEffect(() => {
-    if (!mounted || !hasRestoredRef.current) return;
-    try {
-      if (sheetOpen) {
-        localStorage.setItem("eunaman_lubrificacao_form_draft", JSON.stringify(form));
-        localStorage.setItem("eunaman_lubrificacao_sheet_open", "true");
-      } else {
-        localStorage.removeItem("eunaman_lubrificacao_form_draft");
-        localStorage.setItem("eunaman_lubrificacao_sheet_open", "false");
-      }
-    } catch (e) {
-      console.error("Erro ao salvar rascunho de lubrificação:", e);
-    }
-  }, [form, sheetOpen, mounted]);
-
-  useEffect(() => {
-    if (!mounted) return;
-    try {
-      const sheetWasOpen = localStorage.getItem("eunaman_lubrificacao_sheet_open");
-      const draft = localStorage.getItem("eunaman_lubrificacao_form_draft");
-      if (sheetWasOpen === "true" && draft) {
-        const parsed = JSON.parse(draft);
-        if (parsed && typeof parsed === "object") {
-          setForm(parsed);
-          setSheetOpen(true);
-        }
-      }
-    } catch (e) {
-      console.error("Erro ao restaurar rascunho de lubrificação:", e);
-    } finally {
-      hasRestoredRef.current = true;
-    }
-  }, [mounted]);
+  // Rascunho com salvamento automático (aparelho + nuvem) — lib/useRascunhoFormulario.tsx.
+  const rascunho = useRascunhoFormulario({
+    tipo: "lubrificacao",
+    form,
+    setForm: setForm as any,
+    aberto: sheetOpen,
+    setAberto: setSheetOpen,
+    idRegistro: (form as any).id || null,
+    rotulo: (f: any) => f.placa || "",
+    normalizar: (f: any) => ({ ...blankForm(), ...f }),
+    legado: { draft: "eunaman_lubrificacao_form_draft", aberto: "eunaman_lubrificacao_sheet_open" },
+  });
 
   const handleCapture = (grupo: "fotos_antes" | "fotos_depois", idx: number) => {
+    void rascunho.salvarAgora();
     abrirCameraNativa(`${grupo}:${idx}`, () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info"));
   };
 
   const abrirNovo = () => {
+    rascunho.novo();
     setForm(blankForm());
     setSheetOpen(true);
   };
 
   const abrirEdicao = async (f: FichaLubrificacao) => {
+    const rascEdicao = rascunho.rascunhoDaEdicao(String((f as any).id));
+    if (rascEdicao) { rascunho.continuar(rascEdicao); toast.show("Continuando o rascunho deste registro.", "info"); return; }
     setForm({
       ...blankForm(),
       ...f,
@@ -269,6 +251,7 @@ export default function LubrificacaoClient({
         window.dispatchEvent(new CustomEvent("offline-db-updated-fichas_lubrificacao"));
         toast.show("Salvo offline — sincroniza quando voltar a conexão.", "success");
       }
+      await rascunho.concluir();
       setSheetOpen(false);
       localStorage.removeItem("eunaman_lubrificacao_active_field");
     } finally {
@@ -310,6 +293,7 @@ export default function LubrificacaoClient({
     <div className="min-h-full">
       {view === "menu" && (
         <div className="p-4 space-y-2.5">
+          {rascunho.cards}
           <ListRow icon={<Droplets size={18} />} title="Registrar Ficha" subtitle="Lançar lubrificação agora" onClick={abrirNovo} />
           <ListRow
             icon={<FileText size={18} />}
@@ -367,7 +351,8 @@ export default function LubrificacaoClient({
       {view === "menu" && <Fab onClick={abrirNovo} icon={<Plus size={20} />} label="Registrar" />}
 
       {/* ─── FORMULÁRIO DE LANÇAMENTO ─── */}
-      <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={form.id ? "Editar Ficha" : "Registrar Lubrificação"} fullHeight>
+      <BottomSheet open={sheetOpen} onClose={rascunho.fechar} title={form.id ? "Editar Ficha" : "Registrar Lubrificação"} fullHeight>
+        <div className="mb-3">{rascunho.indicador}</div>
         <div className="space-y-4 pb-4">
           <div>
             <label className={labelCls}>Equipamento (Placa) *</label>
@@ -487,6 +472,7 @@ export default function LubrificacaoClient({
         description="Deseja realmente excluir esta ficha de lubrificação?"
         destructive
       />
+      {rascunho.dialogos}
     </div>
   );
 }

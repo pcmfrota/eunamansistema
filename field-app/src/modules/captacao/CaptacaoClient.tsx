@@ -65,6 +65,7 @@ import { StatTile } from '../../ui/primitives/StatTile';
 import { useToast } from '../../ui/primitives/Toast';
 import { getCurrentLocalDate, getCurrentLocalDatetime } from '@/src/utils/dateUtils';
 import { useVoltarFecha } from "../../lib/backStack";
+import { useRascunhoFormulario } from "../../lib/useRascunhoFormulario";
 
 // Utility for robust UUID generation (Safe for Android WebView)
 const generateId = () => {
@@ -723,43 +724,25 @@ export default function CaptacaoClient({
     setNewLancamentoData(prev => ({ ...prev, foto_ponto: compressed }));
   });
 
-  const hasRestoredRef = useRef(false);
-
-  // Salvar rascunho do lançamento de captação
-  useEffect(() => {
-    if (!mounted || !hasRestoredRef.current) return;
-    try {
-      if (isLancamentoModalOpen) {
-        localStorage.setItem('eunaman_captacao_lancamento_draft', JSON.stringify(newLancamentoData));
-        localStorage.setItem('eunaman_captacao_modal_open', 'true');
-      } else {
-        localStorage.removeItem('eunaman_captacao_lancamento_draft');
-        localStorage.setItem('eunaman_captacao_modal_open', 'false');
-      }
-    } catch (e) {
-      console.error("Erro ao salvar rascunho de captação:", e);
-    }
-  }, [newLancamentoData, isLancamentoModalOpen, mounted]);
-
-  // Restaurar rascunho do lançamento de captação ao montar
-  useEffect(() => {
-    if (typeof window === "undefined" || !mounted) return;
-    try {
-      const modalOpen = localStorage.getItem('eunaman_captacao_modal_open');
-      const draft = localStorage.getItem('eunaman_captacao_lancamento_draft');
-      if (modalOpen === 'true' && draft) {
-        const parsed = JSON.parse(draft);
-        if (parsed && typeof parsed === 'object') {
-          setNewLancamentoData(parsed);
-          setIsLancamentoModalOpen(true);
-        }
-      }
-    } catch (e) {
-      console.error("Erro ao restaurar rascunho de captação:", e);
-    } finally {
-      hasRestoredRef.current = true;
-    }
-  }, [mounted]);
+  // Rascunho do lançamento com salvamento automático (aparelho + nuvem). Guarda também a
+  // ficha aberta: depois de recarregar (câmera) a tela volta pra ficha com o lançamento aberto.
+  const rascunho = useRascunhoFormulario({
+    tipo: "captacao_lancamento",
+    form: newLancamentoData,
+    setForm: setNewLancamentoData as any,
+    aberto: isLancamentoModalOpen,
+    setAberto: (v: boolean) => { setIsLancamentoModalOpen(v); if (!v) setEditingLancamentoId(null); },
+    idRegistro: editingLancamentoId,
+    rotulo: (f: any) => [selectedFicha?.caminhao, f.data && String(f.data).split("-").reverse().join("/")].filter(Boolean).join(" · "),
+    normalizar: (f: any) => ({ ...newLancamentoData, ...f }),
+    legado: { draft: "eunaman_captacao_lancamento_draft", aberto: "eunaman_captacao_modal_open" },
+    extra: () => ({ fichaId: selectedFicha?.id || null, editingLancamentoId }),
+    aplicarExtra: (e: any) => {
+      const fic = e?.fichaId && fichas.find((x: any) => x.id === e.fichaId);
+      if (fic) { setSelectedFicha(fic); setActiveScreen("details"); setViewMode("suzano"); setShowFichaPaper(true); }
+      if (e?.editingLancamentoId) setEditingLancamentoId(e.editingLancamentoId);
+    },
+  });
 
   // Ajustar a data do lançamento para ficar dentro do período operacional da Ficha
   useEffect(() => {
@@ -1586,6 +1569,7 @@ export default function CaptacaoClient({
       }
     }
 
+    await rascunho.concluir();
     setIsLancamentoModalOpen(false);
     setEditingLancamentoId(null);
     // Reset launch form
@@ -1675,6 +1659,7 @@ export default function CaptacaoClient({
         {/* HUB: lista de módulos da tela (igual ao padrão nativo dos outros módulos) */}
         {activeScreen === 'home' && (
           <div className="p-4 space-y-2 pb-24">
+            {rascunho.cards}
             <ListRow
               icon={<FileText size={18} />}
               title="Fichas Operacionais"
@@ -1887,7 +1872,7 @@ export default function CaptacaoClient({
             </div>
 
             {!isFichaLocked(selectedFicha) && profile?.role !== 'visitante' && (
-              <Fab icon={<Plus size={20} />} label="Adicionar" onClick={() => setIsLancamentoModalOpen(true)} />
+              <Fab icon={<Plus size={20} />} label="Adicionar" onClick={() => { rascunho.novo(); setIsLancamentoModalOpen(true); }} />
             )}
           </div>
         )}
@@ -2050,12 +2035,13 @@ export default function CaptacaoClient({
       {/* ─── MODAL: ADICIONAR OU EDITAR LANÇAMENTO (LINHA) ─── */}
       <BottomSheet
         open={isLancamentoModalOpen && !!selectedFicha}
-        onClose={() => { setIsLancamentoModalOpen(false); setEditingLancamentoId(null); }}
+        onClose={rascunho.fechar}
         title={editingLancamentoId ? 'Editar Lançamento' : 'Adicionar Lançamento'}
         fullHeight
       >
         {selectedFicha && (
         <form onSubmit={handleAddLancamento} className="flex flex-col h-full">
+          <div className="mb-3">{rascunho.indicador}</div>
           <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider mb-3">
             Caminhão: {selectedFicha.placa} | Operação: {getMonthName(selectedFicha.mes)} {selectedFicha.ano}
             {(() => {
@@ -2217,7 +2203,7 @@ export default function CaptacaoClient({
                   <UploadBox 
                     label="Tirar Foto do Ponto"
                     url={newLancamentoData.foto_ponto}
-                    onCapture={() => abrirCameraNativa("foto_ponto", () => setShowCamera(true))}
+                    onCapture={() => { void rascunho.salvarAgora(); abrirCameraNativa("foto_ponto", () => setShowCamera(true)); }}
                     onFileSelect={(base64) => setNewLancamentoData({ ...newLancamentoData, foto_ponto: base64 })}
                     showCameraOption={true}
                   />
@@ -2519,6 +2505,7 @@ export default function CaptacaoClient({
         document.body
       )}
 
+      {rascunho.dialogos}
     </div>
   );
 }
