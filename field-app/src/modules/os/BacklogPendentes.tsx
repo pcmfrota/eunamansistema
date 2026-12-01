@@ -1,6 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+// Janela "Fechar item" aberta é guardada: ao voltar da câmera o Android pode recarregar a
+// página, e o item/horários se perdiam (as fotos já ficam no rascunho da OS).
+const CHAVE_JANELA = "eunaman_os_backlog_fechar";
 import { AlertTriangle, CheckCircle2, ChevronRight, ClipboardList, Undo2 } from "lucide-react";
 import { BottomSheet } from "../../ui/primitives/BottomSheet";
+import { FotosEvidencia, FotoExpandidaOverlay } from "../../ui/primitives/FotosEvidencia";
+
+/** Até 2 fotos de evidência por item fechado (mesmo limite do módulo Backlog). */
+export const MAX_FOTOS_BACKLOG = 2;
 
 // Backlogs pendentes da placa escolhida na OS. Tocar num item pede o horário inicial e final
 // do serviço, vira uma "Descrição da Atividade" da OS e o backlog é encerrado ao salvar a OS
@@ -49,23 +57,62 @@ export function BacklogPendentesCard({
   onFechar,
   onDesfazer,
   inputCls,
+  fotos,
+  fotoProcessando,
+  onCapturarFoto,
+  onGaleriaFoto,
+  onRemoverFoto,
+  onLimparFotos,
 }: {
   pendentes: any[];
   /** id do backlog -> já marcado pra fechar nesta OS */
   selecionados: string[];
-  onFechar: (b: any, horaInicio: string, horaFim: string) => void;
+  onFechar: (b: any, horaInicio: string, horaFim: string, fotos: string[]) => void;
   onDesfazer: (b: any) => void;
   inputCls: string;
+  /** Fotos da janela aberta — ficam no formulário da OS (a câmera devolve pra lá). */
+  fotos: string[];
+  fotoProcessando: boolean;
+  onCapturarFoto: (restantes: number) => void;
+  onGaleriaFoto: (file: File) => void;
+  onRemoverFoto: (idx: number) => void;
+  onLimparFotos: () => void;
 }) {
+  const [fotoExpandida, setFotoExpandida] = useState<string | null>(null);
   const [aberto, setAberto] = useState<any | null>(null);
   const [ini, setIni] = useState("");
   const [fim, setFim] = useState("");
   const [erro, setErro] = useState("");
+  const [restaurado, setRestaurado] = useState(false);
+
+  // Reabre a janela que estava aberta antes do recarregamento.
+  useEffect(() => {
+    if (restaurado || !pendentes.length) return;
+    setRestaurado(true);
+    try {
+      const salvo = JSON.parse(localStorage.getItem(CHAVE_JANELA) || "null");
+      const b = salvo && pendentes.find((x) => String(x.id) === String(salvo.id));
+      if (b && !selecionados.includes(String(b.id))) {
+        setAberto(b);
+        setIni(salvo.ini || "");
+        setFim(salvo.fim || "");
+      }
+    } catch {}
+  }, [pendentes, restaurado, selecionados]);
+
+  useEffect(() => {
+    if (!restaurado) return;
+    try {
+      if (aberto) localStorage.setItem(CHAVE_JANELA, JSON.stringify({ id: aberto.id, ini, fim }));
+      else localStorage.removeItem(CHAVE_JANELA);
+    } catch {}
+  }, [aberto, ini, fim, restaurado]);
 
   if (!pendentes.length) return null;
   const faltam = pendentes.filter((b) => !selecionados.includes(String(b.id))).length;
 
   const abrir = (b: any) => {
+    onLimparFotos();
     setAberto(b);
     setIni("");
     setFim("");
@@ -74,7 +121,7 @@ export function BacklogPendentesCard({
   const confirmar = () => {
     if (!ini || !fim) return setErro("Informe o horário inicial e o final.");
     if (fim <= ini) return setErro("O horário final precisa ser depois do inicial.");
-    onFechar(aberto, ini, fim);
+    onFechar(aberto, ini, fim, fotos);
     setAberto(null);
   };
 
@@ -156,6 +203,20 @@ export function BacklogPendentesCard({
                 <input type="time" value={fim} onChange={(e) => { setFim(e.target.value); setErro(""); }} className={inputCls} />
               </div>
             </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-zinc-400">
+                Evidência do serviço — {fotos.length}/{MAX_FOTOS_BACKLOG}
+              </label>
+              <FotosEvidencia
+                fotos={fotos}
+                max={MAX_FOTOS_BACKLOG}
+                processando={fotoProcessando}
+                onCapturar={() => onCapturarFoto(MAX_FOTOS_BACKLOG - fotos.length)}
+                onGaleria={onGaleriaFoto}
+                onRemover={onRemoverFoto}
+                onExpandir={setFotoExpandida}
+              />
+            </div>
             {erro && <p className="text-xs font-bold text-red-400">{erro}</p>}
             <p className="text-[11px] text-zinc-500">O item vira uma descrição desta OS e o backlog é encerrado quando você salvar a OS.</p>
             <button
@@ -169,6 +230,7 @@ export function BacklogPendentesCard({
           </div>
         )}
       </BottomSheet>
+      <FotoExpandidaOverlay foto={fotoExpandida} onClose={() => setFotoExpandida(null)} />
     </div>
   );
 }

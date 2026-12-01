@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Wrench, Plus, Trash2, Eye, Search, Pencil, CheckCircle2, Camera, FolderOpen, CalendarClock, CheckCheck, ShieldCheck, PlayCircle, Lock, ArrowLeft, X, CloudOff } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { SyncStatusCard } from "../../ui/primitives/SyncStatusCard";
-import { BacklogPendentesCard, backlogsDaPlaca, textoBacklog } from "./BacklogPendentes";
+import { BacklogPendentesCard, backlogsDaPlaca, textoBacklog, MAX_FOTOS_BACKLOG } from "./BacklogPendentes";
 import { encerrarBacklogs } from "../backlog/actions";
 import { HubCard, OSCard, grupoStatus, dentroDoPeriodo, PERIODOS, ROTULO_VISAO, type VisaoOS, type FiltroPeriodo } from "./OSHub";
 import { useAuth } from "@/components/auth-context";
@@ -20,7 +20,7 @@ import { EmptyState } from "../../ui/primitives/EmptyState";
 import { Fab } from "../../ui/primitives/Fab";
 import { useToast } from "../../ui/primitives/Toast";
 import { getCurrentLocalDatetime } from "@/src/utils/dateUtils";
-import { useNativeCamera, hasNativeCamera } from "../../lib/nativeCamera";
+import { useNativeCamera, hasNativeCamera, compressPhoto } from "../../lib/nativeCamera";
 
 const MAX_FOTOS_SERVICO = 5;
 import FichaPreviewModal from "@/components/FichaPreviewModal";
@@ -242,6 +242,10 @@ function blankForm() {
     fotos: [] as string[],
     /** Itens de backlog da placa que esta OS resolve — encerrados ao salvar. */
     backlogs_fechar: [] as string[],
+    /** Fotos de evidência por backlog fechado (vão pra evidencia_imagens_conclusao). */
+    backlog_fotos: {} as Record<string, string[]>,
+    /** Fotos da janela "Fechar item" aberta agora (a câmera devolve pra cá). */
+    backlog_fotos_tmp: [] as string[],
   };
 }
 
@@ -513,6 +517,12 @@ export default function OSClient({
         arr[idx] = compressed;
         return { ...p, fotos: arr };
       });
+    } else if (alvo === "backlog:+") {
+      setForm((p) => {
+        const atuais = p.backlog_fotos_tmp || [];
+        if (atuais.length >= MAX_FOTOS_BACKLOG) return p;
+        return { ...p, backlog_fotos_tmp: [...atuais, compressed] };
+      });
     } else if (alvo.startsWith("descricao:")) {
       const idx = Number(alvo.split(":")[1]);
       setForm((p) => {
@@ -539,6 +549,7 @@ export default function OSClient({
         localStorage.setItem("eunaman_os_sheet_open", "true");
       } else {
         localStorage.removeItem("eunaman_os_form_draft");
+        localStorage.removeItem("eunaman_os_backlog_fechar");
         localStorage.setItem("eunaman_os_sheet_open", "false");
       }
     } catch (e) {
@@ -660,6 +671,8 @@ export default function OSClient({
       cargosPulados: cargosPuladosSalvos,
       fotos: fotosExtra.fotos || o.fotos || [],
       backlogs_fechar: [],
+      backlog_fotos: {},
+      backlog_fotos_tmp: [],
       ...(preset || {}),
     });
     setDescricaoExpandida(indexPrimeiraDescricaoIncompleta(descricoesSalvas));
@@ -737,17 +750,42 @@ export default function OSClient({
     () => backlogsDaPlaca(backlogs, form.equipamento_id, form.placa),
     [backlogs, form.equipamento_id, form.placa]
   );
-  const fecharBacklogNaOS = (b: any, horaInicio: string, horaFim: string) => {
+  const [fotoBacklogProcessando, setFotoBacklogProcessando] = useState(false);
+  const galeriaFotoBacklog = async (file: File) => {
+    setFotoBacklogProcessando(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(r.result as string);
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(file);
+      });
+      const comprimida = await compressPhoto(dataUrl);
+      setForm((p) => ((p.backlog_fotos_tmp || []).length >= MAX_FOTOS_BACKLOG ? p : { ...p, backlog_fotos_tmp: [...(p.backlog_fotos_tmp || []), comprimida] }));
+    } catch (err) {
+      console.error("Erro ao processar foto do backlog:", err);
+    } finally {
+      setFotoBacklogProcessando(false);
+    }
+  };
+  const fecharBacklogNaOS = (b: any, horaInicio: string, horaFim: string, fotos: string[]) => {
     const id = String(b.id);
     setForm((p) => {
       if (p.backlogs_fechar.includes(id)) return p;
-      const bloco: DescricaoAtividadeForm = { ...blankDescricaoAtividade(), descricao: `[Backlog] ${textoBacklog(b)}`, hora_inicio: horaInicio, hora_fim: horaFim, backlog_id: id };
+      // A 1ª foto também vira a foto da descrição gerada (aparece na ficha da OS).
+      const bloco: DescricaoAtividadeForm = { ...blankDescricaoAtividade(), descricao: `[Backlog] ${textoBacklog(b)}`, hora_inicio: horaInicio, hora_fim: horaFim, foto: fotos[0] || "", backlog_id: id };
       const arr = [...p.descricoes_atividade];
       // Reaproveita o primeiro bloco se ainda estiver em branco.
       const vazio = arr.findIndex((d) => !d.descricao.trim() && !d.hora_inicio && !d.hora_fim && !d.foto && !d.backlog_id);
       if (vazio >= 0) arr[vazio] = { ...arr[vazio], ...bloco, mecanico_nome: arr[vazio].mecanico_nome, mecanico_matricula: arr[vazio].mecanico_matricula, mecanico_assinatura: arr[vazio].mecanico_assinatura };
       else arr.push(bloco);
-      return { ...p, descricoes_atividade: arr, backlogs_fechar: [...p.backlogs_fechar, id] };
+      return {
+        ...p,
+        descricoes_atividade: arr,
+        backlogs_fechar: [...p.backlogs_fechar, id],
+        backlog_fotos: { ...(p.backlog_fotos || {}), [id]: fotos },
+        backlog_fotos_tmp: [],
+      };
     });
     setDescricaoExpandida(null);
     toast.show("Item adicionado à OS — será encerrado ao salvar.", "success");
@@ -756,7 +794,8 @@ export default function OSClient({
     const id = String(b.id);
     setForm((p) => {
       const arr = p.descricoes_atividade.filter((d) => d.backlog_id !== id);
-      return { ...p, descricoes_atividade: arr.length ? arr : [blankDescricaoAtividade()], backlogs_fechar: p.backlogs_fechar.filter((x) => x !== id) };
+      const { [id]: _removida, ...outrasFotos } = p.backlog_fotos || {};
+      return { ...p, descricoes_atividade: arr.length ? arr : [blankDescricaoAtividade()], backlogs_fechar: p.backlogs_fechar.filter((x) => x !== id), backlog_fotos: outrasFotos };
     });
   };
 
@@ -777,12 +816,29 @@ export default function OSClient({
     if (!ids.length) return;
     const dataConclusao = (form.data_fechamento || form.data_abertura || getCurrentLocalDatetime()).slice(0, 10);
     const itens = backlogs.filter((b) => ids.includes(String(b.id)));
-    const encerrado = (b: any) => ({ ...b, status: "ENCERRADO", os: numeroOS, data_conclusao: dataConclusao });
+    const fotosDe = (b: any): string[] => (form.backlog_fotos || {})[String(b.id)] || [];
+    const encerrado = (b: any) => {
+      const fotos = fotosDe(b);
+      return {
+        ...b, status: "ENCERRADO", os: numeroOS, data_conclusao: dataConclusao,
+        ...(fotos.length ? { evidencia_imagens_conclusao: [...(b.evidencia_imagens_conclusao || []), ...fotos].slice(-MAX_FOTOS_BACKLOG) } : {}),
+      };
+    };
     try {
       const realIds = ids.filter((id) => !id.startsWith("temp_"));
       if (isOnline && realIds.length === ids.length) {
         const res = await encerrarBacklogs(ids, numeroOS, dataConclusao);
         if (res && "error" in res) throw new Error(res.error);
+        // Evidência após conclusão (só os itens que receberam foto).
+        const { createClient } = await import("@/utils/supabase/client");
+        for (const b of itens) {
+          if (!fotosDe(b).length) continue;
+          const { error } = await createClient()
+            .from("backlog")
+            .update({ evidencia_imagens_conclusao: encerrado(b).evidencia_imagens_conclusao })
+            .eq("id", b.id);
+          if (error) throw new Error(error.message);
+        }
         for (const b of itens) await localDb.put("backlog", encerrado(b));
       } else {
         for (const b of itens) {
@@ -1313,6 +1369,12 @@ export default function OSClient({
             onFechar={fecharBacklogNaOS}
             onDesfazer={desfazerBacklogNaOS}
             inputCls={inputCls}
+            fotos={form.backlog_fotos_tmp || []}
+            fotoProcessando={fotoBacklogProcessando}
+            onCapturarFoto={(restantes) => abrirCamera("backlog:+", restantes)}
+            onGaleriaFoto={galeriaFotoBacklog}
+            onRemoverFoto={(idx) => setForm((p) => ({ ...p, backlog_fotos_tmp: (p.backlog_fotos_tmp || []).filter((_, i) => i !== idx) }))}
+            onLimparFotos={() => setForm((p) => ({ ...p, backlog_fotos_tmp: [] }))}
           />
 
           {/* Descrições da atividade — lista repetível, cada bloco com horário inicial/final
