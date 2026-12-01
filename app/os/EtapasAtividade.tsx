@@ -1,0 +1,223 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Camera, CheckCircle2, Pencil, Plus, Trash2, X } from "lucide-react";
+
+// Descrições da atividade por ETAPAS no formulário de OS do site — mesmo formato do app de
+// campo (descricoes_atividade). Campos que só o app preenche (mecânico/assinatura por etapa,
+// vínculo com backlog) são preservados intactos ao editar aqui.
+
+export type EtapaAtividade = {
+  descricao: string;
+  hora_inicio?: string | null;
+  hora_fim?: string | null;
+  foto?: string | null;
+  mecanico_nome?: string | null;
+  mecanico_matricula?: string | null;
+  mecanico_assinatura?: string | null;
+  backlog_id?: string | null;
+};
+
+export const etapaVazia = (): EtapaAtividade => ({ descricao: "", hora_inicio: "", hora_fim: "", foto: "" });
+
+/** Etapas a partir da OS: descricoes_atividade (novo) ou o texto legado `descricao`. */
+export function etapasIniciais(os: any): EtapaAtividade[] {
+  if (Array.isArray(os?.descricoes_atividade) && os.descricoes_atividade.length) {
+    return os.descricoes_atividade.map((d: any) => ({ ...etapaVazia(), ...d, descricao: d?.descricao || "" }));
+  }
+  if (os?.descricao) return [{ ...etapaVazia(), descricao: os.descricao }];
+  return [etapaVazia()];
+}
+
+/** Texto da coluna legada `descricao` (listagens/relatórios antigos continuam lendo ela). */
+export const resumoEtapas = (etapas: EtapaAtividade[]) =>
+  etapas.map((e) => e.descricao.trim()).filter(Boolean).map((t, i) => `${i + 1}) ${t}`).join("\n\n");
+
+async function comprimirImagem(file: File): Promise<string> {
+  const url = await new Promise<string>((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result as string);
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(file);
+  });
+  const img = await new Promise<HTMLImageElement>((res, rej) => {
+    const i = new Image();
+    i.onload = () => res(i);
+    i.onerror = rej;
+    i.src = url;
+  });
+  const escala = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * escala);
+  c.height = Math.round(img.height * escala);
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.8);
+}
+
+const I = "w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500";
+const L = "block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1";
+
+export default function EtapasAtividade({
+  etapas,
+  onChange,
+}: {
+  etapas: EtapaAtividade[];
+  onChange: (etapas: EtapaAtividade[]) => void;
+}) {
+  const [aberta, setAberta] = useState<number | null>(() => {
+    const i = etapas.findIndex((e) => !e.descricao.trim());
+    return i >= 0 ? i : null;
+  });
+  const [excluir, setExcluir] = useState<number | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [fotoAlvo, setFotoAlvo] = useState<number | null>(null);
+
+  const atualizar = (idx: number, campo: keyof EtapaAtividade, valor: string) => {
+    const arr = [...etapas];
+    arr[idx] = { ...arr[idx], [campo]: valor };
+    onChange(arr);
+  };
+  const mover = (idx: number, dir: -1 | 1) => {
+    const j = idx + dir;
+    if (j < 0 || j >= etapas.length) return;
+    const arr = [...etapas];
+    [arr[idx], arr[j]] = [arr[j], arr[idx]];
+    onChange(arr);
+    if (aberta === idx) setAberta(j);
+  };
+  const adicionar = () => {
+    onChange([...etapas, etapaVazia()]);
+    setAberta(etapas.length);
+  };
+  const confirmarExclusao = () => {
+    if (excluir === null) return;
+    const arr = etapas.filter((_, i) => i !== excluir);
+    onChange(arr.length ? arr : [etapaVazia()]);
+    setAberta(null);
+    setExcluir(null);
+  };
+
+  const preenchidas = etapas.filter((e) => e.descricao.trim()).length;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-end justify-between">
+        <div>
+          <span className="block text-xs font-medium text-zinc-600 dark:text-zinc-400">Descrições da Atividade *</span>
+          <span className="text-[11px] text-zinc-500">
+            {preenchidas} de {etapas.length} {etapas.length === 1 ? "etapa preenchida" : "etapas preenchidas"}
+          </span>
+        </div>
+      </div>
+
+      {etapas.map((e, idx) => {
+        const n = String(idx + 1).padStart(2, "0");
+        const ok = !!e.descricao.trim();
+        if (idx !== aberta) {
+          return (
+            <div key={idx} className={`flex items-start gap-3 p-3 rounded-lg border ${ok ? "border-zinc-200 dark:border-zinc-800" : "border-amber-300 dark:border-amber-800"} bg-white dark:bg-zinc-900`}>
+              <span className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-md text-xs font-bold ${ok ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" : "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"}`}>{n}</span>
+              <button type="button" onClick={() => setAberta(idx)} className="flex-1 min-w-0 text-left">
+                <span className="block text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Etapa {n}{e.backlog_id ? " · Backlog" : ""}</span>
+                <span className={`block text-sm truncate ${ok ? "text-zinc-900 dark:text-zinc-100" : "text-amber-700 dark:text-amber-400"}`}>{ok ? e.descricao.trim() : "Clique para preencher"}</span>
+                {(e.hora_inicio || e.mecanico_nome || e.foto) && (
+                  <span className="block text-[11px] text-zinc-500 truncate">
+                    {[e.hora_inicio && `${e.hora_inicio}${e.hora_fim ? `–${e.hora_fim}` : ""}`, e.mecanico_nome, e.foto && "com foto"].filter(Boolean).join(" · ")}
+                  </span>
+                )}
+              </button>
+              <div className="flex items-center gap-0.5 shrink-0">
+                {ok ? <CheckCircle2 size={16} className="text-emerald-600 mr-1" /> : <Pencil size={14} className="text-amber-600 mr-1" />}
+                <button type="button" title="Subir" disabled={idx === 0} onClick={() => mover(idx, -1)} className="p-1.5 rounded text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30"><ArrowUp size={14} /></button>
+                <button type="button" title="Descer" disabled={idx === etapas.length - 1} onClick={() => mover(idx, 1)} className="p-1.5 rounded text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30"><ArrowDown size={14} /></button>
+                {etapas.length > 1 && (
+                  <button type="button" title="Excluir etapa" onClick={() => setExcluir(idx)} className="p-1.5 rounded text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"><Trash2 size={14} /></button>
+                )}
+              </div>
+            </div>
+          );
+        }
+        return (
+          <div key={idx} className="p-3 rounded-lg border border-blue-400 dark:border-blue-700 bg-white dark:bg-zinc-900 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                <span className="flex items-center justify-center w-8 h-8 rounded-md text-xs font-bold bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">{n}</span>
+                Etapa {n}{e.backlog_id ? " · Backlog" : ""}
+              </span>
+              <button type="button" onClick={() => setAberta(null)} className="text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">Recolher</button>
+            </div>
+            <div>
+              <label className={L}>O que foi feito *</label>
+              <textarea rows={3} value={e.descricao} onChange={(ev) => atualizar(idx, "descricao", ev.target.value)} placeholder="Descreva a falha ou a manutenção desta etapa..." className={`${I} resize-y`} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={L}>Horário inicial</label>
+                <input type="time" value={e.hora_inicio || ""} onChange={(ev) => atualizar(idx, "hora_inicio", ev.target.value)} className={I} />
+              </div>
+              <div>
+                <label className={L}>Horário final</label>
+                <input type="time" value={e.hora_fim || ""} onChange={(ev) => atualizar(idx, "hora_fim", ev.target.value)} className={I} />
+              </div>
+            </div>
+            <div>
+              <label className={L}>Foto da etapa</label>
+              {e.foto ? (
+                <div className="relative w-40 aspect-video rounded-lg overflow-hidden border border-zinc-200 dark:border-zinc-700">
+                  <img src={e.foto} alt={`Etapa ${n}`} className="w-full h-full object-cover" />
+                  <button type="button" onClick={() => atualizar(idx, "foto", "")} className="absolute top-1 right-1 p-1 rounded-full bg-red-600 text-white"><X size={12} /></button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => { setFotoAlvo(idx); fileRef.current?.click(); }} className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800">
+                  <Camera size={14} /> Anexar foto
+                </button>
+              )}
+            </div>
+            {e.mecanico_nome && <p className="text-[11px] text-zinc-500">Mecânico desta etapa (lançado no app): <b>{e.mecanico_nome}</b></p>}
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setAberta(null)} disabled={!e.descricao.trim()} className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
+                Concluir etapa {n}
+              </button>
+            </div>
+          </div>
+        );
+      })}
+
+      <button type="button" onClick={adicionar} className="w-full flex items-center justify-center gap-2 py-2.5 text-sm font-medium rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800">
+        <Plus size={15} /> Adicionar etapa {String(etapas.length + 1).padStart(2, "0")}
+      </button>
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={async (ev) => {
+          const f = ev.target.files?.[0];
+          ev.target.value = "";
+          if (!f || fotoAlvo === null) return;
+          try {
+            atualizar(fotoAlvo, "foto", await comprimirImagem(f));
+          } catch {
+            alert("Não foi possível ler essa imagem.");
+          }
+        }}
+      />
+
+      {excluir !== null && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/50">
+          <div className="w-full max-w-sm rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-5 space-y-3 shadow-2xl">
+            <p className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Excluir a etapa {String(excluir + 1).padStart(2, "0")}?</p>
+            <p className="text-sm text-zinc-500">
+              {etapas[excluir]?.backlog_id ? "Ela fechava um item do backlog." : "O texto, horários e foto desta etapa serão apagados."}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setExcluir(null)} className="px-4 py-2 text-sm rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800">Cancelar</button>
+              <button type="button" onClick={confirmarExclusao} className="px-4 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700">Excluir etapa</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

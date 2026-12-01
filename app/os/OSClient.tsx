@@ -332,7 +332,7 @@ export default function ControleOSClient({
         setModalFotos(res.data.fotos || []);
         setFotoHorimetro(res.data.foto_horimetro || "");
         setFotoKm(res.data.foto_km || "");
-        setEditingOS(prev => (prev && prev.id === os.id ? { ...prev, ...res.data } : prev));
+        setEditingOS(prev => (prev && prev.id === os.id ? { ...prev, ...res.data, descricoes_atividade: res.data?.descricoes_atividade ?? [] } : prev));
       }
     } catch {
       // Offline ou falha de rede: segue sem as fotos buscadas — fica só o que já

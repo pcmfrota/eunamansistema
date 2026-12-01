@@ -36,8 +36,20 @@ const parseFormData = (formData: FormData): OSInsert => ({
   componente: (formData.get('componente') as string) || null,
   assinatura_mecanico: (formData.get('assinatura_mecanico') as string) || null,
   fotos: formData.getAll('fotos') as string[],
-  numero_os: '' // Generator will handle this if empty
+  numero_os: '', // Generator will handle this if empty
+  // Etapas (descricoes_atividade): só entra quando o formulário mandou — senão uma edição
+  // feita sem as etapas carregadas apagaria as lançadas pelo app.
+  ...(formData.has('descricoes_atividade') ? { descricoes_atividade: parseEtapas(formData.get('descricoes_atividade')) } : {}),
 })
+
+function parseEtapas(v: FormDataEntryValue | null): any[] {
+  try {
+    const arr = JSON.parse(String(v || '[]'));
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
 
 // As fotos/assinatura da OS saíram da listagem em massa (ver lib/offline-sync.ts) pra não
 // estourar a cota de saída do Supabase — quem abre uma OS específica pra editar ou ver a
@@ -47,7 +59,7 @@ export async function getOSImagens(id: string) {
     const supabase = createClient();
     const { data, error } = await supabase
       .from('ordens_servico')
-      .select('foto_horimetro, foto_km, fotos, assinatura_mecanico')
+      .select('foto_horimetro, foto_km, fotos, assinatura_mecanico, descricoes_atividade')
       .eq('id', id)
       .maybeSingle();
     if (error) throw new Error(error.message);

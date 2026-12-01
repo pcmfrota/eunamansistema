@@ -153,6 +153,10 @@ import { criarOrdemServico, atualizarOrdemServico } from "./actions";
 import { encerrarBacklogs } from "@/app/backlog/actions";
 import { criarColaborador } from "@/app/base-frotas/actions";
 import { useOffline } from "@/components/offline-provider";
+import { useAuth } from "@/components/auth-context";
+import { IndicadorRascunho } from "@/components/IndicadorRascunho";
+import { salvarRascunho, melhorRascunho, descartarRascunho, idDispositivo, listarRascunhosLocais, lerRascunhosNuvem, limparMarcadoresFoto, type EstadoSalvamento, type Rascunho } from "@/lib/rascunhos";
+import EtapasAtividade, { etapasIniciais, resumoEtapas, type EtapaAtividade } from "./EtapasAtividade";
 import { localDb, serializeFormData } from "@/lib/offline-db";
 
 type OS = {
@@ -243,6 +247,18 @@ export default function OSFormModal({
   onSavedFechada,
 }: OSFormModalProps) {
   const { isOnline } = useOffline();
+  const { user } = useAuth();
+  const userId = user?.id || null;
+  // Descrições por etapas (mesmo formato do app de campo). "Carregadas" = dá pra regravar as
+  // etapas com segurança (OS nova, ou edição que buscou descricoes_atividade).
+  const [etapas, setEtapas] = useState<EtapaAtividade[]>(() => etapasIniciais(initialData));
+  const etapasCarregadas = !initialData || Array.isArray((initialData as any)?.descricoes_atividade);
+  // Rascunho (lib/rascunhos.ts): uma chave por formulário — edição = edit:<id>; OS nova no
+  // site = nova:web-<aparelho> (reabrir "Nova OS" continua de onde parou).
+  const [chaveRascunho, setChaveRascunho] = useState<string>(() => (initialData ? `edit:${initialData.id}` : `nova:web-${idDispositivo()}`));
+  const [estadoRascunho, setEstadoRascunho] = useState<EstadoSalvamento>("ocioso");
+  const [ultimoSalvo, setUltimoSalvo] = useState<number | null>(null);
+  const [outrosRascunhos, setOutrosRascunhos] = useState<Rascunho<any>[]>([]);
   // Dentro do app Android (ponte nativa EunamanApp), o modal mostra só os campos
   // essenciais pro lançamento rápido em campo; os de classificação/escritório
   // (Tipo de Manutenção, Reserva, Sistema/Sub-Sistema/Componente) ficam ocultos
@@ -360,82 +376,10 @@ export default function OSFormModal({
 
   const draftKey = initialData ? `os_draft_edit_${initialData.id}` : "os_draft_new";
 
-  const clearDraft = async () => {
-    try {
-      await localDb.delete("aux_config", draftKey);
-      localStorage.removeItem("eunaman_active_os_draft_key");
-    } catch (err) {
-      console.warn("Erro ao limpar rascunho:", err);
-    }
-  };
-
-  const handleCancel = async () => {
-    await clearDraft();
-    onClose();
-  };
-
-  const saveDraft = () => {
-    if (typeof window === "undefined" || !formRef.current) return;
-    const fd = new FormData(formRef.current);
-    const draftData = {
-      horario_parada: fd.get("horario_parada") as string,
-      status: fd.get("status") as string,
-      horimetro: fd.get("horimetro") as string,
-      km: fd.get("km") as string,
-      local: fd.get("local") as string,
-      classe: fd.get("classe") as string,
-      qual_reserva: fd.get("qual_reserva") as string,
-      horas_reserva_chegou: fd.get("horas_reserva_chegou") as string,
-      descricao: fd.get("descricao") as string,
-      motivo: fd.get("motivo") as string,
-      observacoes: fd.get("observacoes") as string,
-      
-      equipamento_id: equip?.id || "",
-      operacaoTipo,
-      foiReserva,
-      sistema,
-      subSistema,
-      componente,
-      dataAbertura,
-      dataFechamento,
-      mecanicos,
-      assinaturas,
-      matriculas,
-      sigCargos,
-      resolvedBacklogs: Array.from(resolvedBacklogs),
-      fotos,
-      fotoHorimetro,
-      fotoKm,
-    };
-    localDb.put("aux_config", { id: draftKey, draftData }).catch(err => {
-      console.warn("Falha ao salvar rascunho no IndexedDB:", err);
-    });
-  };
-
-  const saveDraftDebounced = () => {
-    if (!isInitialized) return;
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-    debounceTimerRef.current = setTimeout(() => {
-      saveDraft();
-    }, 500);
-  };
-
-  useEffect(() => {
-    const initializeForm = async () => {
-      if (typeof window === "undefined") return;
-
-      try {
-        localStorage.setItem("eunaman_active_os_draft_key", draftKey);
-      } catch (err) {
-        console.warn("Erro ao definir active draft key no localStorage:", err);
-      }
-
-      try {
-        const draft = await localDb.get<{ id: string; draftData: any }>("aux_config", draftKey);
-        if (draft && draft.draftData) {
-          const d = draft.draftData;
+  // Aplica no formulário um rascunho (formato do site). Campos de texto são não-controlados,
+  // então são escritos direto nos inputs depois do render.
+  const aplicarDraftWeb = (d: any) => {
+          if (Array.isArray(d.etapas) && d.etapas.length) setEtapas(d.etapas);
           if (d.equipamento_id) {
             const eq = equipamentos.find(e => e.id === d.equipamento_id) || null;
             setEquip(eq);
@@ -507,10 +451,6 @@ export default function OSFormModal({
                 const el = form.querySelector('[name="horas_reserva_chegou"]') as HTMLInputElement;
                 if (el) el.value = d.horas_reserva_chegou;
               }
-              if (d.descricao !== undefined) {
-                const el = form.querySelector('[name="descricao"]') as HTMLTextAreaElement;
-                if (el) el.value = d.descricao;
-              }
               if (d.motivo !== undefined) {
                 const el = form.querySelector('[name="motivo"]') as HTMLSelectElement;
                 if (el) el.value = d.motivo;
@@ -522,6 +462,135 @@ export default function OSFormModal({
             }
             setIsInitialized(true);
           }, 50);
+  };
+
+  // Rascunho vindo do app de campo (formato `form` do app) -> formato deste formulário.
+  const webDeApp = (pf: any) => {
+    if (!pf) return null;
+    return {
+      horario_parada: pf.horario_parada, status: pf.status, horimetro: pf.horimetro, km: pf.km, local: pf.local,
+      motivo: pf.motivo, observacoes: pf.observacoes, equipamento_id: pf.equipamento_id, operacaoTipo: pf.operacao_tipo,
+      dataAbertura: pf.data_abertura, dataFechamento: pf.data_fechamento, sigCargos: pf.cargos, fotos: pf.fotos || [],
+      fotoHorimetro: pf.foto_horimetro, fotoKm: pf.foto_km, etapas: pf.descricoes_atividade,
+    };
+  };
+
+  // Continua aqui uma OS nova começada em outro aparelho (app ou outro navegador).
+  const continuarRascunho = (r: Rascunho<any>) => {
+    const d = r.dados?.web ?? webDeApp(r.daNuvem ? limparMarcadoresFoto(r.dados?.form) : r.dados?.form);
+    if (!d) return;
+    setChaveRascunho(r.chave);
+    setOutrosRascunhos([]);
+    aplicarDraftWeb(d);
+  };
+
+  const clearDraft = async () => {
+    try {
+      if (userId) await descartarRascunho(userId, "os", chaveRascunho, isOnline);
+      await localDb.delete("aux_config", draftKey);
+      localStorage.removeItem("eunaman_active_os_draft_key");
+    } catch (err) {
+      console.warn("Erro ao limpar rascunho:", err);
+    }
+  };
+
+  // Cancelar: pergunta antes de apagar. Fechar no X mantém o rascunho salvo.
+  const handleCancel = async () => {
+    if (isInitialized && !confirm("Descartar o que foi preenchido nesta OS?\n\nOK = descartar  ·  Cancelar = continuar editando")) return;
+    await clearDraft();
+    onClose();
+  };
+  const fecharMantendoRascunho = () => {
+    saveDraft();
+    onClose();
+  };
+
+  const saveDraft = () => {
+    if (typeof window === "undefined" || !formRef.current) return;
+    const fd = new FormData(formRef.current);
+    const draftData = {
+      horario_parada: fd.get("horario_parada") as string,
+      status: fd.get("status") as string,
+      horimetro: fd.get("horimetro") as string,
+      km: fd.get("km") as string,
+      local: fd.get("local") as string,
+      classe: fd.get("classe") as string,
+      qual_reserva: fd.get("qual_reserva") as string,
+      horas_reserva_chegou: fd.get("horas_reserva_chegou") as string,
+      descricao: resumoEtapas(etapas),
+      etapas,
+      motivo: fd.get("motivo") as string,
+      observacoes: fd.get("observacoes") as string,
+      
+      equipamento_id: equip?.id || "",
+      operacaoTipo,
+      foiReserva,
+      sistema,
+      subSistema,
+      componente,
+      dataAbertura,
+      dataFechamento,
+      mecanicos,
+      assinaturas,
+      matriculas,
+      sigCargos,
+      resolvedBacklogs: Array.from(resolvedBacklogs),
+      fotos,
+      fotoHorimetro,
+      fotoKm,
+    };
+    if (!userId) {
+      localDb.put("aux_config", { id: draftKey, draftData }).catch(err => {
+        console.warn("Falha ao salvar rascunho no IndexedDB:", err);
+      });
+      return;
+    }
+    // Mesmo formato do app de campo em `form` (o rascunho abre nos dois); `web` guarda o
+    // estado completo deste formulário.
+    const form = {
+      horario_parada: draftData.horario_parada || "",
+      data_abertura: dataAbertura, data_fechamento: dataFechamento, status: draftData.status || status,
+      equipamento_id: equip?.id || "", placa: equip?.placa || "", modulo: equip?.modulo || "",
+      horimetro: draftData.horimetro || "", km: draftData.km || "", operacao_tipo: operacaoTipo,
+      local: draftData.local || "", foto_horimetro: fotoHorimetro, foto_km: fotoKm,
+      descricoes_atividade: etapas, motivo: draftData.motivo || "", observacoes: draftData.observacoes || "",
+      cargos: sigCargos, cargosPulados: [], fotos, backlogs_fechar: [], backlog_fotos: {}, backlog_fotos_tmp: [],
+    };
+    setEstadoRascunho("salvando");
+    salvarRascunho(userId, "os", chaveRascunho, { form, editingId: initialData?.id ?? null, placa: equip?.placa || "", web: draftData }, { online: isOnline, registroId: initialData?.id ?? null })
+      .then(({ estado, rascunho }) => { setEstadoRascunho(estado); setUltimoSalvo(rascunho.atualizadoEm); })
+      .catch(err => { console.warn("Falha ao salvar rascunho:", err); setEstadoRascunho("erro"); });
+  };
+
+  const saveDraftDebounced = () => {
+    if (!isInitialized) return;
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      saveDraft();
+    }, 500);
+  };
+
+  useEffect(() => {
+    const initializeForm = async () => {
+      if (typeof window === "undefined") return;
+
+      try {
+        localStorage.setItem("eunaman_active_os_draft_key", draftKey);
+      } catch (err) {
+        console.warn("Erro ao definir active draft key no localStorage:", err);
+      }
+
+      try {
+        let draft: { id?: string; draftData: any } | null = null;
+        if (userId) {
+          const r = await melhorRascunho<any>(userId, "os", chaveRascunho, isOnline);
+          if (r) draft = { draftData: r.dados?.web ?? webDeApp(r.daNuvem ? limparMarcadoresFoto(r.dados?.form) : r.dados?.form) };
+        }
+        if (!draft) draft = await localDb.get<{ id: string; draftData: any }>("aux_config", draftKey);
+        if (draft && draft.draftData) {
+          aplicarDraftWeb(draft.draftData);
           return;
         }
       } catch (err) {
@@ -547,6 +616,41 @@ export default function OSFormModal({
     };
   }, []);
 
+  useEffect(() => {
+    if (initialData || !userId) return;
+    let ativo = true;
+    (async () => {
+      const locais = await listarRascunhosLocais<any>(userId, "os");
+      let nuvem: Rascunho<any>[] = [];
+      if (isOnline) { try { nuvem = await lerRascunhosNuvem<any>("os"); } catch {} }
+      const porChave = new Map<string, Rascunho<any>>();
+      for (const r of [...nuvem, ...locais]) {
+        if (!r.chave.startsWith("nova:") || r.chave === chaveRascunho || r.userId !== userId) continue;
+        const a = porChave.get(r.chave);
+        if (!a || r.atualizadoEm > a.atualizadoEm) porChave.set(r.chave, r);
+      }
+      if (ativo) setOutrosRascunhos(Array.from(porChave.values()).sort((a, b) => b.atualizadoEm - a.atualizadoEm));
+    })();
+    return () => { ativo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, isOnline]);
+
+  // Fechar/atualizar a aba com gravação ainda em andamento (ou falhou): o navegador pergunta.
+  useEffect(() => {
+    if (estadoRascunho !== "salvando" && estadoRascunho !== "erro") return;
+    const aviso = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", aviso);
+    return () => window.removeEventListener("beforeunload", aviso);
+  }, [estadoRascunho]);
+
+  // Aba oculta / fechando: grava na hora.
+  useEffect(() => {
+    if (!isInitialized) return;
+    const agora = () => { if (document.visibilityState === "hidden") saveDraft(); };
+    document.addEventListener("visibilitychange", agora);
+    return () => document.removeEventListener("visibilitychange", agora);
+  });
+
   // Auto-salvamento com debounce para inputs de texto e seleções rápidas
   useEffect(() => {
     if (isInitialized) {
@@ -564,7 +668,8 @@ export default function OSFormModal({
     dataFechamento,
     mecanicos,
     sigCargos,
-    resolvedBacklogs
+    resolvedBacklogs,
+    etapas
   ]);
 
   // Auto-salvamento imediato para fotos e assinaturas (operações de arquivos)
@@ -809,11 +914,18 @@ export default function OSFormModal({
       if (!continuarMesmoAssim) return;
     }
 
+    if (!etapas.some(x => x.descricao.trim())) {
+      alert("Descreva o que foi feito em pelo menos uma etapa (Descrições da Atividade).");
+      return;
+    }
+
     isSubmitting.current = true;
     setLoading(true);
 
     try {
       const fd = new FormData(e.currentTarget);
+      fd.set("descricao", resumoEtapas(etapas));
+      if (etapasCarregadas) fd.set("descricoes_atividade", JSON.stringify(etapas.filter(x => x.descricao.trim() || x.foto || x.hora_inicio)));
       fd.set("placa", equip?.placa || "");
       // CRÍTICO: módulo é readOnly — precisa ser setado manualmente no FormData
       fd.set("modulo", equip?.modulo || "");
@@ -1037,10 +1149,30 @@ export default function OSFormModal({
           <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
             {initialData ? "Editar OS" : "Nova OS"}
           </h2>
-          <button type="button" onClick={handleCancel} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors">
+          <button type="button" onClick={fecharMantendoRascunho} title="Fechar (o rascunho fica salvo)" className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors">
             <X size={20} />
           </button>
         </div>
+        <div className="-mt-3 mb-4 flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+          <IndicadorRascunho estado={estadoRascunho} ultimoSalvo={ultimoSalvo} online={isOnline} onTentarDeNovo={saveDraft} />
+        </div>
+        {!initialData && outrosRascunhos.length > 0 && (
+          <div className="mb-4 p-3 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/10 space-y-2">
+            <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Você tem OS em preenchimento em outro aparelho:</p>
+            {outrosRascunhos.map((r) => {
+              const f = r.dados?.form || {};
+              const n = (f.descricoes_atividade || []).filter((x: any) => String(x?.descricao || "").trim()).length;
+              return (
+                <div key={r.chave} className="flex items-center justify-between gap-2 text-sm">
+                  <span className="text-zinc-700 dark:text-zinc-300 truncate">
+                    <b>{f.placa || "sem placa"}</b> · {n} {n === 1 ? "etapa" : "etapas"} · salvo {new Date(r.atualizadoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                  <button type="button" onClick={() => continuarRascunho(r)} className="shrink-0 px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-600 text-white hover:bg-amber-700">Continuar este</button>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         <form ref={formRef} onSubmit={handleSubmit} onChange={saveDraftDebounced} onInput={saveDraftDebounced} className="flex flex-col gap-4">
 
@@ -1283,12 +1415,7 @@ export default function OSFormModal({
           )}
 
           {/* Descrição */}
-          <Field label="Descrição da Atividade *">
-            <textarea name="descricao" required rows={3}
-              defaultValue={initialData?.descricao || ""}
-              placeholder="Descreva a falha ou manutenção..."
-              className={`${I} resize-none`} />
-          </Field>
+          <EtapasAtividade etapas={etapas} onChange={setEtapas} />
 
           {/* Motivo */}
           <Field label="Motivo">
