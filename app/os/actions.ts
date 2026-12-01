@@ -69,6 +69,16 @@ export async function getOSImagens(id: string) {
   }
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const extractMecanicosIds = (formData: FormData): string[] => {
+  try {
+    const arr = JSON.parse(String(formData.get("mecanicos_ids") || "[]"));
+    return Array.isArray(arr) ? Array.from(new Set(arr.map(String).filter((x) => UUID.test(x)))) : [];
+  } catch {
+    return [];
+  }
+};
+
 const extractMecanicos = (formData: FormData): string[] => {
   const mecanicos: string[] = [];
   for (let i = 1; i <= 5; i++) {
@@ -94,6 +104,8 @@ export async function criarOrdemServico(formData: FormData) {
   try {
     const data = parseFormData(formData)
     data.mecanicos = extractMecanicos(formData)
+    // Mecânicos pelo ID do cadastro central (colaboradores); só quando o formulário mandou.
+    if (formData.has("mecanicos_ids")) (data as any).mecanicos_ids = extractMecanicosIds(formData);
 
     // Determina o cargo e a filial do usuário autenticado no servidor
     const supabase = createClient();
@@ -194,6 +206,8 @@ export async function atualizarOrdemServico(id: string, formData: FormData) {
   try {
     const data = parseFormData(formData)
     data.mecanicos = extractMecanicos(formData)
+    // Mecânicos pelo ID do cadastro central (colaboradores); só quando o formulário mandou.
+    if (formData.has("mecanicos_ids")) (data as any).mecanicos_ids = extractMecanicosIds(formData);
 
     // Editar reabre a validação como se fosse um novo lançamento feito por quem editou —
     // mesma regra de etapasExigidas() usada na criação (ver criarOrdemServico acima).

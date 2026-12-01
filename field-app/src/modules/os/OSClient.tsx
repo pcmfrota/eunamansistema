@@ -29,6 +29,7 @@ const MAX_FOTOS_SERVICO = 5;
 import FichaPreviewModal from "@/components/FichaPreviewModal";
 import { gerarHtmlFichaOS, gerarFichaOSPDF, gerarBlobFichaOS, comprimirFotosParaFicha, type OSParaFicha, type FichaComprimida } from "./pdfFichaOS";
 import { FotoSlotProtegido } from "../../ui/primitives/FotoSlotProtegido";
+import { opcoesMecanicos, valorMecanico, resolverMecanico, type Colaborador } from "@/lib/colaboradores";
 import {
   criarOrdemServico,
   atualizarOrdemServico,
@@ -60,6 +61,8 @@ type DescricaoAtividadeForm = {
   mecanico_nome: string;
   mecanico_matricula: string;
   mecanico_assinatura: string;
+  /** id do colaborador (cadastro central) — vazio em OS antigas, que só têm o nome. */
+  mecanico_id?: string;
   /** Descrição criada a partir de um item de backlog fechado nesta OS. */
   backlog_id?: string;
 };
@@ -71,6 +74,7 @@ const blankDescricaoAtividade = (): DescricaoAtividadeForm => ({
   mecanico_nome: "",
   mecanico_matricula: "",
   mecanico_assinatura: "",
+  mecanico_id: "",
 });
 
 // Qual bloco de "Descrições da Atividade" deve abrir primeiro: o primeiro ainda sem texto
@@ -427,7 +431,6 @@ export default function OSClient({
         .sort((x, y) => x.label.localeCompare(y.label)),
     [equipamentos, form.equipamento_id]
   );
-  const colaboradoresOptions = useMemo(() => colaboradores.map((c) => ({ value: c.nome, label: c.nome })), [colaboradores]);
 
   const pendentesValidacao = useMemo(() => ordens.filter((o) => podeAprovarEstaOS(o)), [ordens, role]);
 
@@ -976,15 +979,16 @@ export default function OSClient({
   // lista à parte era redundante). Um mesmo nome em descrições diferentes conta uma vez só,
   // com a primeira matrícula/assinatura preenchida que aparecer.
   const mecanicosDerivados = useMemo(() => {
-    const vistos = new Map<string, { matricula: string; assinatura: string }>();
+    const vistos = new Map<string, { matricula: string; assinatura: string; id: string }>();
     form.descricoes_atividade.forEach((d) => {
       const nome = d.mecanico_nome.trim();
       if (!nome || vistos.has(nome)) return;
-      vistos.set(nome, { matricula: d.mecanico_matricula.trim(), assinatura: d.mecanico_assinatura });
+      vistos.set(nome, { matricula: d.mecanico_matricula.trim(), assinatura: d.mecanico_assinatura, id: d.mecanico_id || "" });
     });
     const nomes = Array.from(vistos.keys());
     return {
       nomes,
+      ids: Array.from(new Set(nomes.map((n) => vistos.get(n)!.id).filter(Boolean))),
       matriculas: nomes.map((n) => vistos.get(n)!.matricula),
       assinaturas: nomes.map((n) => vistos.get(n)!.assinatura),
     };
@@ -1039,6 +1043,7 @@ export default function OSClient({
             mecanico_nome: d.mecanico_nome || null,
             mecanico_matricula: d.mecanico_matricula || null,
             mecanico_assinatura: d.mecanico_assinatura || null,
+            mecanico_id: d.mecanico_id || null,
           }))
       ),
       motivo: form.motivo,
@@ -1052,6 +1057,8 @@ export default function OSClient({
         cargosPulados: form.cargosPulados,
       }),
       fotos: form.fotos.filter(Boolean),
+      // Relação OS -> colaboradores (cadastro central) pelo id.
+      mecanicos_ids: JSON.stringify(mecanicosDerivados.ids),
     };
     mecanicosDerivados.nomes.forEach((nome, idx) => {
       fields[`mecanico_${idx + 1}`] = nome;
@@ -1681,13 +1688,25 @@ export default function OSClient({
                   {/* Mecânico responsável POR ESTA etapa (cada etapa pode ser de um mecânico). */}
                   <div className="space-y-2">
                     <label className={labelCls + " mb-0"}>Mecânico desta etapa</label>
+                    {/* Só mecânicos ATIVOS do cadastro central (colaboradores); nome + matrícula vêm de lá. */}
                     <SearchableSelect
-                      value={bloco.mecanico_nome}
-                      onChange={(v) => atualizar("mecanico_nome", v)}
-                      options={colaboradoresOptions}
-                      placeholder="Nome do mecânico..."
+                      value={valorMecanico(bloco.mecanico_id, bloco.mecanico_nome, colaboradores as Colaborador[])}
+                      onChange={(v) => {
+                        const r = resolverMecanico(v, colaboradores as Colaborador[]);
+                        setForm((p) => {
+                          const arr = [...p.descricoes_atividade];
+                          arr[idx] = { ...arr[idx], mecanico_id: r.id || "", mecanico_nome: r.nome, mecanico_matricula: r.id ? r.matricula : arr[idx].mecanico_matricula };
+                          return { ...p, descricoes_atividade: arr };
+                        });
+                      }}
+                      options={opcoesMecanicos(colaboradores as Colaborador[], { atual: { id: bloco.mecanico_id, nome: bloco.mecanico_nome, matricula: bloco.mecanico_matricula } })}
+                      placeholder="Buscar mecânico por nome ou matrícula..."
                     />
-                    <input value={bloco.mecanico_matricula} onChange={(e) => atualizar("mecanico_matricula", e.target.value)} placeholder="Matrícula" className={inputCls} />
+                    {bloco.mecanico_nome.trim() && (
+                      <p className="text-[11px] font-semibold text-zinc-400 px-1">
+                        {bloco.mecanico_matricula ? `Matrícula ${bloco.mecanico_matricula}` : "Matrícula não cadastrada — atualize no cadastro de colaboradores (Base de Frotas)."}
+                      </p>
+                    )}
                     {bloco.mecanico_nome.trim() && (
                       <SignaturePad label={`Assinatura — ${bloco.mecanico_nome}`} value={bloco.mecanico_assinatura} onChange={(v) => atualizar("mecanico_assinatura", v)} />
                     )}

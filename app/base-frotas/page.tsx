@@ -12,7 +12,10 @@ import {
   Truck,
   ShieldAlert,
   Loader2,
-  Users
+  Users,
+  UserX,
+  UserCheck,
+  X as XIcon
 } from 'lucide-react';
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth-context";
@@ -26,6 +29,7 @@ import {
   importarEquipamentos,
   buscarColaboradores,
   criarColaborador,
+  atualizarColaborador,
   excluirColaborador
 } from './actions';
 import { useOffline } from '@/components/offline-provider';
@@ -68,6 +72,9 @@ export default function BaseFrotasPage() {
     status: 'Ativo'
   });
   const [colabSubmitting, setColabSubmitting] = useState(false);
+  // Edição/inativação (cadastro central — vale para OS, Mão de Obra, Programação etc.)
+  const [editColab, setEditColab] = useState<any | null>(null);
+  const [salvandoEdicao, setSalvandoEdicao] = useState(false);
 
   const areaOptions = React.useMemo(() => {
     const s = new Set<string>();
@@ -172,6 +179,11 @@ export default function BaseFrotasPage() {
       alert("Já existe um colaborador cadastrado com este nome!");
       return;
     }
+    const matr = newColab.matricula.trim();
+    if (matr && colaboradores.some(c => String(c.matricula ?? '').trim() === matr)) {
+      alert(`A matrícula ${matr} já pertence a outro colaborador.`);
+      return;
+    }
 
     setColabSubmitting(true);
     try {
@@ -206,6 +218,50 @@ export default function BaseFrotasPage() {
     } finally {
       setColabSubmitting(false);
     }
+  };
+
+  const salvarColaborador = async (id: string, campos: Record<string, any>) => {
+    const matr = String(campos.matricula ?? '').trim();
+    if (matr && colaboradores.some(c => c.id !== id && String(c.matricula ?? '').trim() === matr)) {
+      alert(`A matrícula ${matr} já pertence a outro colaborador.`);
+      return false;
+    }
+    if (isOnline && !id.startsWith('temp_')) {
+      const res = await atualizarColaborador(id, campos);
+      if ('error' in res) { alert(`Erro ao salvar colaborador: ${res.error}`); return false; }
+      await localDb.put("colaboradores", res.data);
+      setColaboradores(prev => prev.map(c => c.id === id ? res.data : c));
+    } else {
+      const atual = colaboradores.find(c => c.id === id) || {};
+      const item = { ...atual, ...campos, id };
+      await localDb.put("colaboradores", item);
+      await localDb.addToQueue("colaborador", "update", { id, ...campos });
+      window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
+      setColaboradores(prev => prev.map(c => c.id === id ? item : c));
+    }
+    return true;
+  };
+
+  const handleSalvarEdicao = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editColab?.nome?.trim()) return;
+    setSalvandoEdicao(true);
+    try {
+      const { id, nome, matricula, tipo, cargo, departamento, local, status, data_admissao } = editColab;
+      const ok = await salvarColaborador(id, { nome: nome.trim(), matricula: matricula || null, tipo, cargo: cargo || null, departamento: departamento || null, local: local || null, status, data_admissao: data_admissao || null });
+      if (ok) setEditColab(null);
+    } finally {
+      setSalvandoEdicao(false);
+    }
+  };
+
+  const handleAlternarAtivo = async (colab: any) => {
+    const ativo = !colab.status || colab.status === 'Ativo';
+    const msg = ativo
+      ? `Inativar ${colab.nome}?\n\nEle deixa de aparecer nas buscas das OS. As OS já registradas continuam com o nome e a matrícula dele.`
+      : `Reativar ${colab.nome}?`;
+    if (!confirm(msg)) return;
+    await salvarColaborador(colab.id, { status: ativo ? 'Inativo' : 'Ativo' });
   };
 
   const handleDeleteColaborador = async (id: string, nome: string) => {
@@ -757,8 +813,22 @@ export default function BaseFrotasPage() {
                         )}
                       </td>
                       {!isVisitante && (
-                        <td className="py-3 px-5 text-right">
-                          <button 
+                        <td className="py-3 px-5 text-right whitespace-nowrap">
+                          <button
+                            onClick={() => setEditColab({ ...colab, matricula: colab.matricula || '', cargo: colab.cargo || '', departamento: colab.departamento || '', local: colab.local || '', status: colab.status || 'Ativo', tipo: colab.tipo || 'MECÂNICO', data_admissao: colab.data_admissao || '' })}
+                            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded transition-colors"
+                            title="Editar"
+                          >
+                            <Pencil size={16} />
+                          </button>
+                          <button
+                            onClick={() => handleAlternarAtivo(colab)}
+                            className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded transition-colors"
+                            title={!colab.status || colab.status === 'Ativo' ? 'Inativar' : 'Reativar'}
+                          >
+                            {!colab.status || colab.status === 'Ativo' ? <UserX size={16} /> : <UserCheck size={16} />}
+                          </button>
+                          <button
                             onClick={() => handleDeleteColaborador(colab.id, colab.nome)} 
                             className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 rounded transition-colors"
                             title="Excluir"
@@ -776,7 +846,63 @@ export default function BaseFrotasPage() {
         </div>
       )}
 
-      <EquipamentoModal 
+      {editColab && (
+        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
+          <div className="absolute inset-0 bg-black/50" onClick={() => !salvandoEdicao && setEditColab(null)} />
+          <form onSubmit={handleSalvarEdicao} className="relative w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white dark:bg-zinc-900 p-5 shadow-2xl flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-zinc-900 dark:text-white">Editar colaborador</h3>
+              <button type="button" onClick={() => setEditColab(null)} className="p-1.5 rounded-full text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label="Fechar"><XIcon size={18} /></button>
+            </div>
+            <p className="text-[11px] text-zinc-500">As OS já registradas guardam o nome e a matrícula do dia — editar aqui não altera o histórico.</p>
+            {([
+              ['nome', 'Nome completo', 'text'],
+              ['matricula', 'Matrícula', 'text'],
+              ['cargo', 'Cargo / Função', 'text'],
+              ['departamento', 'Departamento / Setor', 'text'],
+              ['local', 'Local / Base', 'text'],
+              ['data_admissao', 'Data de admissão', 'date'],
+            ] as const).map(([campo, rotulo, tipoInput]) => (
+              <label key={campo} className="flex flex-col gap-1">
+                <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wide">{rotulo}</span>
+                <input
+                  type={tipoInput}
+                  value={editColab[campo] ?? ''}
+                  required={campo === 'nome'}
+                  onChange={(e) => setEditColab((p: any) => ({ ...p, [campo]: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-zinc-900 dark:text-white"
+                />
+              </label>
+            ))}
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wide">Tipo</span>
+                <select value={editColab.tipo} onChange={(e) => setEditColab((p: any) => ({ ...p, tipo: e.target.value }))} className="w-full px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-white">
+                  <option value="MECÂNICO">Mecânico</option>
+                  <option value="MOTORISTA">Motorista</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wide">Situação</span>
+                <select value={editColab.status} onChange={(e) => setEditColab((p: any) => ({ ...p, status: e.target.value }))} className="w-full px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-white">
+                  <option value="Ativo">Ativo</option>
+                  <option value="INSS">INSS</option>
+                  <option value="Férias">Férias</option>
+                  <option value="Inativo">Inativo</option>
+                </select>
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <button type="button" onClick={() => setEditColab(null)} className="px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-700 dark:text-zinc-200">Cancelar</button>
+              <button type="submit" disabled={salvandoEdicao} className="flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-700 disabled:opacity-50">
+                {salvandoEdicao && <Loader2 className="w-4 h-4 animate-spin" />} Salvar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <EquipamentoModal
         isOpen={isModalOpen} 
         onClose={() => { setIsModalOpen(false); loadData(); }} 
         editingVehicle={editingVehicle} 

@@ -294,13 +294,22 @@ export async function buscarColaboradores() {
   }
 }
 
+const msgColaborador = (error: any) =>
+  error?.code === '23505'
+    ? String(error.message || '').includes('matricula')
+      ? 'Esta matrícula já pertence a outro colaborador.'
+      : 'Já existe um colaborador com este nome.'
+    : error?.message || 'Erro desconhecido';
+
 export async function criarColaborador(dados: {
   nome: string;
   matricula?: string;
   tipo?: string;
   cargo?: string;
+  departamento?: string;
   local?: string;
   status?: string;
+  data_admissao?: string | null;
 }) {
   try {
     const supabase = createClient();
@@ -308,11 +317,13 @@ export async function criarColaborador(dados: {
       .from('colaboradores')
       .insert([{
         nome: dados.nome.trim(),
-        matricula: dados.matricula?.trim(),
+        matricula: dados.matricula?.trim() || null,
         tipo: dados.tipo || 'MECÂNICO',
         cargo: dados.cargo?.trim(),
+        departamento: dados.departamento?.trim() || null,
         local: dados.local?.trim(),
         status: dados.status || 'Ativo',
+        data_admissao: dados.data_admissao || null,
       }])
       .select()
       .single();
@@ -321,7 +332,40 @@ export async function criarColaborador(dados: {
     revalidatePath('/backlog');
     return { success: true, data };
   } catch (error: any) {
-    return { error: error.message };
+    return { error: msgColaborador(error) };
+  }
+}
+
+/** Edita/inativa um colaborador. OS já registradas guardam nome e matrícula do dia — não mudam. */
+export async function atualizarColaborador(id: string, dados: {
+  nome?: string;
+  matricula?: string | null;
+  tipo?: string;
+  cargo?: string | null;
+  departamento?: string | null;
+  local?: string | null;
+  status?: string;
+  data_admissao?: string | null;
+}) {
+  try {
+    const supabase = createClient();
+    const campos: Record<string, any> = {};
+    if (dados.nome !== undefined) campos.nome = dados.nome.trim();
+    if (dados.matricula !== undefined) campos.matricula = dados.matricula?.trim() || null;
+    if (dados.tipo !== undefined) campos.tipo = dados.tipo;
+    if (dados.cargo !== undefined) campos.cargo = dados.cargo?.trim() || null;
+    if (dados.departamento !== undefined) campos.departamento = dados.departamento?.trim() || null;
+    if (dados.local !== undefined) campos.local = dados.local?.trim() || null;
+    if (dados.status !== undefined) campos.status = dados.status;
+    if (dados.data_admissao !== undefined) campos.data_admissao = dados.data_admissao || null;
+    if (campos.nome === '') return { error: 'Informe o nome completo.' };
+    const { data, error } = await supabase.from('colaboradores').update(campos).eq('id', id).select().single();
+    if (error) throw error;
+    revalidatePath('/base-frotas');
+    revalidatePath('/os');
+    return { success: true, data };
+  } catch (error: any) {
+    return { error: msgColaborador(error) };
   }
 }
 

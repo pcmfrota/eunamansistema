@@ -152,6 +152,7 @@ function CameraModal({ onCapture, onClose }: { onCapture: (dataUrl: string) => v
 import { criarOrdemServico, atualizarOrdemServico } from "./actions";
 import { encerrarBacklogs } from "@/app/backlog/actions";
 import { criarColaborador } from "@/app/base-frotas/actions";
+import { opcoesMecanicos, valorMecanico, resolverMecanico, type Colaborador } from "@/lib/colaboradores";
 import { useOffline } from "@/components/offline-provider";
 import { useAuth } from "@/components/auth-context";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
@@ -339,6 +340,25 @@ export default function OSFormModal({
   const [colaboradoresLocal, setColaboradoresLocal] = useState(colaboradores);
   const [showAddColaborador, setShowAddColaborador] = useState(false);
   const [novoNomeColaborador, setNovoNomeColaborador] = useState("");
+  const [novaMatriculaColaborador, setNovaMatriculaColaborador] = useState("");
+  // id (cadastro central de colaboradores) de cada mecânico, na mesma ordem de `mecanicos`.
+  // OS antiga só com nome: liga ao cadastro quando o nome bate com um mecânico.
+  const [mecanicosIds, setMecanicosIds] = useState<string[]>(() =>
+    ((initialData as any)?.mecanicos?.length ? (initialData as any).mecanicos : [""]).map((nome: string) => {
+      const v = valorMecanico(null, nome, colaboradores as Colaborador[]);
+      return v.startsWith("nome:") ? "" : v;
+    })
+  );
+  const escolherMecanico = (idx: number, valor: string) => {
+    const r = resolverMecanico(valor, colaboradoresLocal as Colaborador[]);
+    if (r.nome && mecanicos.some((m, i) => i !== idx && m.trim().toUpperCase() === r.nome.toUpperCase())) {
+      alert(`${r.nome} já está nesta OS.`);
+      return;
+    }
+    setMecanicos((prev) => { const c = [...prev]; c[idx] = r.nome; return c; });
+    setMecanicosIds((prev) => { const c = [...prev]; while (c.length <= idx) c.push(""); c[idx] = r.id || ""; return c; });
+    if (r.id) setMatriculas((prev) => { const c = [...prev]; while (c.length <= idx) c.push(""); c[idx] = r.matricula; return c; });
+  };
   const [addingColaborador, setAddingColaborador] = useState(false);
 
   // Quando o mecânico não está na lista: cadastra o nome completo na base de
@@ -348,22 +368,29 @@ export default function OSFormModal({
     if (!nome) return;
     setAddingColaborador(true);
     try {
-      const res = await criarColaborador({ nome });
+      const matricula = novaMatriculaColaborador.trim();
+      if (matricula && (colaboradoresLocal as Colaborador[]).some((c) => String(c.matricula ?? "").trim() === matricula)) {
+        alert(`A matrícula ${matricula} já pertence a outro colaborador.`);
+        return;
+      }
+      const res = await criarColaborador({ nome, matricula: matricula || undefined, tipo: "MECÂNICO", status: "Ativo" });
       if (res && "error" in res) {
         alert("Erro ao cadastrar colaborador: " + res.error);
         return;
       }
-      setColaboradoresLocal(prev => [...prev, { nome }]);
-      setMecanicos(prev => {
-        const idxVazio = prev.findIndex(m => !m.trim());
-        if (idxVazio >= 0) {
-          const next = [...prev];
-          next[idxVazio] = nome;
-          return next;
+      const novo = (res as any)?.data as Colaborador | undefined;
+      if (novo?.id) {
+        setColaboradoresLocal(prev => [...prev, novo]);
+        const idxVazio = mecanicos.findIndex(m => !m.trim());
+        const idx = idxVazio >= 0 ? idxVazio : mecanicos.length < 5 ? mecanicos.length : -1;
+        if (idx >= 0) {
+          setMecanicos(prev => { const c = [...prev]; c[idx] = novo.nome; return c; });
+          setMecanicosIds(prev => { const c = [...prev]; while (c.length <= idx) c.push(""); c[idx] = novo.id; return c; });
+          setMatriculas(prev => { const c = [...prev]; while (c.length <= idx) c.push(""); c[idx] = String(novo.matricula ?? ""); return c; });
         }
-        return prev.length < 5 ? [...prev, nome] : prev;
-      });
+      }
       setNovoNomeColaborador("");
+      setNovaMatriculaColaborador("");
       setShowAddColaborador(false);
     } finally {
       setAddingColaborador(false);
@@ -393,6 +420,7 @@ export default function OSFormModal({
           if (d.dataFechamento !== undefined) setDataFechamento(d.dataFechamento);
           if (d.status !== undefined) setStatus(d.status);
           if (d.mecanicos !== undefined) setMecanicos(d.mecanicos);
+          if (d.mecanicosIds !== undefined) setMecanicosIds(d.mecanicosIds);
           if (d.assinaturas !== undefined) setAssinaturas(d.assinaturas);
           else if (d.assinaturaDataUrl !== undefined) setAssinaturas(d.assinaturaDataUrl ? [d.assinaturaDataUrl] : []);
           if (d.matriculas !== undefined) setMatriculas(d.matriculas);
@@ -547,6 +575,7 @@ export default function OSFormModal({
       dataAbertura,
       dataFechamento,
       mecanicos,
+      mecanicosIds,
       assinaturas,
       matriculas,
       sigCargos,
@@ -683,6 +712,7 @@ export default function OSFormModal({
     dataAbertura,
     dataFechamento,
     mecanicos,
+    mecanicosIds,
     sigCargos,
     resolvedBacklogs,
     etapas
@@ -953,6 +983,7 @@ export default function OSFormModal({
       fd.set("foto_km", fotoKm);
       // Serializa assinaturas (mecânicos + cargos) num JSON estruturado
       fd.set("assinatura_mecanico", JSON.stringify({ mecanicos: assinaturas, matriculas, cargos: sigCargos }));
+      fd.set("mecanicos_ids", JSON.stringify(mecanicosIds.filter((id, i) => id && (mecanicos[i] || "").trim())));
 
       // Mecânicos: envia cada nome individualmente
       mecanicos.forEach((nome, idx) => {
@@ -1057,6 +1088,7 @@ export default function OSFormModal({
             sub_sistema: subSistema,
             componente: componente,
             mecanicos: mecanicos.filter(m => m.trim() !== ""),
+            mecanicos_ids: mecanicosIds.filter((id, i) => id && (mecanicos[i] || "").trim()),
             horario_parada: (fd.get("horario_parada") as string) || null,
             qual_reserva: (fd.get("qual_reserva") as string) || null,
             horas_reserva_chegou: (fd.get("horas_reserva_chegou") as string) || null,
@@ -1463,7 +1495,7 @@ export default function OSFormModal({
               {mecanicos.length < 5 && (
                 <button
                   type="button"
-                  onClick={() => { setMecanicos(prev => [...prev, ""]); setMatriculas(prev => [...prev, ""]); }}
+                  onClick={() => { setMecanicos(prev => [...prev, ""]); setMecanicosIds(prev => [...prev, ""]); setMatriculas(prev => [...prev, ""]); }}
                   className="text-xs text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 font-medium flex items-center gap-1 transition-colors"
                 >
                   <span className="text-base leading-none">+</span> Adicionar mecânico
@@ -1475,15 +1507,15 @@ export default function OSFormModal({
                 <div key={idx} className="flex items-center gap-2">
                   <span className="text-xs text-zinc-400 w-4 shrink-0">{idx + 1}.</span>
                   <div className="flex-1">
+                    {/* Só mecânicos ATIVOS do cadastro central; os já escolhidos não aparecem de novo. */}
                     <SearchableSelect
-                      options={colaboradoresLocal.map(colab => ({ value: colab.nome, label: colab.nome }))}
-                      value={nome}
-                      onChange={val => {
-                        const copia = [...mecanicos];
-                        copia[idx] = val;
-                        setMecanicos(copia);
-                      }}
-                      placeholder={`Selecione o mecânico ${idx + 1}...`}
+                      options={opcoesMecanicos(colaboradoresLocal as Colaborador[], {
+                        excluirIds: mecanicosIds.filter((_, i) => i !== idx),
+                        atual: { id: mecanicosIds[idx], nome, matricula: matriculas[idx] },
+                      })}
+                      value={valorMecanico(mecanicosIds[idx], nome, colaboradoresLocal as Colaborador[])}
+                      onChange={val => escolherMecanico(idx, val)}
+                      placeholder={`Buscar mecânico ${idx + 1} por nome ou matrícula...`}
                     />
                   </div>
                   {mecanicos.length > 1 && (
@@ -1491,6 +1523,7 @@ export default function OSFormModal({
                       type="button"
                       onClick={() => {
                         setMecanicos(prev => prev.filter((_, i) => i !== idx));
+                        setMecanicosIds(prev => prev.filter((_, i) => i !== idx));
                         setAssinaturas(prev => prev.filter((_, i) => i !== idx));
                         setMatriculas(prev => prev.filter((_, i) => i !== idx));
                       }}
@@ -1511,9 +1544,16 @@ export default function OSFormModal({
                   type="text"
                   value={novoNomeColaborador}
                   onChange={e => setNovoNomeColaborador(e.target.value)}
-                  placeholder="Nome completo do colaborador..."
+                  placeholder="Nome completo do mecânico..."
                   className={`${I} text-sm`}
                   autoFocus
+                />
+                <input
+                  type="text"
+                  value={novaMatriculaColaborador}
+                  onChange={e => setNovaMatriculaColaborador(e.target.value)}
+                  placeholder="Matrícula"
+                  className={`${I} text-sm w-28 shrink-0`}
                 />
                 <button
                   type="button"
@@ -1537,7 +1577,7 @@ export default function OSFormModal({
                 onClick={() => setShowAddColaborador(true)}
                 className="mt-2 text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
               >
-                Não achou o nome? Cadastrar novo colaborador
+                Não achou o mecânico? Cadastrar novo mecânico
               </button>
             )}
 

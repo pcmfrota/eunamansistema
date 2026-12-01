@@ -322,10 +322,24 @@ export async function replaySyncItem(item: SyncItem): Promise<{ success: boolean
       if (action === "create") {
         const { createClient } = await import("@/utils/supabase/client");
         const supabase = createClient();
+        // Antes só o nome subia (matrícula/tipo/status criados offline se perdiam).
         const { error } = await supabase.from('colaboradores').insert({
           id: payload.id.startsWith('temp_') ? undefined : payload.id,
-          nome: payload.nome
+          nome: payload.nome,
+          matricula: payload.matricula?.trim() || null,
+          tipo: payload.tipo || 'MECÂNICO',
+          cargo: payload.cargo || null,
+          departamento: payload.departamento || null,
+          local: payload.local || null,
+          status: payload.status || 'Ativo',
+          data_admissao: payload.data_admissao || null,
         });
+        if (error) throw new Error(error.message);
+      } else if (action === "update") {
+        const { createClient } = await import("@/utils/supabase/client");
+        const supabase = createClient();
+        const { id, ...campos } = payload;
+        const { error } = await supabase.from('colaboradores').update(campos).eq('id', id);
         if (error) throw new Error(error.message);
       } else if (action === "delete") {
         const { createClient } = await import("@/utils/supabase/client");

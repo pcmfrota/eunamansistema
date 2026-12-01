@@ -43,9 +43,12 @@ export function SearchableSelect({ options, value, onChange, placeholder = "Sele
   // que trata QUALQUER input focado da aplicação de forma genérica — este componente não
   // precisa mais de lógica própria pra isso (era duplicada antes de essa função existir).
 
+  // Sem diferença de acento/maiúscula ("joao" acha "JOÃO"); a matrícula faz parte do rótulo.
+  const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const termo = semAcento(searchTerm.trim());
   const filteredOptions = options.filter(opt =>
-    opt.label.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    opt.value.toLowerCase().includes(searchTerm.toLowerCase())
+    semAcento(opt.label).includes(termo) ||
+    semAcento(opt.value).includes(termo)
   );
 
   return (
