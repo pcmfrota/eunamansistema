@@ -36,6 +36,7 @@ import {
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
 import { useVoltarFecha } from "../../lib/backStack";
 import { useRascunhoFormulario } from "../../lib/useRascunhoFormulario";
+import { FotoSlotProtegido } from "../../ui/primitives/FotoSlotProtegido";
 
 // Mesmos itens padrão do app principal (app/lubrificacao/LubrificacaoClient.tsx) — dado de
 // negócio real, não layout, não reinventar.
@@ -518,16 +519,13 @@ function ChecklistSection({
 // Slot de foto simples — reaproveita o mesmo padrão de field-app/src/modules/lavagens/LavagensClient.tsx.
 function FotoSlot({ label, url, onCapture, onClear }: { label: string; url?: string; onCapture: () => void; onClear: () => void }) {
   return (
-    <button onClick={url ? onClear : onCapture} className="aspect-video rounded-xl border border-dashed border-zinc-700 bg-zinc-900 flex flex-col items-center justify-center gap-1 overflow-hidden relative">
-      {url ? (
-        <img src={url} className="w-full h-full object-cover" />
-      ) : (
-        <>
-          <Camera size={18} className="text-zinc-500" />
-          <span className="text-[9px] font-bold text-zinc-500 text-center px-1">{label}</span>
-        </>
-      )}
-    </button>
+    <FotoSlotProtegido
+      label={label}
+      url={url}
+      onCapture={onCapture}
+      onClear={onClear}
+      className="aspect-video rounded-xl border border-dashed border-zinc-700 bg-zinc-900 overflow-hidden"
+    />
   );
 }
 

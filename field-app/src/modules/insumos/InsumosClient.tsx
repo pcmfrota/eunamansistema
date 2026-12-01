@@ -49,7 +49,7 @@ import {
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
 import { useVoltarFecha } from "../../lib/backStack";
 import { useAuth } from "@/components/auth-context";
-import { useAutoSalvar, melhorRascunho, descartarRascunho } from "@/lib/rascunhos";
+import { useAutoSalvar, melhorRascunho, concluirRascunho, limparMarcadoresFoto } from "@/lib/rascunhos";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
 
 function formatarPlaca(placa: string) {
@@ -830,8 +830,10 @@ function LinhaForm({ linhaInicial, equipamentos, temTanque2, salvando, onSalvar,
     [equipamentoId, horaInicial, horaFinal, horimetro, tanqueDiesel, dieselLitros, matriculaOperador, assinatura, valores, equipamentos]
   );
   const sujo = pronto && JSON.stringify(dadosRascunho) !== originalRef.current;
-  const { estado: estadoRascunho, ultimoSalvo, salvarAgora } = useAutoSalvar({
+  const { estado: estadoRascunho, ultimoSalvo, salvarAgora, protecao } = useAutoSalvar({
     userId, tipo: "insumos_linha", chave: chaveRascunho, dados: dadosRascunho, ativo: sujo, online: isOnline,
+    aberto: true,
+    aplicar: (d: any) => aplicarRascunho(limparMarcadoresFoto(d?.form)),
   });
 
   const aplicarRascunho = (p: any) => {
@@ -892,7 +894,7 @@ function LinhaForm({ linhaInicial, equipamentos, temTanque2, salvando, onSalvar,
       assinatura_operador_url: assinatura || null,
     };
     CAMPOS_INSUMO_LINHA.forEach((c) => { (payload as any)[c.key] = valores[c.key as string] ? Number(valores[c.key as string]) : 0; });
-    if (userId) void descartarRascunho(userId, "insumos_linha", chaveRascunho, isOnline);
+    if (userId) void concluirRascunho(userId, "insumos_linha", chaveRascunho, isOnline);
     setPronto(false);
     onSalvar(payload);
   }
@@ -900,7 +902,7 @@ function LinhaForm({ linhaInicial, equipamentos, temTanque2, salvando, onSalvar,
   return (
     <div className="space-y-4 pb-4">
       <div className="flex items-center px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800">
-        <IndicadorRascunho estado={sujo ? estadoRascunho : "ocioso"} ultimoSalvo={ultimoSalvo} online={isOnline} onTentarDeNovo={() => void salvarAgora()} />
+        <IndicadorRascunho estado={sujo || protecao.statusSync === "conflito" ? estadoRascunho : "ocioso"} ultimoSalvo={ultimoSalvo} online={isOnline} onTentarDeNovo={() => void salvarAgora()} protecao={protecao} />
       </div>
       <div>
         <label className="text-xs font-bold text-zinc-400 mb-1 block">Equipamento *</label>

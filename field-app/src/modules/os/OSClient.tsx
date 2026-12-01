@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, ArrowDown, FileClock, Smartphone, Cloud } from "lucide-react";
-import { useAutoSalvar, melhorRascunho, listarRascunhosLocais, lerRascunhosNuvem, descartarRascunho, limparMarcadoresFoto, contemFotoDeOutroAparelho, type Rascunho } from "@/lib/rascunhos";
+import { useAutoSalvar, melhorRascunho, listarRascunhosLocais, lerRascunhosNuvem, descartarRascunho, concluirRascunho, limparMarcadoresFoto, contemFotoDeOutroAparelho, type Rascunho } from "@/lib/rascunhos";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
 import { Wrench, Plus, Trash2, Eye, Search, Pencil, CheckCircle2, Camera, FolderOpen, CalendarClock, CheckCheck, ShieldCheck, PlayCircle, Lock, ArrowLeft, X, CloudOff } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
@@ -28,6 +28,7 @@ import { useNativeCamera, hasNativeCamera, compressPhoto } from "../../lib/nativ
 const MAX_FOTOS_SERVICO = 5;
 import FichaPreviewModal from "@/components/FichaPreviewModal";
 import { gerarHtmlFichaOS, gerarFichaOSPDF, gerarBlobFichaOS, comprimirFotosParaFicha, type OSParaFicha, type FichaComprimida } from "./pdfFichaOS";
+import { FotoSlotProtegido } from "../../ui/primitives/FotoSlotProtegido";
 import {
   criarOrdemServico,
   atualizarOrdemServico,
@@ -96,20 +97,13 @@ const blankCargos = (): Record<string, CargoDado> =>
 
 function FotoSlot({ label, url, onCapture, onClear }: { label: string; url?: string; onCapture: () => void; onClear: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={url ? onClear : onCapture}
-      className="w-full h-28 rounded-xl border border-dashed border-zinc-700 bg-zinc-900 flex flex-col items-center justify-center gap-1 overflow-hidden relative"
-    >
-      {url ? (
-        <img src={url} className="w-full h-full object-cover" />
-      ) : (
-        <>
-          <Camera size={18} className="text-zinc-500" />
-          <span className="text-[9px] font-bold text-zinc-500 text-center px-1">{label}</span>
-        </>
-      )}
-    </button>
+    <FotoSlotProtegido
+      label={label}
+      url={url}
+      onCapture={onCapture}
+      onClear={onClear}
+      className="w-full h-28 rounded-xl border border-dashed border-zinc-700 bg-zinc-900 overflow-hidden"
+    />
   );
 }
 
@@ -565,6 +559,7 @@ export default function OSClient({
     estado: estadoRascunho,
     ultimoSalvo,
     salvarAgora: salvarRascunhoAgora,
+    protecao: protecaoRascunho,
   } = useAutoSalvar({
     userId,
     tipo: "os",
@@ -573,6 +568,19 @@ export default function OSClient({
     ativo: sheetOpen && hasRestoredRef.current && formSujo,
     online: isOnline,
     registroId: editingId,
+    aberto: sheetOpen,
+    // Conflito resolvido / versão restaurada / alterações de outro aparelho: atualiza a tela.
+    aplicar: (d: any) => {
+      const pf = limparMarcadoresFoto(d?.form);
+      if (!pf) return;
+      const descricoes = (pf.descricoes_atividade || []).map((x: any) => ({ ...blankDescricaoAtividade(), ...x }));
+      setForm({
+        ...blankForm(),
+        ...pf,
+        cargos: { ...blankCargos(), ...(pf.cargos || {}) },
+        descricoes_atividade: descricoes.length ? descricoes : [blankDescricaoAtividade()],
+      });
+    },
   });
 
   // Ponteiro síncrono (localStorage) de "formulário aberto" — pra reabrir sozinho quando a
@@ -610,7 +618,7 @@ export default function OSClient({
   }, [sheetOpen, userId, isOnline]);
 
   const aplicarRascunho = (r: Rascunho<any>) => {
-    const d = r.daNuvem ? limparMarcadoresFoto(r.dados) : r.dados;
+    const d = limparMarcadoresFoto(r.dados);
     const pf = d?.form || {};
     const descricoes = (pf.descricoes_atividade || []).map((x: any) => ({ ...blankDescricaoAtividade(), ...x }));
     setForm({
@@ -671,7 +679,13 @@ export default function OSClient({
     if (userId) await descartarRascunho(userId, "os", chaveRascunho, isOnline);
   };
 
+  // Tocar na foto com o campo de horímetro/KM em foco dispara o blur (que pede a foto) E o
+  // toque — duas câmeras seguidas, e a segunda descartava a foto da primeira. Ignora a repetição.
+  const ultimaCameraRef = useRef(0);
   const abrirCamera = (alvo: string, max = 1) => {
+    if (Date.now() - ultimaCameraRef.current < 1500) return;
+    ultimaCameraRef.current = Date.now();
+    if (alvo === "foto_horimetro" || alvo === "foto_km") fotoPedidaRef.current.add(alvo);
     // Grava o rascunho JÁ (a câmera pode fazer o Android recarregar a página).
     void salvarRascunhoAgora();
     abrirCameraNativa(alvo, () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info"), { max });
@@ -1145,7 +1159,8 @@ export default function OSClient({
         await encerrarBacklogsDaOS(tempNum);
       }
       window.dispatchEvent(new CustomEvent("offline-db-updated-ordens_servico"));
-      await descartarRascunhoAtual();
+      // OS gravada (no aparelho e na fila): o rascunho não é mais necessário.
+      if (userId) await concluirRascunho(userId, "os", chaveRascunho, isOnline);
       setSheetOpen(false);
     } finally {
       setSalvando(false);
@@ -1302,7 +1317,7 @@ export default function OSClient({
                           {etapas} {etapas === 1 ? "etapa" : "etapas"} · salvo {quando.toLocaleDateString("pt-BR")} às {quando.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
                         </p>
                         <p className="text-[10px] font-bold text-zinc-500 flex items-center gap-1 mt-0.5">
-                          {outro ? <><Cloud size={11} /> De outro aparelho</> : <><Smartphone size={11} /> Neste aparelho{r.statusSync === "sincronizado" ? " · sincronizado" : " · aguardando sincronização"}</>}
+                          {outro ? <><Cloud size={11} /> De outro aparelho</> : <><Smartphone size={11} /> Neste aparelho{r.statusSync === "sincronizado" ? " · sincronizado" : r.statusSync === "conflito" ? " · alterado também em outro aparelho" : " · aguardando sincronização"}</>}
                         </p>
                       </div>
                     </div>
@@ -1438,7 +1453,7 @@ export default function OSClient({
       <BottomSheet open={sheetOpen} onClose={fecharFormulario} title={editingId ? "Editar OS" : "Nova OS"} fullHeight>
         <div className="space-y-4 pb-4">
           <div className="-mt-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800">
-            <IndicadorRascunho estado={formSujo ? estadoRascunho : "ocioso"} ultimoSalvo={ultimoSalvo} online={isOnline} onTentarDeNovo={() => void salvarRascunhoAgora()} />
+            <IndicadorRascunho estado={formSujo || protecaoRascunho.statusSync === "conflito" ? estadoRascunho : "ocioso"} ultimoSalvo={ultimoSalvo} online={isOnline} onTentarDeNovo={() => void salvarRascunhoAgora()} protecao={protecaoRascunho} />
           </div>
           <div>
             <label className={labelCls}>Horário Real da Parada *</label>
@@ -1947,7 +1962,7 @@ export default function OSClient({
           toast.show("Rascunho descartado.", "success");
         }}
         title="Descartar este rascunho?"
-        description="O que foi preenchido nele será apagado deste aparelho e da nuvem. Isso não pode ser desfeito."
+        description="Ele vai para a lixeira (Central de sincronização) e pode ser recuperado por 15 dias."
         confirmLabel="Descartar"
         destructive
       />
@@ -1959,7 +1974,7 @@ export default function OSClient({
           setSheetOpen(false);
         }}
         title={editingId ? "Descartar as alterações?" : "Descartar esta OS?"}
-        description="O que você preencheu ainda não foi salvo e será perdido."
+        description="O que você preencheu vai para a lixeira (Central de sincronização) e pode ser recuperado por 15 dias."
         confirmLabel="Descartar"
         cancelLabel="Continuar editando"
         destructive

@@ -155,7 +155,7 @@ import { criarColaborador } from "@/app/base-frotas/actions";
 import { useOffline } from "@/components/offline-provider";
 import { useAuth } from "@/components/auth-context";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
-import { salvarRascunho, melhorRascunho, descartarRascunho, idDispositivo, listarRascunhosLocais, lerRascunhosNuvem, limparMarcadoresFoto, type EstadoSalvamento, type Rascunho } from "@/lib/rascunhos";
+import { salvarRascunho, melhorRascunho, descartarRascunho, concluirRascunho, useProtecaoRascunho, estadoDaSync, idDispositivo, listarRascunhosLocais, lerRascunhosNuvem, limparMarcadoresFoto, type EstadoSalvamento, type Rascunho } from "@/lib/rascunhos";
 import EtapasAtividade, { etapasIniciais, resumoEtapas, type EtapaAtividade } from "./EtapasAtividade";
 import { localDb, serializeFormData } from "@/lib/offline-db";
 
@@ -475,18 +475,34 @@ export default function OSFormModal({
     };
   };
 
+  // Sincronização, conflitos entre aparelhos e versões (lib/rascunhos.ts). Conflito resolvido /
+  // versão restaurada: o formulário recebe os dados — campos comuns vêm de `form` (formato do
+  // app, já combinado), o restante do estado deste formulário de `web`.
+  const protecaoRascunho = useProtecaoRascunho({
+    userId,
+    tipo: "os",
+    chave: chaveRascunho,
+    aberto: true,
+    online: isOnline,
+    aplicar: (d: any) => {
+      const web = d?.web ? limparMarcadoresFoto(d.web) : {};
+      const comum = d?.form ? webDeApp(limparMarcadoresFoto(d.form)) : {};
+      aplicarDraftWeb({ ...web, ...comum });
+    },
+  });
+
   // Continua aqui uma OS nova começada em outro aparelho (app ou outro navegador).
   const continuarRascunho = (r: Rascunho<any>) => {
-    const d = r.dados?.web ?? webDeApp(r.daNuvem ? limparMarcadoresFoto(r.dados?.form) : r.dados?.form);
+    const d = r.dados?.web ? limparMarcadoresFoto(r.dados.web) : webDeApp(limparMarcadoresFoto(r.dados?.form));
     if (!d) return;
     setChaveRascunho(r.chave);
     setOutrosRascunhos([]);
     aplicarDraftWeb(d);
   };
 
-  const clearDraft = async () => {
+  const clearDraft = async (motivo: "descartado" | "concluido" = "descartado") => {
     try {
-      if (userId) await descartarRascunho(userId, "os", chaveRascunho, isOnline);
+      if (userId) await (motivo === "concluido" ? concluirRascunho : descartarRascunho)(userId, "os", chaveRascunho, isOnline);
       await localDb.delete("aux_config", draftKey);
       localStorage.removeItem("eunaman_active_os_draft_key");
     } catch (err) {
@@ -586,7 +602,7 @@ export default function OSFormModal({
         let draft: { id?: string; draftData: any } | null = null;
         if (userId) {
           const r = await melhorRascunho<any>(userId, "os", chaveRascunho, isOnline);
-          if (r) draft = { draftData: r.dados?.web ?? webDeApp(r.daNuvem ? limparMarcadoresFoto(r.dados?.form) : r.dados?.form) };
+          if (r) draft = { draftData: r.dados?.web ? limparMarcadoresFoto(r.dados.web) : webDeApp(limparMarcadoresFoto(r.dados?.form)) };
         }
         if (!draft) draft = await localDb.get<{ id: string; draftData: any }>("aux_config", draftKey);
         if (draft && draft.draftData) {
@@ -1060,7 +1076,7 @@ export default function OSFormModal({
         // Notifica as tabelas e fecha o modal
         window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
         window.dispatchEvent(new CustomEvent("offline-db-updated-ordens_servico"));
-        await clearDraft();
+        await clearDraft("concluido");
         onClose();
         if (savedOfflineOS?.status === "Fechada" && onSavedFechada) {
           onSavedFechada(savedOfflineOS);
@@ -1118,7 +1134,7 @@ export default function OSFormModal({
           }
 
           window.dispatchEvent(new CustomEvent("offline-db-updated-ordens_servico"));
-          await clearDraft();
+          await clearDraft("concluido");
           onClose();
           if (res && typeof res === "object" && (res as any).status === "Fechada" && onSavedFechada) {
             onSavedFechada(res);
@@ -1154,7 +1170,13 @@ export default function OSFormModal({
           </button>
         </div>
         <div className="-mt-3 mb-4 flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-          <IndicadorRascunho estado={estadoRascunho} ultimoSalvo={ultimoSalvo} online={isOnline} onTentarDeNovo={saveDraft} />
+          <IndicadorRascunho
+            estado={protecaoRascunho.statusSync === "conflito" ? "conflito" : estadoRascunho === "aguardando_sync" || estadoRascunho === "sincronizado" ? estadoDaSync(protecaoRascunho) : estadoRascunho}
+            ultimoSalvo={ultimoSalvo}
+            online={isOnline}
+            onTentarDeNovo={saveDraft}
+            protecao={protecaoRascunho}
+          />
         </div>
         {!initialData && outrosRascunhos.length > 0 && (
           <div className="mb-4 p-3 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/10 space-y-2">

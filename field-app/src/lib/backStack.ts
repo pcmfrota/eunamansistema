@@ -53,6 +53,15 @@ export function voltarParaInicio(): boolean {
 
 if (typeof window !== "undefined") {
   (window as any).__eunamanVoltar = () => voltarEtapa() || voltarParaInicio();
+  // Componentes compartilhados com o site (components/) entram na pilha sem importar este arquivo.
+  (window as any).__eunamanEmpilharVoltar = (fechar: () => boolean | void, prioridade = 1) => {
+    const etapa: Etapa = { id: proximoId++, fechar, prioridade };
+    pilha.push(etapa);
+    return () => {
+      const i = pilha.indexOf(etapa);
+      if (i >= 0) pilha.splice(i, 1);
+    };
+  };
   // Fora do APK (navegador comum), Esc também volta uma etapa.
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && pilha.length) {

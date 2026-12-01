@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/utils/supabase/client";
 import { ConfirmDialog } from "../ui/primitives/ConfirmDialog";
 import { useToast } from "../ui/primitives/Toast";
+import { RascunhosSyncSecao } from "./RascunhosSyncSecao";
 import {
   CHAVE_ABRIR_OS_PENDENTE,
   getActionLabel,
@@ -365,6 +366,9 @@ export function SincronizacaoScreen() {
           ))}
         </section>
       )}
+
+      {/* Rascunhos (texto + fotos) e lixeira */}
+      <RascunhosSyncSecao />
 
       {/* Fila */}
       <section className="space-y-2">

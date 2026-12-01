@@ -8,6 +8,7 @@ import {
   listarRascunhosLocais,
   lerRascunhosNuvem,
   descartarRascunho,
+  concluirRascunho,
   limparMarcadoresFoto,
   contemFotoDeOutroAparelho,
   idDispositivo,
@@ -88,8 +89,15 @@ export function useRascunhoFormulario<F>({ tipo, form, setForm, aberto, setAbert
   const extraJson = JSON.stringify(extraAtual ?? null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const dados = useMemo(() => ({ form, idRegistro: idRegistro ?? null, rotulo: rotulo(form), extra: extraAtual }), [form, idRegistro, extraJson]);
-  const { estado, ultimoSalvo, salvarAgora } = useAutoSalvar({
+  const { estado, ultimoSalvo, salvarAgora, protecao } = useAutoSalvar({
     userId, tipo, chave: chaveAtual, dados, ativo: aberto && prontoRef.current && sujo, online: isOnline, registroId: idRegistro ?? null,
+    aberto,
+    // Conflito resolvido / versão restaurada / alterações de outro aparelho: atualiza a tela.
+    aplicar: (d: any) => {
+      if (!d?.form) return;
+      if (aplicarExtra && d.extra !== undefined) aplicarExtra(d.extra);
+      setForm(normalizar ? normalizar(limparMarcadoresFoto(d.form)) : limparMarcadoresFoto(d.form));
+    },
   });
 
   // Ponteiro síncrono "formulário aberto" — reabre depois de recarregar (câmera).
@@ -121,7 +129,7 @@ export function useRascunhoFormulario<F>({ tipo, form, setForm, aberto, setAbert
   }, [aberto, userId, isOnline]);
 
   const aplicar = (r: Rascunho<any>) => {
-    const bruto = r.daNuvem ? limparMarcadoresFoto(r.dados?.form) : r.dados?.form;
+    const bruto = limparMarcadoresFoto(r.dados?.form);
     const f = normalizar ? normalizar(bruto) : bruto;
     setChave(r.chave.startsWith("edit:") ? novaChave() : r.chave);
     restauradoRef.current = true;
@@ -168,6 +176,9 @@ export function useRascunhoFormulario<F>({ tipo, form, setForm, aberto, setAbert
   const descartarAtual = async () => {
     if (userId) await descartarRascunho(userId, tipo, chaveAtual, isOnline);
   };
+  const concluirAtual = async () => {
+    if (userId) await concluirRascunho(userId, tipo, chaveAtual, isOnline);
+  };
 
   return {
     estado,
@@ -188,11 +199,11 @@ export function useRascunhoFormulario<F>({ tipo, form, setForm, aberto, setAbert
       setAberto(false);
     },
     /** Chamar depois de salvar com sucesso (apaga o rascunho). */
-    concluir: descartarAtual,
+    concluir: concluirAtual,
 
     indicador: (
       <div className="flex items-center px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800">
-        <IndicadorRascunho estado={sujo ? estado : "ocioso"} ultimoSalvo={ultimoSalvo} online={isOnline} onTentarDeNovo={() => void salvarAgora()} />
+        <IndicadorRascunho estado={sujo || protecao.statusSync === "conflito" ? estado : "ocioso"} ultimoSalvo={ultimoSalvo} online={isOnline} onTentarDeNovo={() => void salvarAgora()} protecao={protecao} />
       </div>
     ),
 
@@ -215,7 +226,7 @@ export function useRascunhoFormulario<F>({ tipo, form, setForm, aberto, setAbert
                       salvo {q.toLocaleDateString("pt-BR")} às {q.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
                     </p>
                     <p className="text-[10px] font-bold text-zinc-500 flex items-center gap-1 mt-0.5">
-                      {outro ? <><Cloud size={11} /> De outro aparelho</> : <><Smartphone size={11} /> Neste aparelho{r.statusSync === "sincronizado" ? " · sincronizado" : " · aguardando sincronização"}</>}
+                      {outro ? <><Cloud size={11} /> De outro aparelho</> : <><Smartphone size={11} /> Neste aparelho{r.statusSync === "sincronizado" ? " · sincronizado" : r.statusSync === "conflito" ? " · alterado também em outro aparelho" : " · aguardando sincronização"}</>}
                     </p>
                   </div>
                 </div>
@@ -245,7 +256,7 @@ export function useRascunhoFormulario<F>({ tipo, form, setForm, aberto, setAbert
           onClose={() => setConfirmarDescarte(false)}
           onConfirm={async () => { await descartarAtual(); setAberto(false); }}
           title="Descartar o que foi preenchido?"
-          description="O rascunho será apagado deste aparelho e da nuvem. Isso não pode ser desfeito."
+          description="O rascunho vai para a lixeira (Central de sincronização) e pode ser recuperado por 15 dias."
           confirmLabel="Descartar"
           cancelLabel="Continuar editando"
           destructive
@@ -260,7 +271,7 @@ export function useRascunhoFormulario<F>({ tipo, form, setForm, aberto, setAbert
             toast.show("Rascunho descartado.", "success");
           }}
           title="Descartar este rascunho?"
-          description="O que foi preenchido nele será apagado deste aparelho e da nuvem."
+          description="Ele vai para a lixeira (Central de sincronização) e pode ser recuperado por 15 dias."
           confirmLabel="Descartar"
           destructive
         />

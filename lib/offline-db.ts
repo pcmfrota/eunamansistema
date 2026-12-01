@@ -18,7 +18,7 @@ export interface SyncItem {
 
 export class OfflineDB {
   private dbName = 'eunaman_local_db';
-  private dbVersion = 35;
+  private dbVersion = 36;
   private db: IDBDatabase | null = null;
 
   private setupObjectStores(db: IDBDatabase) {
@@ -126,6 +126,14 @@ export class OfflineDB {
     if (!db.objectStoreNames.contains('controle_filtros_implemento')) db.createObjectStore('controle_filtros_implemento', { keyPath: 'id' });
 
     if (!db.objectStoreNames.contains('controle_baterias')) db.createObjectStore('controle_baterias', { keyPath: 'id' });
+
+    // Fotos/anexos dos rascunhos (lib/rascunhos.ts): um registro por arquivo, id = SHA-256 do
+    // conteúdo (a mesma foto nunca é guardada/enviada duas vezes). O rascunho guarda só a
+    // referência — assim cada salvamento automático não regrava as fotos inteiras.
+    if (!db.objectStoreNames.contains('rascunhos_anexos')) db.createObjectStore('rascunhos_anexos', { keyPath: 'id' });
+    // Situação de cada anexo (salvo local / aguardando / enviando / sincronizado / falha), separada do
+    // conteúdo pra contar pendências sem carregar as fotos inteiras.
+    if (!db.objectStoreNames.contains('rascunhos_anexos_meta')) db.createObjectStore('rascunhos_anexos_meta', { keyPath: 'id' });
   }
 
   async open(requiredStore?: string): Promise<IDBDatabase> {
@@ -248,6 +256,34 @@ export class OfflineDB {
 
       request.onsuccess = () => resolve();
       request.onerror = () => reject(request.error);
+    });
+  }
+
+  /**
+   * Grava/apaga em uma ou mais stores numa ÚNICA transação e só resolve quando a transação
+   * termina (dados confirmados pelo IndexedDB). Se algo falhar, nada é aplicado — a versão
+   * anterior continua intacta.
+   */
+  async gravarAtomico(ops: { store: string; valor?: any; apagar?: IDBValidKey }[]): Promise<void> {
+    if (!ops.length) return;
+    const stores = Array.from(new Set(ops.map((o) => o.store)));
+    let db = await this.open(stores[0]);
+    for (const st of stores) if (!db.objectStoreNames.contains(st)) db = await this.open(st);
+    return new Promise((resolve, reject) => {
+      let tx: IDBTransaction;
+      try {
+        tx = (db as any).transaction(stores, "readwrite", { durability: "strict" });
+      } catch {
+        tx = db.transaction(stores, "readwrite");
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error("Transação cancelada"));
+      for (const o of ops) {
+        const st = tx.objectStore(o.store);
+        if (o.apagar !== undefined) st.delete(o.apagar);
+        else st.put(o.valor);
+      }
     });
   }
 
