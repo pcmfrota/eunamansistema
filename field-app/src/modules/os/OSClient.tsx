@@ -1487,7 +1487,7 @@ export default function OSClient({
       {/* ─── FORMULÁRIO ─── */}
       <BottomSheet open={sheetOpen} onClose={fecharFormulario} title={editingId ? "Editar OS" : "Nova OS"} fullHeight>
         <div className="space-y-4 pb-4">
-          <div className="-mt-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800">
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800">
             <IndicadorRascunho estado={formSujo || protecaoRascunho.statusSync === "conflito" ? estadoRascunho : "ocioso"} ultimoSalvo={ultimoSalvo} online={isOnline} onTentarDeNovo={() => void salvarRascunhoAgora()} protecao={protecaoRascunho} />
           </div>
           <div>
