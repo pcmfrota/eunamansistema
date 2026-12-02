@@ -1127,6 +1127,8 @@ export default function OSClient({
     try {
       const fields = buildFields();
       const mecanicosArray = mecanicosDerivados.nomes;
+      // Registro gravado (servidor ou local) — usado pra abrir a ficha ao finalizar a OS.
+      let registroSalvo: any = null;
 
       if (isOnline) {
         const fd = deserializeToFormData(fields);
@@ -1137,6 +1139,7 @@ export default function OSClient({
           return;
         }
         const saved = res as any;
+        registroSalvo = saved;
         await localDb.put("ordens_servico", saved);
         setOrdens((prev) => (editingId ? prev.map((o) => (o.id === editingId ? saved : o)) : [saved, ...prev]));
         toast.show(editingId ? "OS atualizada!" : "OS criada!", "success");
@@ -1154,6 +1157,7 @@ export default function OSClient({
           mecanicos: mecanicosArray,
           _isPendingSync: true,
         };
+        registroSalvo = updated;
         await localDb.put("ordens_servico", updated);
         await localDb.addToQueue("os", "update", { id: editingId, ...fields });
         setOrdens((prev) => prev.map((o) => (o.id === editingId ? updated : o)));
@@ -1174,6 +1178,7 @@ export default function OSClient({
           aprovado: false,
           _isPendingSync: true,
         };
+        registroSalvo = optimistic;
         await localDb.put("ordens_servico", optimistic);
         await localDb.addToQueue("os", "create", { ...fields, temp_numero_os: tempNum });
         setOrdens((prev) => [optimistic, ...prev]);
@@ -1185,6 +1190,13 @@ export default function OSClient({
       // OS gravada (no aparelho e na fila): o rascunho não é mais necessário.
       if (userId) await concluirRascunho(userId, "os", chaveRascunho, isOnline);
       setSheetOpen(false);
+      if (registroSalvo?.id) {
+        // A ficha guardada em cache (por id) ficou desatualizada com esta gravação.
+        fichaDadosCacheRef.current.delete(String(registroSalvo.id));
+        // OS finalizada: abre a ficha em PDF com Baixar / Compartilhar / Fechar — a mesma
+        // tela de "Ver Ficha / Compartilhar" da lista.
+        if (fields.status === "Fechada") abrirVisualizacao(registroSalvo);
+      }
     } finally {
       setSalvando(false);
     }
