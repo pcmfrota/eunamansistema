@@ -155,20 +155,30 @@ interface OSFichaModalProps {
 export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: OSFichaModalProps) {
   const [minutosDO, setMinutosDO] = useState<number | null>(null);
   const [imagensOS, setImagensOS] = useState<Partial<OSFichaData> | null>(null);
+  // O PDF só pode ser gerado depois que fotos/assinaturas chegarem (senão sai sem a página
+  // de evidências e sem assinaturas).
+  const [imagensProntas, setImagensProntas] = useState(false);
 
   // Fotos/assinatura saíram da listagem em massa de OS (ver lib/offline-sync.ts) pra não
   // estourar a cota de saída do Supabase — busca elas à parte só quando a ficha é aberta.
   useEffect(() => {
     setImagensOS(null);
-    if (!osProp?.id) return;
+    setImagensProntas(false);
+    if (!osProp?.id) {
+      setImagensProntas(true);
+      return;
+    }
     const supabase = createClient();
-    supabase
-      .from("ordens_servico")
-      .select("foto_horimetro, foto_km, fotos, assinatura_mecanico, descricoes_atividade, created_at")
-      .eq("id", osProp.id)
-      .maybeSingle()
+    Promise.resolve(
+      supabase
+        .from("ordens_servico")
+        .select("foto_horimetro, foto_km, fotos, assinatura_mecanico, descricoes_atividade, created_at")
+        .eq("id", osProp.id)
+        .maybeSingle()
+    )
       .then(({ data }: { data: any }) => { if (data) setImagensOS(data as Partial<OSFichaData>); })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setImagensProntas(true));
   }, [osProp?.id]);
 
   const os = { ...osProp, ...(imagensOS || {}) };
@@ -367,7 +377,7 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
   useEffect(() => {
     // Trava: os dados da ficha atualizam enquanto o PDF é gerado (fotos chegando) e o efeito
     // rodava de novo, gerando um 2º PDF (que falhava ou baixava em dobro).
-    if (pdfAction && minutosDO !== null && !pdfEmAndamentoRef.current) {
+    if (pdfAction && minutosDO !== null && imagensProntas && !pdfEmAndamentoRef.current) {
       if (pdfAction !== "print") pdfEmAndamentoRef.current = true;
       if (pdfAction === "print") {
         handlePrint();
@@ -409,7 +419,7 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
         });
       });
     }
-  }, [pdfAction, minutosDO, os]);
+  }, [pdfAction, minutosDO, imagensProntas, os]);
 
   if (!mounted) return null;
 

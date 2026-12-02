@@ -55,6 +55,19 @@
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
+/* Ficha Oficial de O.S (lib/fichaOS.ts): fonte própria. Com a Inter acima, o gerador de PDF
+   (html2canvas) desenhava o texto deslocado para baixo — títulos e selos saíam cortados. */
+.ficha-oficial, .ficha-oficial * {
+  font-family: Arial, Helvetica, sans-serif !important;
+}
+
+/* PDFs (html2canvas): ele mede a linha de base do texto com uma <img> 1x1 dentro de um div
+   oculto no fim do <body>. O reset do Tailwind (img { display: block }) estragava essa medição
+   e o texto saía deslocado para baixo em todos os PDFs (títulos e selos cortados). */
+body > div[style*="visibility: hidden"] > img {
+  display: inline !important;
+}
+
 html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

@@ -147,7 +147,7 @@ const dataBR = (d?: string | null) => {
 const COR = { verde: "#1a5c1a", texto: "#111827", sub: "#6b7280", linha: "#d1d5db" };
 
 const secao = (t: string) =>
-  `<div style="background:${COR.verde};color:#fff;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:1.4px;padding:4px 10px;">${t}</div>`;
+  `<div style="background:${COR.verde};color:#fff;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:1.4px;padding:5px 10px;line-height:14px;">${t}</div>`;
 
 const campo = (label: string, valor: string, opt: { negrito?: boolean; verde?: boolean; flex?: number } = {}) =>
   `<div style="flex:${opt.flex ?? 1};min-width:0;padding:0 8px 7px;display:flex;flex-direction:column;gap:2px;">
@@ -171,7 +171,7 @@ function cabecalho(os: OSParaFicha, logo: string, subtitulo: string) {
       <div style="font-size:9px;color:${COR.sub};text-transform:uppercase;font-weight:600;">Nº O.S</div>
       <div style="font-size:14px;font-weight:900;font-family:monospace;color:${COR.texto};">${esc(os.numero_os)}</div>
       <div style="font-size:8px;color:#9ca3af;margin-top:2px;">Emitida em ${fmtDT(os.created_at || os.data_abertura)}</div>
-      <span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:10px;font-weight:800;margin-top:4px;background:${st.bg};color:${st.tx};border:1px solid ${st.bd};">${esc(os.status || "Aberta")}</span>
+      <span style="display:inline-block;padding:3px 10px;line-height:14px;border-radius:12px;font-size:10px;font-weight:800;margin-top:4px;background:${st.bg};color:${st.tx};border:1px solid ${st.bd};">${esc(os.status || "Aberta")}</span>
     </div>
   </div>`;
 }
@@ -261,7 +261,7 @@ export function htmlPaginasFichaOS(os: OSParaFicha, opt: OpcoesFicha = {}): { pr
   const validacao = (ok: boolean | null | undefined, por?: string | null, em?: string | null) =>
     ok ? `✅ ${esc(por || "Validado")}${em ? ` em ${fmtDT(em)}` : ""}` : "⏳ Pendente";
 
-  const principal = `<div style="border:1.5px solid #111;font-family:Arial,sans-serif;background:#fff;color:#000;">
+  const principal = `<div class="ficha-oficial" style="border:1.5px solid #111;font-family:Arial,sans-serif;background:#fff;color:#000;line-height:1.3;">
     ${cabecalho(os, logo, "CONTROLE DE MANUTENÇÃO DE FROTAS")}
     <div style="border-bottom:1px solid #111;">
       ${secao("01. Identificação do Equipamento")}
@@ -305,8 +305,8 @@ export function htmlPaginasFichaOS(os: OSParaFicha, opt: OpcoesFicha = {}): { pr
     ${opt.analisePCM ? `<div style="border-bottom:1px solid #111;background:#f8fafc;">
       ${secao("Análise PCM — Disponibilidade")}
       <div style="display:flex;gap:18px;padding:7px 10px;font-size:10px;color:${COR.texto};align-items:center;">
-        <span><b>Indisp. Mecânica (DM):</b> <span style="font-family:monospace;background:#111827;color:#fff;padding:1px 6px;border-radius:3px;font-weight:700;">${opt.analisePCM.dm}</span></span>
-        <span><b>Indisp. Operacional (DO):</b> <span style="font-family:monospace;background:${opt.analisePCM.doPositivo ? "#b91c1c" : "#047857"};color:#fff;padding:1px 6px;border-radius:3px;font-weight:700;">${opt.analisePCM.doTexto}</span></span>
+        <span><b>Indisp. Mecânica (DM):</b> <span style="display:inline-block;font-family:monospace;background:#111827;color:#fff;padding:2px 6px;line-height:14px;border-radius:3px;font-weight:700;">${opt.analisePCM.dm}</span></span>
+        <span><b>Indisp. Operacional (DO):</b> <span style="display:inline-block;font-family:monospace;background:${opt.analisePCM.doPositivo ? "#b91c1c" : "#047857"};color:#fff;padding:2px 6px;line-height:14px;border-radius:3px;font-weight:700;">${opt.analisePCM.doTexto}</span></span>
         <span style="font-size:8.5px;color:${COR.sub};flex:1;">A DO considera só o tempo coincidente com o turno operacional; reserva enviada sem prejuízo zera o impacto.</span>
       </div>
     </div>` : ""}
@@ -331,7 +331,7 @@ export function htmlPaginasFichaOS(os: OSParaFicha, opt: OpcoesFicha = {}): { pr
 
   const fotos = fotosEvidencia(os);
   const evidencias = fotos.length
-    ? `<div style="border:1.5px solid #111;font-family:Arial,sans-serif;background:#fff;color:#000;">
+    ? `<div class="ficha-oficial" style="border:1.5px solid #111;font-family:Arial,sans-serif;background:#fff;color:#000;line-height:1.3;">
         ${cabecalho(os, logo, `EVIDÊNCIAS FOTOGRÁFICAS · PLACA ${esc(placa)}`)}
         ${secao("08. Evidências Fotográficas")}
         <div style="display:grid;grid-template-columns:repeat(3, minmax(0,1fr));gap:10px;padding:10px;">
@@ -366,35 +366,59 @@ export function htmlFichaOS(os: OSParaFicha, opt: OpcoesFicha = {}): string {
 /**
  * PDF A4 da ficha: página 1 (dados/atividades/assinaturas) e página 2 (evidências), cada uma
  * ajustada para caber na página. Desenho em escala 2 (texto nítido).
+ *
+ * Cada página é desenhada dentro de um iframe próprio, sem o CSS do site/app: as regras globais
+ * (fonte em "*", cores com !important em td/th...) faziam o html2canvas deslocar o texto e
+ * cortar títulos; e assim ele também não copia a página inteira (a lista de OS tem ~1000 linhas).
  */
 export async function gerarBlobFichaOS(os: OSParaFicha, opt: OpcoesFicha = {}): Promise<Blob> {
   const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
   const { principal, evidencias } = htmlPaginasFichaOS(os, opt);
   const pdf = new jsPDF("p", "mm", "a4");
+  // O html2canvas mede a linha de base do texto com uma <img> 1x1 num div oculto no fim do body
+  // da página; o reset do Tailwind (img { display: block }) estraga a medição e o texto sai
+  // deslocado. Garante a medição certa durante a geração (também está em app/globals.css).
+  const correcao = document.createElement("style");
+  correcao.textContent = 'body > div[style*="visibility: hidden"] > img { display: inline !important; }';
+  document.head.appendChild(correcao);
+  try {
   let primeira = true;
   for (const html of [principal, evidencias]) {
     if (!html) continue;
-    const container = document.createElement("div");
-    container.style.cssText = "position:absolute;left:-10000px;top:0;width:800px;background:#fff;";
-    container.innerHTML = html;
-    document.body.appendChild(container);
+    const quadro = document.createElement("iframe");
+    quadro.setAttribute("aria-hidden", "true");
+    quadro.style.cssText = "position:absolute;left:-10000px;top:0;width:800px;height:1200px;border:0;visibility:hidden;";
+    document.body.appendChild(quadro);
     try {
+      const doc = quadro.contentDocument!;
+      doc.open();
+      // <base>: o logo usa caminho relativo (resolve igual à página atual)
+      doc.write(`<!doctype html><html><head><meta charset="utf-8"><base href="${esc(document.baseURI)}"><style>*{box-sizing:border-box;margin:0;padding:0}</style></head><body style="margin:0;background:#fff;width:800px;"><div id="pagina">${html}</div></body></html>`);
+      doc.close();
+      const alvo = doc.getElementById("pagina")!;
       await Promise.all(
-        Array.from(container.querySelectorAll("img")).map((img) =>
+        Array.from(alvo.querySelectorAll("img")).map((img) =>
           img.complete ? null : new Promise((ok) => { img.onload = img.onerror = () => ok(null); })
         )
       );
-      // Ignora o resto da página (ex.: a lista de OS do site, com ~1000 linhas) — senão o
-      // html2canvas copia tudo antes de desenhar e leva ~1 min.
-      const manter = (el: Element) =>
-        container.contains(el) || el.contains(container) || ["HEAD", "STYLE", "LINK", "META", "TITLE"].includes(el.tagName) || !!el.closest("head");
-      const canvas = await html2canvas(container, { scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false, ignoreElements: (el: Element) => !manter(el) });
+      quadro.style.height = `${alvo.scrollHeight + 20}px`;
+      const canvas = await html2canvas(alvo, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        logging: false,
+        windowWidth: 800,
+        windowHeight: alvo.scrollHeight + 20,
+      });
       if (!primeira) pdf.addPage();
       canvasParaPdfA4(canvas, pdf, 6);
       primeira = false;
     } finally {
-      if (document.body.contains(container)) document.body.removeChild(container);
+      if (document.body.contains(quadro)) document.body.removeChild(quadro);
     }
+  }
+  } finally {
+    correcao.remove();
   }
   return pdf.output("blob");
 }
