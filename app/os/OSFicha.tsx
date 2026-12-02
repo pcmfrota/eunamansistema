@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Printer, Clock, Maximize2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
@@ -538,12 +538,16 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
 
   const [mounted, setMounted] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const pdfEmAndamentoRef = useRef(false);
   const [fotoExpandida, setFotoExpandida] = useState<string | null>(null);
 
   useEffect(() => { setMounted(true); }, []);
 
   useEffect(() => {
-    if (pdfAction && minutosDO !== null) {
+    // Trava: os dados da ficha atualizam enquanto o PDF é gerado (fotos chegando) e o efeito
+    // rodava de novo, gerando um 2º PDF (que falhava ou baixava em dobro).
+    if (pdfAction && minutosDO !== null && !pdfEmAndamentoRef.current) {
+      if (pdfAction !== "print") pdfEmAndamentoRef.current = true;
       if (pdfAction === "print") {
         handlePrint();
         onClose();
@@ -568,7 +572,18 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
         document.body.appendChild(container);
         try {
           const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
-          const canvas = await html2canvas(container, { scale: 1.5, useCORS: true, backgroundColor: "#ffffff", logging: false });
+          // O html2canvas copia a página INTEIRA antes de desenhar (a lista de OS tem ~1000
+          // linhas): ignorar o que está fora da ficha derruba a geração de ~1 min pra segundos.
+          // Mantém só a ficha, os "pais" dela e os estilos.
+          const manter = (el: Element) =>
+            container.contains(el) || el.contains(container) || ["HEAD", "STYLE", "LINK", "META", "TITLE"].includes(el.tagName) || !!el.closest("head");
+          const canvas = await html2canvas(container, {
+            scale: 1.5,
+            useCORS: true,
+            backgroundColor: "#ffffff",
+            logging: false,
+            ignoreElements: (el) => !manter(el),
+          });
           const pdf = new jsPDF("p", "mm", "a4");
           canvasParaPdfA4(canvas, pdf, 5);
           const blob: Blob = pdf.output("blob");
@@ -586,6 +601,7 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
           alert("Erro ao gerar o PDF da OS: " + (err?.message || String(err)));
         } finally {
           if (document.body.contains(container)) document.body.removeChild(container);
+          pdfEmAndamentoRef.current = false;
           setIsExporting(false);
           onClose();
         }

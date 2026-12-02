@@ -92,6 +92,7 @@ export function canvasParaPdfA4(
   margem = 5,
   limiteEncolher = 1.5
 ) {
+  if (!canvas.width || !canvas.height) throw new Error("A ficha não foi desenhada (imagem vazia). Tente de novo.");
   const pageW = pdf.internal.pageSize.getWidth();
   const pageH = pdf.internal.pageSize.getHeight();
   const usW = pageW - margem * 2;
