@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, ArrowDown, FileClock, Smartphone, Cloud } from "lucide-react";
 import { useAutoSalvar, melhorRascunho, listarRascunhosLocais, lerRascunhosNuvem, descartarRascunho, concluirRascunho, limparMarcadoresFoto, contemFotoDeOutroAparelho, type Rascunho } from "@/lib/rascunhos";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
+import { CARGOS_ASSINATURA } from "@/lib/fichaAssinaturas";
 import { Wrench, Plus, Trash2, Eye, Search, Pencil, CheckCircle2, Camera, FolderOpen, CalendarClock, CheckCheck, ShieldCheck, PlayCircle, Lock, ArrowLeft, X, CloudOff } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { SyncStatusCard } from "../../ui/primitives/SyncStatusCard";
@@ -1787,14 +1788,14 @@ export default function OSClient({
             </select>
           </div>
 
-          {/* Aprovações / Assinaturas de Responsáveis — mesmos 5 papéis do site (Encarregado,
-              PCM, Operador, Supervisor/Suzano, Supervisor de Manutenção), cada um com
+          {/* Aprovações / Assinaturas de Responsáveis — PCM, Sup. Manutenção EUN e Ass. Suzano (Encarregado e Operador saíram da tela, mas
+              o que já foi assinado neles continua guardado na OS), cada um com
               nome + matrícula + assinatura própria. Quem efetivamente aprova a OS no fluxo
               de validação (duas etapas) é feito por cargo de login (ver podeAprovar acima) —
               esta seção é o registro em papel/assinatura de quem esteve envolvido. */}
           <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-3">
             <p className="text-[11px] font-black text-zinc-300 uppercase tracking-wide">Aprovações / Assinaturas de Responsáveis</p>
-            {Object.entries(CARGOS_LABELS).map(([key, label]) => {
+            {CARGOS_ASSINATURA.map(({ key, label }) => {
               const dado = form.cargos[key] || blankCargoDado();
               const pulado = form.cargosPulados.includes(key);
               const expandido = cargoExpandido === key;

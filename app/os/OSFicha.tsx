@@ -7,6 +7,7 @@ import { createClient } from "@/utils/supabase/client";
 import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
 import { htmlTabelaTempos, textoTempoAtividade } from "@/lib/fichaTempos";
 import { dataLocal } from "@/lib/tempoAtividades";
+import { htmlAssinaturasFicha, canvasParaPdfA4 } from "@/lib/fichaAssinaturas";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 export type OSFichaData = {
@@ -509,46 +510,7 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
         <!-- Assinaturas -->
         <div>
           ${secTitle("08. Controle e Assinaturas")}
-          <!-- Mecânicos com assinaturas individuais -->
-          <div style="border-bottom:1px solid #333;">
-            <p style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:0.5px;font-weight:700;padding:4px 8px 2px;background:#f0fdf4;">Executantes / Mecânicos</p>
-            <div style="display:flex;flex-wrap:wrap;">
-              ${(os.mecanicos && os.mecanicos.length > 0 ? os.mecanicos : ["Mecânico"]).map((nome, i) => {
-                const sig = assinaturas[i] || "";
-                const mat = matriculas[i] || "";
-                const isLast = i === (os.mecanicos?.length ?? 1) - 1;
-                return `<div style="flex:1;min-width:140px;padding:6px;min-height:95px;display:flex;flex-direction:column;justify-content:space-between;${!isLast ? 'border-right:1px solid #ddd;' : ''}">
-                  <p style="font-size:8px;color:#1a5c1a;font-weight:700;margin:0 0 4px 0;line-height:1.3;word-break:break-word;">${nome}${mat ? ` — Mat. ${mat}` : ''}</p>
-                  <div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:35px;">
-                    ${sig ? `<img src="${sig}" style="height:32px;object-fit:contain;" />` : '<span style="font-size:8px;color:#d1d5db;">(sem assinatura)</span>'}
-                  </div>
-                  <div style="border-bottom:1px solid #111;margin-top:2px;"></div>
-                  <p style="font-size:7px;text-align:center;color:#9ca3af;margin:3px 0 0 0;">Assinatura</p>
-                </div>`;
-              }).join("")}
-            </div>
-          </div>
-          <!-- Cargos de aprovação com assinaturas -->
-          <div style="display:flex;flex-wrap:wrap;border-bottom:1px solid #333;">
-            ${([
-              { key: 'encarregado', l: "Encarregado / Supervisor", s: "Visto e Matrícula" },
-              { key: 'pcm', l: "PCM / Planejamento", s: "Data de Encerramento" },
-              { key: 'operador', l: "Operador / Motorista", s: "Recebimento" },
-              { key: 'supervisor_suzano', l: "Supervisor / Autorizador / Suzano", s: "Autorização" },
-              { key: 'supervisor_manutencao', l: "Supervisor de Manutenção", s: "Validação" },
-            ]).map((a, i, arr) => {
-              const dado = sigCargos[a.key];
-              const sig = dado?.assinatura || "";
-              return `<div style="flex:1;min-width:120px;padding:6px;min-height:90px;display:flex;flex-direction:column;justify-content:space-between;${i < arr.length - 1 ? 'border-right:1px solid #333;' : ''}">
-                <p style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:0.5px;font-weight:600;margin:0 0 4px 0;">${a.l}</p>
-                <div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:35px;">
-                  ${sig ? `<img src="${sig}" style="height:32px;object-fit:contain;" />` : ''}
-                </div>
-                <div style="border-bottom:1px solid #111;margin-top:2px;"></div>
-                <p style="font-size:7px;text-align:center;color:#374151;margin:3px 0 0 0;">${dado?.nome ? `${dado.nome}${dado.matricula ? ` — Mat. ${dado.matricula}` : ''}` : a.s}</p>
-              </div>`;
-            }).join("")}
-          </div>
+          ${htmlAssinaturasFicha({ mecanicos: os.mecanicos, matriculas, assinaturas, cargos: sigCargos })}
           <div style="display:flex;justify-content:space-between;padding:5px 10px;background:#f9fafb;border-top:1px solid #d1d5db;">
             <p style="font-size:9px;color:#9ca3af;">Gerado em: ${new Date().toLocaleString("pt-BR")} | Regra D+1 (PCM Suzano)</p>
             <p style="font-size:9px;color:#6b7280;font-weight:700;">EUNAMAN — Sistema de Controle de Manutenção</p>
@@ -559,7 +521,18 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
       </div>
     </body></html>`);
     win.document.close();
-    setTimeout(() => { win.print(); win.close(); }, 500);
+    setTimeout(() => {
+      // Cabe em UMA página A4 (área útil ~1062 px com margem de 8 mm): se passar um pouco
+      // (até 1,5×, ex.: muitos executantes), encolhe; bem maior que isso, imprime em páginas.
+      try {
+        const el = win.document.getElementById("print-container");
+        const h = el?.scrollHeight || 0;
+        const limite = 1062;
+        if (h > limite && h <= limite * 1.5) (win.document.body.style as any).zoom = String((limite / h) * 0.98);
+      } catch {}
+      win.print();
+      win.close();
+    }, 500);
   };
 
 
@@ -577,39 +550,30 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
         return;
       }
 
-      const html2pdf = (window as any).html2pdf;
-      if (!html2pdf) {
-        // Mesmo aviso usado nos outros módulos (Captação, Lavagens etc.) quando o
-        // script do gerador de PDF ainda não terminou de carregar — antes, aqui na OS,
-        // esse caso ficava mudo (não gerava PDF nem avisava nada), então o clique
-        // parecia simplesmente não ter feito nada.
-        alert("Biblioteca de PDF ainda carregando. Aguarde alguns segundos e tente novamente.");
-        onClose();
-        return;
-      }
-
       // Mostra o spinner ANTES de iniciar o processamento pesado
       setIsExporting(true);
 
       // Usa rAF + setTimeout para garantir que o React renderize o overlay
       // antes de bloquear a thread com html2canvas
       const runPdf = async () => {
-        const element = document.getElementById("ficha-os-print");
+        const original = document.getElementById("ficha-os-print");
         const filename = `OS_${os.numero_os}.pdf`;
-        const opt = {
-          margin:       [5, 5, 5, 5],
-          filename,
-          image:        { type: 'jpeg', quality: 0.92 },
-          html2canvas:  { scale: 1.5, useCORS: true, logging: false },
-          jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
-        };
-
+        // Cópia fora da tela com largura fixa (a ficha na tela fica dentro de um modal com
+        // rolagem, que cortaria a captura). Mesmo mecanismo do PDF do app
+        // (field-app/src/modules/os/pdfFichaOS.ts): html2canvas + jsPDF, e até 1,5 página
+        // encolhe pra caber em UMA página (lib/fichaAssinaturas.ts).
+        const container = document.createElement("div");
+        container.style.cssText = "position:absolute;left:-9999px;top:0;width:800px;background:#fff;";
+        if (original) container.appendChild(original.cloneNode(true));
+        document.body.appendChild(container);
         try {
+          const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
+          const canvas = await html2canvas(container, { scale: 1.5, useCORS: true, backgroundColor: "#ffffff", logging: false });
+          const pdf = new jsPDF("p", "mm", "a4");
+          canvasParaPdfA4(canvas, pdf, 5);
+          const blob: Blob = pdf.output("blob");
           // Mesmo utilitário usado pra compartilhar a ficha em PDF (WhatsApp etc.) em
-          // Mão de Obra, Pneus, Lavagens, Lubrificação e Captação — antes a OS tinha sua
-          // própria lógica duplicada de baixar+compartilhar, que só chegava a enviar o
-          // texto (número da OS) sem o arquivo em alguns dispositivos/apps.
-          const blob: Blob = await html2pdf().set(opt).from(element).toPdf().output("blob");
+          // Mão de Obra, Pneus, Lavagens, Lubrificação e Captação.
           await salvarOuCompartilharBlob(
             blob,
             filename,
@@ -621,6 +585,7 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
           console.error("Erro ao gerar/compartilhar PDF da OS:", err);
           alert("Erro ao gerar o PDF da OS: " + (err?.message || String(err)));
         } finally {
+          if (document.body.contains(container)) document.body.removeChild(container);
           setIsExporting(false);
           onClose();
         }
@@ -980,71 +945,8 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
                     08. Controle e Assinaturas
                   </div>
 
-                  {/* Mecânicos com assinaturas individuais */}
-                  <div className="border-b border-gray-900">
-                    <div className="bg-emerald-50 px-3 py-1 text-[8px] font-bold text-emerald-800 uppercase tracking-widest">
-                      Executantes / Mecânicos
-                    </div>
-                    <div className="flex flex-wrap border-t border-gray-200">
-                      {(os.mecanicos && os.mecanicos.length > 0 ? os.mecanicos : ["Mecânico"]).map((nome, i) => {
-                        const sig = assinaturas[i] || "";
-                        const mat = matriculas[i] || "";
-                        const isLast = i === (os.mecanicos?.length ?? 1) - 1;
-                        return (
-                          <div
-                            key={i}
-                            className={`flex-1 min-w-[120px] px-3 py-2 flex flex-col justify-between min-h-[100px] ${
-                              !isLast ? "border-r border-gray-300" : ""
-                            }`}
-                          >
-                            <p className="text-[8px] font-bold text-[#1a5c1a] mb-1 leading-snug break-words">{nome}{mat ? ` — Mat. ${mat}` : ""}</p>
-                            <div className="flex-1 flex items-center justify-center min-h-[36px]">
-                              {sig
-                                ? <img src={sig} alt={`Assinatura ${nome}`} className="h-9 object-contain max-w-full" />
-                                : <div className="h-9" />
-                              }
-                            </div>
-                            <div className="border-b border-gray-800 mt-1" />
-                            <p className="text-[7px] text-center text-gray-400 mt-1">Assinatura</p>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Cargos de aprovação com assinaturas digitais */}
-                  <div className="flex flex-wrap border-t border-gray-900 text-black">
-                    {[
-                      { key: "encarregado", label: "Encarregado / Supervisor", sub: "Visto e Matrícula" },
-                      { key: "pcm", label: "PCM / Planejamento", sub: "Data de Encerramento" },
-                      { key: "operador", label: "Operador / Motorista", sub: "Recebimento" },
-                      { key: "supervisor_suzano", label: "Supervisor / Autorizador / Suzano", sub: "Autorização" },
-                      { key: "supervisor_manutencao", label: "Supervisor de Manutenção", sub: "Validação" },
-                    ].map((a, i, arr) => {
-                      const dado = sigCargos[a.key];
-                      const sig = dado?.assinatura || "";
-                      return (
-                        <div
-                          key={a.key}
-                          className={`flex-1 min-w-[120px] px-3 py-2 flex flex-col justify-between min-h-[90px] ${
-                            i < arr.length - 1 ? "border-r border-gray-900" : ""
-                          }`}
-                        >
-                          <p className="text-[8px] text-gray-500 uppercase tracking-wider font-semibold mb-1">{a.label}</p>
-                          <div className="flex-1 flex items-center justify-center min-h-[35px]">
-                            {sig
-                              ? <img src={sig} alt={`Assinatura ${a.label}`} className="h-9 object-contain max-w-full" />
-                              : <div className="h-9" />
-                            }
-                          </div>
-                          <div className="border-b border-gray-800 mt-1" />
-                          <p className="text-[8px] text-center text-gray-400 mt-1">{dado?.nome ? `${dado.nome}${dado.matricula ? ` — Mat. ${dado.matricula}` : ""}` : a.sub}</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-
+                  {/* Assinaturas: nome do colaborador e, abaixo dele, a assinatura digital (lib/fichaAssinaturas.ts) */}
+                  <div dangerouslySetInnerHTML={{ __html: htmlAssinaturasFicha({ mecanicos: os.mecanicos, matriculas, assinaturas, cargos: sigCargos }) }} />
                   {/* Rodapé */}
                   <div className="flex items-center justify-between px-3 py-1.5 bg-gray-50 border-t border-gray-300">
                     <p className="text-[9px] text-gray-400">

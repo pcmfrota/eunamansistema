@@ -13,6 +13,7 @@ import html2canvas from "html2canvas";
 import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
 import { htmlTabelaTempos, textoTempoAtividade } from "@/lib/fichaTempos";
 import { dataLocal } from "@/lib/tempoAtividades";
+import { htmlAssinaturasFicha, canvasParaPdfA4 } from "@/lib/fichaAssinaturas";
 
 type CargoDadoFicha = { nome: string; matricula: string; assinatura: string };
 
@@ -225,14 +226,6 @@ function parseAssinaturas(raw: string | null | undefined) {
   return { assinaturas: [raw], matriculas: [], sigCargos: {} };
 }
 
-const CARGOS_FICHA = [
-  { key: "encarregado", l: "Encarregado / Supervisor", s: "Visto e Matrícula" },
-  { key: "pcm", l: "PCM / Planejamento", s: "Data de Encerramento" },
-  { key: "operador", l: "Operador / Motorista", s: "Recebimento" },
-  { key: "supervisor_suzano", l: "Supervisor / Autorizador / Suzano", s: "Autorização" },
-  { key: "supervisor_manutencao", l: "Supervisor de Manutenção", s: "Validação" },
-];
-
 const statusColorFicha = (status: string | null | undefined) =>
   status === "Fechada" || status === "Concluída"
     ? { bg: "#d1fae5", text: "#065f46", border: "#6ee7b7" }
@@ -241,13 +234,13 @@ const statusColorFicha = (status: string | null | undefined) =>
     : { bg: "#dbeafe", text: "#1e40af", border: "#93c5fd" };
 
 const rowsFicha = (label: string, value: string, bold = false, green = false) =>
-  `<div style="padding:0 8px 8px 8px;display:flex;flex-direction:column;gap:2px;flex:1;">
-    <label style="font-size:9px;color:#6b7280;text-transform:uppercase;letter-spacing:1px;font-weight:600;">${label}</label>
-    <span style="font-size:12px;font-weight:${bold ? "900" : "600"};color:${green ? "#1a5c1a" : "#111827"};border-bottom:1px dotted #9ca3af;padding-bottom:2px;">${value}</span>
+  `<div style="padding:0 6px 4px 6px;display:flex;flex-direction:column;gap:1px;flex:1;min-width:0;">
+    <label style="font-size:7.5px;color:#6b7280;text-transform:uppercase;letter-spacing:0.6px;font-weight:600;">${label}</label>
+    <span style="font-size:10.5px;font-weight:${bold ? "900" : "600"};color:${green ? "#1a5c1a" : "#111827"};border-bottom:1px dotted #9ca3af;padding-bottom:1px;word-break:break-word;">${value}</span>
   </div>`;
 
 const secTitleFicha = (t: string) =>
-  `<div style="background:#1a5c1a;color:#fff;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:1.5px;padding:4px 10px;">${t}</div>`;
+  `<div style="background:#1a5c1a;color:#fff;font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:1.2px;padding:2px 8px;">${t}</div>`;
 
 // Monta o HTML da ficha oficial — mesmo layout/seções numeradas de app/os/OSFicha.tsx.
 export function gerarHtmlFichaOS(os: OSParaFicha): string {
@@ -264,9 +257,9 @@ export function gerarHtmlFichaOS(os: OSParaFicha): string {
   const fotosHTML = os.fotos && os.fotos.length > 0
     ? `<div style="border-bottom:1px solid #111;">
         ${secTitleFicha("07. Evidências Fotográficas")}
-        <div style="display:grid;grid-template-columns:repeat(5, 1fr);gap:8px;padding:8px 10px;">
+        <div style="display:grid;grid-template-columns:repeat(6, 1fr);gap:5px;padding:5px 8px;">
           ${os.fotos.map((foto) => `
-            <div style="border:1px solid #e2e8f0;border-radius:4px;overflow:hidden;aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:#000;height:100px;">
+            <div style="border:1px solid #e2e8f0;border-radius:3px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000;height:78px;">
               <img src="${foto}" style="max-width:100%;max-height:100%;object-fit:cover;" />
             </div>
           `).join("")}
@@ -274,28 +267,36 @@ export function gerarHtmlFichaOS(os: OSParaFicha): string {
        </div>`
     : "";
 
+  const fotoPainel = (titulo: string, src: string) => `
+    <div style="flex:1;">
+      <p style="font-size:7px;color:#6b7280;text-transform:uppercase;letter-spacing:0.6px;font-weight:600;margin:0 0 2px 0;">${titulo}</p>
+      <div style="border:1px solid #e2e8f0;border-radius:3px;overflow:hidden;height:64px;background:#000;display:flex;align-items:center;justify-content:center;">
+        <img src="${src}" style="max-width:100%;max-height:100%;object-fit:cover;" />
+      </div>
+    </div>`;
+
   return `
     <div style="border:1.5px solid #111;max-width:100%;margin:0 auto;height:auto;position:relative;font-family:Arial,sans-serif;font-size:10px;background:#fff;color:#000;">
 
       <!-- Cabeçalho -->
-      <div style="display:flex;align-items:center;border-bottom:2px solid #111;padding:8px 12px;gap:12px;">
-        <div style="width:140px;height:60px;flex-shrink:0;"><img src="logo-eunaman-full.png" style="width:100%;height:100%;object-fit:contain;" /></div>
+      <div style="display:flex;align-items:center;border-bottom:2px solid #111;padding:5px 10px;gap:10px;">
+        <div style="width:110px;height:44px;flex-shrink:0;"><img src="logo-eunaman-full.png" style="width:100%;height:100%;object-fit:contain;" /></div>
         <div style="flex:1;text-align:center;">
-          <h1 style="font-size:17px;font-weight:900;letter-spacing:3px;text-transform:uppercase;margin:0;">FICHA DE ORDEM DE SERVIÇO</h1>
-          <p style="font-size:10px;color:#6b7280;margin-top:3px;">CONTROLE DE MANUTENÇÃO DE FROTAS</p>
+          <h1 style="font-size:15px;font-weight:900;letter-spacing:2.5px;text-transform:uppercase;margin:0;">FICHA DE ORDEM DE SERVIÇO</h1>
+          <p style="font-size:9px;color:#6b7280;margin-top:2px;">CONTROLE DE MANUTENÇÃO DE FROTAS</p>
         </div>
         <div style="min-width:120px;text-align:right;">
-          <p style="font-size:9px;color:#6b7280;text-transform:uppercase;font-weight:600;">Nº O.S</p>
-          <p style="font-size:14px;font-weight:900;font-family:monospace;">${os.numero_os}</p>
-          <p style="font-size:8px;color:#9ca3af;margin-top:2px;">Emitida em ${fmtDT(os.created_at || os.data_abertura)}</p>
-          <span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:10px;font-weight:800;margin-top:4px;background:${statusColor.bg};color:${statusColor.text};border:1px solid ${statusColor.border};">${os.status || "Aberta"}</span>
+          <p style="font-size:8px;color:#6b7280;text-transform:uppercase;font-weight:600;">Nº O.S</p>
+          <p style="font-size:13px;font-weight:900;font-family:monospace;">${os.numero_os}</p>
+          <p style="font-size:7px;color:#9ca3af;margin-top:1px;">Emitida em ${fmtDT(os.created_at || os.data_abertura)}
+            <span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:9px;font-weight:800;margin-left:4px;background:${statusColor.bg};color:${statusColor.text};border:1px solid ${statusColor.border};">${os.status || "Aberta"}</span></p>
         </div>
       </div>
 
       <!-- Identificação -->
       <div style="border-bottom:1px solid #111;">
         ${secTitleFicha("01. Identificação do Equipamento")}
-        <div style="display:flex;padding:8px 2px 4px 2px;">
+        <div style="display:flex;padding:4px 2px 1px 2px;">
           ${rowsFicha("Placa", placa, true)}
           ${rowsFicha("Módulo / Operação", os.modulo ? `${os.modulo}${os.operacao_tipo ? ` — ${os.operacao_tipo}` : ""}` : os.operacao_tipo || "—")}
           ${rowsFicha("Local", os.local || "—")}
@@ -303,28 +304,16 @@ export function gerarHtmlFichaOS(os: OSParaFicha): string {
           ${rowsFicha("KM", os.km != null ? String(os.km) : "—")}
         </div>
         ${(os.foto_horimetro || os.foto_km) ? `
-        <div style="display:flex;gap:8px;padding:0 10px 8px 10px;">
-          ${os.foto_horimetro ? `
-            <div style="flex:1;">
-              <p style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:1px;font-weight:600;margin:0 0 3px 0;">Foto do Horímetro</p>
-              <div style="border:1px solid #e2e8f0;border-radius:4px;overflow:hidden;height:90px;background:#000;display:flex;align-items:center;justify-content:center;">
-                <img src="${os.foto_horimetro}" style="max-width:100%;max-height:100%;object-fit:cover;" />
-              </div>
-            </div>` : ""}
-          ${os.foto_km ? `
-            <div style="flex:1;">
-              <p style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:1px;font-weight:600;margin:0 0 3px 0;">Foto do KM</p>
-              <div style="border:1px solid #e2e8f0;border-radius:4px;overflow:hidden;height:90px;background:#000;display:flex;align-items:center;justify-content:center;">
-                <img src="${os.foto_km}" style="max-width:100%;max-height:100%;object-fit:cover;" />
-              </div>
-            </div>` : ""}
+        <div style="display:flex;gap:6px;padding:0 8px 5px 8px;">
+          ${os.foto_horimetro ? fotoPainel("Foto do Horímetro", os.foto_horimetro) : ""}
+          ${os.foto_km ? fotoPainel("Foto do KM", os.foto_km) : ""}
         </div>` : ""}
       </div>
 
       <!-- Datas -->
       <div style="border-bottom:1px solid #111;">
         ${secTitleFicha("02. Datas e Tempos")}
-        <div style="display:flex;padding:8px 2px 4px 2px;">
+        <div style="display:flex;padding:4px 2px 1px 2px;">
           ${os.horario_parada ? rowsFicha("Horário Real da Parada", fmtDT(os.horario_parada)) : ""}
           ${rowsFicha("Início Manutenção", fmtDT(os.data_abertura))}
           ${rowsFicha("Fechamento da O.S", fmtDT(os.data_fechamento), false, true)}
@@ -332,52 +321,49 @@ export function gerarHtmlFichaOS(os: OSParaFicha): string {
         </div>
       </div>
 
-      <!-- Lançamento e Validação Interna -->
+      <!-- Lançamento e Validação Interna (uma linha) -->
       ${(os.created_by_nome || os.aprovado != null) ? `
       <div style="border-bottom:1px solid #111;">
         ${secTitleFicha("03. Lançamento e Validação Interna")}
-        <div style="display:flex;padding:8px 2px 4px 2px;">
+        <div style="display:flex;padding:4px 2px 1px 2px;">
           ${os.created_by_nome ? rowsFicha("Lançado por", os.created_by_nome) : ""}
-          ${os.aprovado != null ? rowsFicha("Status de Validação", os.aprovado ? "✅ Validada" : "⏳ Pendente de Validação", true, !!os.aprovado) : ""}
-        </div>
-        ${(os.aprovado_pcm != null || os.aprovado_supervisor != null) ? `
-        <div style="display:flex;padding:0 2px 8px 2px;">
+          ${os.aprovado != null ? rowsFicha("Status de Validação", os.aprovado ? "✅ Validada" : "⏳ Pendente", true, !!os.aprovado) : ""}
           ${os.aprovado_pcm != null ? rowsFicha("Validação PCM", os.aprovado_pcm ? `✅ ${os.aprovado_pcm_por_nome || "Validado"}${os.aprovado_pcm_em ? ` em ${fmtDT(os.aprovado_pcm_em)}` : ""}` : "⏳ Pendente", false, !!os.aprovado_pcm) : ""}
-          ${os.aprovado_supervisor != null ? rowsFicha("Validação Supervisor Manutenção", os.aprovado_supervisor ? `✅ ${os.aprovado_supervisor_por_nome || "Validado"}${os.aprovado_supervisor_em ? ` em ${fmtDT(os.aprovado_supervisor_em)}` : ""}` : "⏳ Pendente", false, !!os.aprovado_supervisor) : ""}
-        </div>` : ""}
+          ${os.aprovado_supervisor != null ? rowsFicha("Validação Sup. Manutenção", os.aprovado_supervisor ? `✅ ${os.aprovado_supervisor_por_nome || "Validado"}${os.aprovado_supervisor_em ? ` em ${fmtDT(os.aprovado_supervisor_em)}` : ""}` : "⏳ Pendente", false, !!os.aprovado_supervisor) : ""}
+        </div>
       </div>` : ""}
 
-      <!-- Classificação -->
+      <!-- Classificação (uma linha) -->
       <div style="border-bottom:1px solid #111;">
         ${secTitleFicha("04. Classificação da Manutenção")}
-        <div style="display:flex;padding:8px 2px 4px 2px;">
+        <div style="display:flex;padding:4px 2px 1px 2px;">
           ${rowsFicha("Tipo", os.classe || "CORRETIVA", true)}
           ${rowsFicha("Sistema", os.sistema || "—")}
           ${rowsFicha("Sub-Sistema", os.sub_sistema || "—")}
           ${rowsFicha("Componente", os.componente || "—")}
-        </div>
-        <div style="display:flex;padding:0 2px 8px 2px;">
           ${rowsFicha("Motivo da Parada", os.motivo || "—")}
-          ${rowsFicha("Reserva Enviada?", os.foi_enviado_reserva ? "✅ SIM" : "NÃO", true, !!os.foi_enviado_reserva)}
+          ${rowsFicha("Reserva?", os.foi_enviado_reserva ? "✅ SIM" : "NÃO", true, !!os.foi_enviado_reserva)}
         </div>
       </div>
 
-      <!-- Descrição das Atividades -->
+      <!-- Descrição das Atividades (texto à esquerda, foto pequena à direita) -->
       <div style="border-bottom:1px solid #111;">
         ${secTitleFicha("05. Descrição das Atividades")}
         ${blocosDescricao ? blocosDescricao.map((b, i) => `
-          <div style="padding:7px 10px;${i < blocosDescricao.length - 1 ? "border-bottom:1px dashed #d1d5db;" : ""}">
-            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;">
-              <span style="font-size:8px;color:#9ca3af;text-transform:uppercase;font-weight:700;letter-spacing:0.5px;">Atividade ${i + 1}</span>
-              ${(b.hora_inicio || b.hora_fim) ? `<span style="font-size:9px;color:#6b7280;font-weight:700;">${textoTempoAtividade(b, dataLocal(os.data_abertura))}</span>` : ""}
+          <div style="padding:4px 8px;display:flex;gap:8px;align-items:flex-start;${i < blocosDescricao.length - 1 ? "border-bottom:1px dashed #d1d5db;" : ""}">
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">
+                <span style="font-size:7px;color:#9ca3af;text-transform:uppercase;font-weight:700;letter-spacing:0.5px;">Atividade ${i + 1}</span>
+                ${(b.hora_inicio || b.hora_fim) ? `<span style="font-size:8px;color:#6b7280;font-weight:700;">${textoTempoAtividade(b, dataLocal(os.data_abertura))}</span>` : ""}
+              </div>
+              <p style="font-size:10px;font-weight:600;color:#b45309;line-height:1.35;margin:0;">${b.descricao || "—"}</p>
+              ${b.mecanico_nome ? `<p style="font-size:8px;font-weight:700;color:#1a5c1a;margin:1px 0 0;">Executado por: ${b.mecanico_nome}${b.mecanico_matricula ? ` — Mat. ${b.mecanico_matricula}` : ""}</p>` : ""}
             </div>
-            <p style="font-size:11px;font-weight:600;color:#b45309;line-height:1.5;">${b.descricao || "—"}</p>
-            ${b.mecanico_nome ? `<p style="font-size:9px;font-weight:700;color:#1a5c1a;margin-top:2px;">Executado por: ${b.mecanico_nome}${b.mecanico_matricula ? ` — Mat. ${b.mecanico_matricula}` : ""}</p>` : ""}
-            ${b.foto ? `<div style="margin-top:4px;width:160px;height:90px;border:1px solid #e2e8f0;border-radius:4px;overflow:hidden;background:#000;"><img src="${b.foto}" style="width:100%;height:100%;object-fit:cover;" /></div>` : ""}
+            ${b.foto ? `<div style="flex-shrink:0;width:104px;height:58px;border:1px solid #e2e8f0;border-radius:3px;overflow:hidden;background:#000;"><img src="${b.foto}" style="width:100%;height:100%;object-fit:cover;" /></div>` : ""}
           </div>
         `).join("") : `
-          <div style="padding:8px 10px;min-height:56px;">
-            <p style="font-size:11px;font-weight:600;color:#b45309;line-height:1.6;">${os.descricao || "—"}</p>
+          <div style="padding:5px 8px;min-height:30px;">
+            <p style="font-size:10px;font-weight:600;color:#b45309;line-height:1.4;">${os.descricao || "—"}</p>
           </div>
         `}
         ${htmlTabelaTempos(blocosDescricao, dataLocal(os.data_abertura))}
@@ -386,52 +372,21 @@ export function gerarHtmlFichaOS(os: OSParaFicha): string {
       <!-- Observações -->
       <div style="border-bottom:1px solid #111;">
         ${secTitleFicha("06. Observações / Pendências")}
-        <div style="padding:6px 10px;min-height:30px;">
-          <p style="font-size:10px;color:#374151;line-height:1.4;">${os.observacoes || "—"}</p>
+        <div style="padding:3px 8px;min-height:16px;">
+          <p style="font-size:9.5px;color:#374151;line-height:1.35;">${os.observacoes || "—"}</p>
         </div>
       </div>
 
       ${fotosHTML}
 
-      <!-- Assinaturas -->
+      <!-- Assinaturas: nome do colaborador e, abaixo dele, a assinatura digital -->
       <div>
         ${secTitleFicha("08. Controle e Assinaturas")}
-        <div style="border-bottom:1px solid #333;">
-          <p style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:0.5px;font-weight:700;padding:4px 8px 2px;background:#f0fdf4;">Executantes / Mecânicos</p>
-          <div style="display:flex;flex-wrap:wrap;">
-            ${(os.mecanicos && os.mecanicos.length > 0 ? os.mecanicos : ["Mecânico"]).map((nome, i) => {
-              const sig = assinaturas[i] || "";
-              const mat = matriculas[i] || "";
-              const isLast = i === (os.mecanicos?.length ?? 1) - 1;
-              return `<div style="flex:1;min-width:140px;padding:6px;min-height:95px;display:flex;flex-direction:column;justify-content:space-between;${!isLast ? "border-right:1px solid #ddd;" : ""}">
-                <p style="font-size:8px;color:#1a5c1a;font-weight:700;margin:0 0 4px 0;line-height:1.3;word-break:break-word;">${nome}${mat ? ` — Mat. ${mat}` : ""}</p>
-                <div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:35px;">
-                  ${sig ? `<img src="${sig}" style="height:32px;object-fit:contain;" />` : '<span style="font-size:8px;color:#d1d5db;">(sem assinatura)</span>'}
-                </div>
-                <div style="border-bottom:1px solid #111;margin-top:2px;"></div>
-                <p style="font-size:7px;text-align:center;color:#9ca3af;margin:3px 0 0 0;">Assinatura</p>
-              </div>`;
-            }).join("")}
-          </div>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;border-bottom:1px solid #333;">
-          ${CARGOS_FICHA.map((a, i, arr) => {
-            const dado = sigCargos[a.key];
-            const sig = dado?.assinatura || "";
-            return `<div style="flex:1;min-width:120px;padding:6px;min-height:90px;display:flex;flex-direction:column;justify-content:space-between;${i < arr.length - 1 ? "border-right:1px solid #333;" : ""}">
-              <p style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:0.5px;font-weight:600;margin:0 0 4px 0;">${a.l}</p>
-              <div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:35px;">
-                ${sig ? `<img src="${sig}" style="height:32px;object-fit:contain;" />` : ""}
-              </div>
-              <div style="border-bottom:1px solid #111;margin-top:2px;"></div>
-              <p style="font-size:7px;text-align:center;color:#374151;margin:3px 0 0 0;">${dado?.nome ? `${dado.nome}${dado.matricula ? ` — Mat. ${dado.matricula}` : ""}` : a.s}</p>
-            </div>`;
-          }).join("")}
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:5px 10px;background:#f9fafb;border-top:1px solid #d1d5db;">
-          <p style="font-size:9px;color:#9ca3af;">Gerado em: ${new Date().toLocaleString("pt-BR")}</p>
-          <p style="font-size:9px;color:#6b7280;font-weight:700;">EUNAMAN — Sistema de Controle de Manutenção</p>
-          <p style="font-size:9px;color:#9ca3af;font-family:monospace;">O.S: ${os.numero_os}</p>
+        ${htmlAssinaturasFicha({ mecanicos: os.mecanicos, matriculas, assinaturas, cargos: sigCargos })}
+        <div style="display:flex;justify-content:space-between;padding:3px 8px;background:#f9fafb;border-top:1px solid #d1d5db;">
+          <p style="font-size:7.5px;color:#9ca3af;">Gerado em: ${new Date().toLocaleString("pt-BR")}</p>
+          <p style="font-size:7.5px;color:#6b7280;font-weight:700;">EUNAMAN — Sistema de Controle de Manutenção</p>
+          <p style="font-size:7.5px;color:#9ca3af;font-family:monospace;">O.S: ${os.numero_os}</p>
         </div>
       </div>
 
@@ -462,28 +417,9 @@ export async function gerarBlobFichaOS(os: OSParaFicha): Promise<Blob> {
     const canvas = await html2canvas(container, { scale: 1.5, useCORS: true, backgroundColor: "#ffffff", logging: false });
 
     const pdf = new jsPDF("p", "mm", "a4");
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    // Margem de 5mm (mesmo padrão de lib/pdf-share.ts) — sem isso a ficha colava exatamente
-    // na borda da página, quase sem respiro visual e cortando ao imprimir em papel de verdade.
-    const margem = 5;
-    const usableWidth = pageWidth - margem * 2;
-    const usableHeight = pageHeight - margem * 2;
-    const imgWidth = usableWidth;
-    const imgHeight = (canvas.height * imgWidth) / canvas.width;
-    const imgData = canvas.toDataURL("image/jpeg", 0.92);
-
-    let heightLeft = imgHeight;
-    let position = margem;
-    pdf.addImage(imgData, "JPEG", margem, position, imgWidth, imgHeight);
-    heightLeft -= usableHeight;
-
-    while (heightLeft > 0) {
-      position = margem - (imgHeight - heightLeft);
-      pdf.addPage();
-      pdf.addImage(imgData, "JPEG", margem, position, imgWidth, imgHeight);
-      heightLeft -= usableHeight;
-    }
+    // Margem de 5mm (mesmo padrão de lib/pdf-share.ts). Até 1,5 página: encolhe pra caber em
+    // UMA página (mais executantes/assinaturas = ficha um pouco menor); acima disso pagina.
+    canvasParaPdfA4(canvas, pdf, 5);
 
     return pdf.output("blob");
   } finally {

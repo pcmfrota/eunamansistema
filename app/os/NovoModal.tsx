@@ -157,6 +157,7 @@ import { dataLocal } from "@/lib/tempoAtividades";
 import { useOffline } from "@/components/offline-provider";
 import { useAuth } from "@/components/auth-context";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
+import { CARGOS_ASSINATURA } from "@/lib/fichaAssinaturas";
 import { salvarRascunho, melhorRascunho, descartarRascunho, concluirRascunho, useProtecaoRascunho, estadoDaSync, idDispositivo, listarRascunhosLocais, lerRascunhosNuvem, limparMarcadoresFoto, type EstadoSalvamento, type Rascunho } from "@/lib/rascunhos";
 import EtapasAtividade, { etapasIniciais, resumoEtapas, type EtapaAtividade } from "./EtapasAtividade";
 import { localDb, serializeFormData } from "@/lib/offline-db";
@@ -294,13 +295,10 @@ export default function OSFormModal({
 
   // Assinaturas dos mecânicos (array indexado)
   // Assinaturas dos cargos fixos (objeto, por nome/matrícula/assinatura — ver CargoDado)
-  const CARGOS_LABELS: Record<string, string> = {
-    encarregado: "Encarregado / Supervisor",
-    pcm: "PCM / Planejamento",
-    operador: "Operador / Motorista",
-    supervisor_suzano: "Supervisor / Autorizador / Suzano",
-    supervisor_manutencao: "Supervisor de Manutenção",
-  };
+  // Só PCM, Sup. Manutenção EUN e Ass. Suzano assinam (lib/fichaAssinaturas.ts). Encarregado
+  // e Operador saíram da tela, mas o que já foi assinado neles continua em sigCargos e é
+  // regravado como estava.
+  const CARGOS_LABELS: Record<string, string> = Object.fromEntries(CARGOS_ASSINATURA.map((c) => [c.key, c.label]));
   type CargoDado = { nome: string; matricula: string; assinatura: string };
   const blankCargoDado = (): CargoDado => ({ nome: "", matricula: "", assinatura: "" });
   const parseInitialSigsAndCargos = () => {
