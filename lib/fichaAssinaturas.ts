@@ -33,8 +33,8 @@ type Quadro = { titulo: string; nome: string; matricula: string; assinatura: str
 export function gradeAssinaturas(n: number) {
   const linhas = Math.max(1, Math.ceil(n / 6));
   const colunas = Math.max(1, Math.ceil(n / linhas));
-  const altAssinatura = n <= 6 ? 34 : n <= 10 ? 28 : 22;
-  const fonteNome = n <= 8 ? 8 : 7;
+  const altAssinatura = n <= 6 ? 42 : n <= 10 ? 32 : 26;
+  const fonteNome = n <= 8 ? 9.5 : 8.5;
   return { linhas, colunas, altAssinatura, fonteNome };
 }
 
@@ -67,18 +67,18 @@ export function htmlAssinaturasFicha(p: {
       const nome = q.nome
         ? `${esc(q.nome)}${q.matricula ? `<br/><span style="font-size:${g.fonteNome - 1}px;font-weight:600;color:#6b7280;">Mat. ${esc(q.matricula)}</span>` : ""}`
         : `<span style="color:#d1d5db;font-weight:600;">Nome</span>`;
-      return `<div style="padding:4px 5px 3px;border-right:1px solid #d1d5db;border-bottom:1px solid #d1d5db;display:flex;flex-direction:column;min-width:0;">
-        <p style="font-size:7px;color:#6b7280;text-transform:uppercase;letter-spacing:0.4px;font-weight:700;margin:0;">${esc(q.titulo)}</p>
+      return `<div style="padding:5px 6px 4px;border-right:1px solid #d1d5db;border-bottom:1px solid #d1d5db;display:flex;flex-direction:column;min-width:0;">
+        <p style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:0.4px;font-weight:700;margin:0;">${esc(q.titulo)}</p>
         <p style="font-size:${g.fonteNome}px;color:#111827;font-weight:800;margin:1px 0 0;line-height:1.2;word-break:break-word;">${nome}</p>
         <div style="height:${g.altAssinatura}px;display:flex;align-items:center;justify-content:center;margin-top:1px;">
           ${q.assinatura ? `<img src="${q.assinatura}" style="max-height:${g.altAssinatura}px;max-width:100%;object-fit:contain;" />` : ""}
         </div>
         <div style="border-bottom:1px solid #111;"></div>
-        <p style="font-size:6px;text-align:center;color:#9ca3af;margin:1px 0 0;">Assinatura</p>
+        <p style="font-size:7px;text-align:center;color:#9ca3af;margin:1px 0 0;">Assinatura</p>
       </div>`;
     })
     .join("");
-  return `<div style="display:grid;grid-template-columns:repeat(${g.colunas}, minmax(0, 1fr));border-left:1px solid #d1d5db;border-top:1px solid #d1d5db;margin:4px 6px 6px;">${celulas}</div>`;
+  return `<div style="display:grid;grid-template-columns:repeat(${g.colunas}, minmax(0, 1fr));border-left:1px solid #d1d5db;border-top:1px solid #d1d5db;margin:6px 10px 8px;">${celulas}</div>`;
 }
 
 /**
@@ -97,7 +97,7 @@ export function canvasParaPdfA4(
   const pageH = pdf.internal.pageSize.getHeight();
   const usW = pageW - margem * 2;
   const usH = pageH - margem * 2;
-  const img = canvas.toDataURL("image/jpeg", 0.92);
+  const img = canvas.toDataURL("image/jpeg", 0.95);
   const altCheia = (canvas.height * usW) / canvas.width;
   if (altCheia <= usH * limiteEncolher) {
     const escala = Math.min(1, usH / altCheia);

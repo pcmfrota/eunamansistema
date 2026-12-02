@@ -5,9 +5,7 @@ import { createPortal } from "react-dom";
 import { X, Printer, Clock, Maximize2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
-import { htmlTabelaTempos, textoTempoAtividade } from "@/lib/fichaTempos";
-import { dataLocal } from "@/lib/tempoAtividades";
-import { htmlAssinaturasFicha, canvasParaPdfA4 } from "@/lib/fichaAssinaturas";
+import { htmlFichaOS, gerarBlobFichaOS } from "@/lib/fichaOS";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 export type OSFichaData = {
@@ -320,221 +318,44 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
 
   const placa = getPlaca(os);
 
+  // Análise PCM (DM/DO) — só o site calcula (depende da escala da frota); entra na ficha única.
+  const analisePCM = {
+    dm: horasCalc,
+    doTexto: minutosDO != null ? formatMinutesToHms(minutosDO) : "—",
+    doPositivo: !!minutosDO && minutosDO > 0,
+  };
+
   const handlePrint = () => {
-    // Logo oficial de verdade (arquivo original, nunca recriada) — URL absoluta porque a
-    // janela de impressão é um documento novo (about:blank), não herda o path relativo.
+    // Logo oficial (URL absoluta: a janela de impressão é um documento novo, about:blank).
     const logoUrl = `${window.location.origin}/logo-eunaman-full.png`;
-
-    const statusColor = (os.status === "Fechada" || os.status === "Concluída")
-      ? { bg: "#d1fae5", text: "#065f46", border: "#6ee7b7" }
-      : os.status === "Programado"
-      ? { bg: "#ede9fe", text: "#5b21b6", border: "#c4b5fd" }
-      : { bg: "#dbeafe", text: "#1e40af", border: "#93c5fd" };
-
-    const rows = (label: string, value: string, bold = false, green = false) =>
-      `<div style="padding:0 8px 8px 8px;display:flex;flex-direction:column;gap:2px;flex:1;">
-        <label style="font-size:9px;color:#6b7280;text-transform:uppercase;letter-spacing:1px;font-weight:600;">${label}</label>
-        <span style="font-size:12px;font-weight:${bold ? '900' : '600'};color:${green ? '#1a5c1a' : '#111827'};border-bottom:1px dotted #9ca3af;padding-bottom:2px;">${value}</span>
-      </div>`;
-
-    const secTitle = (t: string) =>
-      `<div style="background:#1a5c1a;color:#fff;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:1.5px;padding:4px 10px;">${t}</div>`;
-
-    const fotosHTML = os.fotos && os.fotos.length > 0
-      ? `<div style="border-bottom:1px solid #111;">
-          ${secTitle("07. Evidências Fotográficas")}
-          <div style="display:grid;grid-template-columns:repeat(5, 1fr);gap:8px;padding:8px 10px;">
-            ${os.fotos.map(foto => `
-              <div style="border:1px solid #e2e8f0;border-radius:4px;overflow:hidden;aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:#000;height:100px;">
-                <img src="${foto}" style="max-width:100%;max-height:100%;object-fit:cover;" />
-              </div>
-            `).join("")}
-          </div>
-         </div>`
-      : "";
-
     const win = window.open("", "_blank", "width=900,height=750");
     if (!win) return;
-
     win.document.write(`<!DOCTYPE html><html lang="pt-BR"><head>
       <meta charset="UTF-8"/>
       <title>O.S ${os.numero_os}</title>
       <style>
         @page { size: A4 portrait; margin: 8mm; }
         * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        body { font-family: Arial, sans-serif; font-size: 10px; background: #fff; color: #000; margin: 0; padding: 0; width: 100%; height: 100%; }
+        body { font-family: Arial, sans-serif; background: #fff; color: #000; margin: 0; padding: 0; }
+        @media print { .ficha-pagina-2 { margin-top: 0 !important; } }
       </style>
     </head><body>
-      <div id="print-container" style="border:1.5px solid #111; max-width: 100%; margin: 0 auto; height: auto; position: relative;">
-
-        <!-- Cabeçalho -->
-        <div style="display:flex;align-items:center;border-bottom:2px solid #111;padding:8px 12px;gap:12px;">
-          <div style="width:140px;height:60px;flex-shrink:0;"><img src="${logoUrl}" style="width:100%;height:100%;object-fit:contain;" /></div>
-          <div style="flex:1;text-align:center;">
-            <h1 style="font-size:17px;font-weight:900;letter-spacing:3px;text-transform:uppercase;">FICHA DE ORDEM DE SERVIÇO</h1>
-            <p style="font-size:10px;color:#6b7280;margin-top:3px;">CONTROLE DE MANUTENÇÃO DE FROTAS</p>
-          </div>
-          <div style="min-width:120px;text-align:right;">
-            <p style="font-size:9px;color:#6b7280;text-transform:uppercase;font-weight:600;">Nº O.S</p>
-            <p style="font-size:14px;font-weight:900;font-family:monospace;">${os.numero_os}</p>
-            <p style="font-size:8px;color:#9ca3af;margin-top:2px;">Emitida em ${fmtDT(os.created_at || os.data_abertura)}</p>
-            <span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:10px;font-weight:800;margin-top:4px;background:${statusColor.bg};color:${statusColor.text};border:1px solid ${statusColor.border};">${os.status || "Aberta"}</span>
-          </div>
-        </div>
-
-        <!-- Identificação -->
-        <div style="border-bottom:1px solid #111;">
-          ${secTitle("01. Identificação do Equipamento")}
-          <div style="display:flex;padding:8px 2px 4px 2px;">
-            ${rows("Placa", placa, true)}
-            ${rows("Módulo / Operação", os.modulo ? `${os.modulo}${os.operacao_tipo ? ` — ${os.operacao_tipo}` : ''}` : os.operacao_tipo || "—")}
-            ${rows("Local", os.local || "—")}
-            ${rows("Horímetro", os.horimetro != null ? String(os.horimetro) : "—")}
-            ${rows("KM", os.km != null ? String(os.km) : "—")}
-          </div>
-          ${(os.foto_horimetro || os.foto_km) ? `
-          <div style="display:flex;gap:8px;padding:0 10px 8px 10px;">
-            ${os.foto_horimetro ? `
-              <div style="flex:1;">
-                <p style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:1px;font-weight:600;margin:0 0 3px 0;">Foto do Horímetro</p>
-                <div style="border:1px solid #e2e8f0;border-radius:4px;overflow:hidden;height:90px;background:#000;display:flex;align-items:center;justify-content:center;">
-                  <img src="${os.foto_horimetro}" style="max-width:100%;max-height:100%;object-fit:cover;" />
-                </div>
-              </div>` : ''}
-            ${os.foto_km ? `
-              <div style="flex:1;">
-                <p style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:1px;font-weight:600;margin:0 0 3px 0;">Foto do KM</p>
-                <div style="border:1px solid #e2e8f0;border-radius:4px;overflow:hidden;height:90px;background:#000;display:flex;align-items:center;justify-content:center;">
-                  <img src="${os.foto_km}" style="max-width:100%;max-height:100%;object-fit:cover;" />
-                </div>
-              </div>` : ''}
-          </div>` : ''}
-        </div>
-
-        <!-- Datas -->
-        <div style="border-bottom:1px solid #111;">
-          ${secTitle("02. Datas e Tempos")}
-          <div style="display:flex;padding:8px 2px 4px 2px;">
-            ${os.horario_parada ? rows("Horário Real da Parada", fmtDT(os.horario_parada)) : ""}
-            ${rows("Início Manutenção", fmtDT(os.data_abertura))}
-            ${rows("Fechamento da O.S", fmtDT(os.data_fechamento), false, true)}
-            ${rows("Tempo Total", tempoTotalCompleto, true, true)}
-          </div>
-        </div>
-
-        <!-- Lançamento e Validação Interna -->
-        ${(os.created_by_nome || os.aprovado != null) ? `
-        <div style="border-bottom:1px solid #111;">
-          ${secTitle("03. Lançamento e Validação Interna")}
-          <div style="display:flex;padding:8px 2px 4px 2px;">
-            ${os.created_by_nome ? rows("Lançado por", os.created_by_nome) : ""}
-            ${os.aprovado != null ? rows("Status de Validação", os.aprovado ? "✅ Validada" : "⏳ Pendente de Validação", true, !!os.aprovado) : ""}
-          </div>
-          ${(os.aprovado_pcm != null || os.aprovado_supervisor != null) ? `
-          <div style="display:flex;padding:0 2px 8px 2px;">
-            ${os.aprovado_pcm != null ? rows("Validação PCM", os.aprovado_pcm ? `✅ ${os.aprovado_pcm_por_nome || "Validado"}${os.aprovado_pcm_em ? ` em ${fmtDT(os.aprovado_pcm_em)}` : ""}` : "⏳ Pendente", false, !!os.aprovado_pcm) : ""}
-            ${os.aprovado_supervisor != null ? rows("Validação Supervisor Manutenção", os.aprovado_supervisor ? `✅ ${os.aprovado_supervisor_por_nome || "Validado"}${os.aprovado_supervisor_em ? ` em ${fmtDT(os.aprovado_supervisor_em)}` : ""}` : "⏳ Pendente", false, !!os.aprovado_supervisor) : ""}
-          </div>` : ''}
-        </div>` : ''}
-
-        <!-- Classificação -->
-        <div style="border-bottom:1px solid #111;">
-          ${secTitle("04. Classificação da Manutenção")}
-          <div style="display:flex;padding:8px 2px 4px 2px;">
-            ${rows("Tipo", os.classe || "CORRETIVA", true)}
-            ${rows("Sistema", os.sistema || "—")}
-            ${rows("Sub-Sistema", os.sub_sistema || "—")}
-            ${rows("Componente", os.componente || "—")}
-          </div>
-          <div style="display:flex;padding:0 2px 8px 2px;">
-            ${rows("Motivo da Parada", os.motivo || "—")}
-            ${rows("Reserva Enviada?", os.foi_enviado_reserva ? "✅ SIM" : "NÃO", true, os.foi_enviado_reserva ? true : false)}
-          </div>
-        </div>
-
-        <!-- Descrição -->
-        <div style="border-bottom:1px solid #111;">
-          ${secTitle("05. Descrição das Atividades")}
-          ${blocosDescricao ? blocosDescricao.map((b, i) => `
-            <div style="padding:7px 10px;${i < blocosDescricao.length - 1 ? 'border-bottom:1px dashed #d1d5db;' : ''}">
-              <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;">
-                <span style="font-size:8px;color:#9ca3af;text-transform:uppercase;font-weight:700;letter-spacing:0.5px;">Atividade ${i + 1}</span>
-                ${(b.hora_inicio || b.hora_fim) ? `<span style="font-size:9px;color:#6b7280;font-weight:700;">${textoTempoAtividade(b, dataLocal(os.data_abertura))}</span>` : ''}
-              </div>
-              <p style="font-size:11px;font-weight:600;color:#b45309;line-height:1.5;">${b.descricao || "—"}</p>
-              ${b.mecanico_nome ? `<p style="font-size:9px;font-weight:700;color:#1a5c1a;margin-top:2px;">Executado por: ${b.mecanico_nome}${b.mecanico_matricula ? ` — Mat. ${b.mecanico_matricula}` : ''}</p>` : ''}
-              ${b.foto ? `<div style="margin-top:4px;width:160px;height:90px;border:1px solid #e2e8f0;border-radius:4px;overflow:hidden;background:#000;"><img src="${b.foto}" style="width:100%;height:100%;object-fit:cover;" /></div>` : ''}
-            </div>
-          `).join("") : `
-            <div style="padding:8px 10px;min-height:56px;">
-              <p style="font-size:11px;font-weight:600;color:#b45309;line-height:1.6;">${os.descricao || "—"}</p>
-            </div>
-          `}
-          ${htmlTabelaTempos(blocosDescricao, dataLocal(os.data_abertura))}
-        </div>
-
-        <!-- Observações -->
-        <div style="border-bottom:1px solid #111;">
-          ${secTitle("06. Observações / Pendências")}
-          <div style="padding:6px 10px;min-height:30px;">
-            <p style="font-size:10px;color:#374151;line-height:1.4;">${os.observacoes || "—"}</p>
-          </div>
-        </div>
-
-        <!-- Cálculo de Disponibilidade PCM -->
-        <div style="border-bottom:1px solid #111;background:#f8fafc;">
-          ${secTitle("Cálculo de Disponibilidade PCM")}
-          <div style="display:flex;padding:8px 10px;gap:15px;">
-            <div style="flex:1;">
-               <p style="font-size:9px;font-weight:900;color:#1e40af;margin-bottom:4px;text-transform:uppercase;">Impacto desta O.S:</p>
-               <div style="display:flex;flex-direction:column;gap:4px;">
-                  <div style="display:flex;align-items:center;gap:6px;">
-                    <span style="font-size:9px;font-weight:900;">Indisp. Mecânica (DM):</span>
-                    <span style="font-family:monospace;background:#111827;color:#fff;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:700;">${horasCalc}</span>
-                  </div>
-                  <div style="display:flex;align-items:center;gap:6px;">
-                    <span style="font-size:9px;font-weight:900;">Indisp. Operacional (DO):</span>
-                    <span style="font-family:monospace;background:${minutosDO && minutosDO > 0 ? '#b91c1c' : '#047857'};color:#fff;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:700;">${minutosDO != null ? formatMinutesToHms(minutosDO) : '—'}</span>
-                  </div>
-               </div>
-            </div>
-            <div style="flex:1.5;background:#fff;border:1px solid #e2e8f0;padding:6px;border-radius:3px;">
-               <p style="font-size:8px;font-weight:900;color:#1e3a8a;margin-bottom:2px;text-transform:uppercase;">Regras PCM (Shift Context):</p>
-               <p style="font-size:8px;color:#64748b;line-height:1.2;">A DO considera apenas o tempo entre abertura e fechamento coincidente com o turno operacional. Reservas enviadas sem prejuízo zeram o impacto.</p>
-            </div>
-          </div>
-        </div>
-
-        ${fotosHTML}
-
-        <!-- Assinaturas -->
-        <div>
-          ${secTitle("08. Controle e Assinaturas")}
-          ${htmlAssinaturasFicha({ mecanicos: os.mecanicos, matriculas, assinaturas, cargos: sigCargos })}
-          <div style="display:flex;justify-content:space-between;padding:5px 10px;background:#f9fafb;border-top:1px solid #d1d5db;">
-            <p style="font-size:9px;color:#9ca3af;">Gerado em: ${new Date().toLocaleString("pt-BR")} | Regra D+1 (PCM Suzano)</p>
-            <p style="font-size:9px;color:#6b7280;font-weight:700;">EUNAMAN — Sistema de Controle de Manutenção</p>
-            <p style="font-size:9px;color:#9ca3af;font-family:monospace;">O.S: ${os.numero_os}</p>
-          </div>
-        </div>
-
-      </div>
+      ${htmlFichaOS(os as any, { logoUrl, analisePCM })}
     </body></html>`);
     win.document.close();
     setTimeout(() => {
-      // Cabe em UMA página A4 (área útil ~1062 px com margem de 8 mm): se passar um pouco
-      // (até 1,5×, ex.: muitos executantes), encolhe; bem maior que isso, imprime em páginas.
+      // Página 1 em UMA folha A4 (área útil ~1062 px com margem de 8 mm): se passar um pouco,
+      // encolhe; as evidências já começam numa folha nova.
       try {
-        const el = win.document.getElementById("print-container");
-        const h = el?.scrollHeight || 0;
+        const p1 = win.document.querySelector(".ficha-pagina-1") as HTMLElement | null;
+        const h = p1?.scrollHeight || 0;
         const limite = 1062;
-        if (h > limite && h <= limite * 1.5) (win.document.body.style as any).zoom = String((limite / h) * 0.98);
+        if (h > limite && h <= limite * 1.5) (p1!.style as any).zoom = String((limite / h) * 0.98);
       } catch {}
       win.print();
       win.close();
-    }, 500);
+    }, 700);
   };
-
 
   const [mounted, setMounted] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -560,35 +381,10 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
       // Usa rAF + setTimeout para garantir que o React renderize o overlay
       // antes de bloquear a thread com html2canvas
       const runPdf = async () => {
-        const original = document.getElementById("ficha-os-print");
         const filename = `OS_${os.numero_os}.pdf`;
-        // Cópia fora da tela com largura fixa (a ficha na tela fica dentro de um modal com
-        // rolagem, que cortaria a captura). Mesmo mecanismo do PDF do app
-        // (field-app/src/modules/os/pdfFichaOS.ts): html2canvas + jsPDF, e até 1,5 página
-        // encolhe pra caber em UMA página (lib/fichaAssinaturas.ts).
-        const container = document.createElement("div");
-        container.style.cssText = "position:absolute;left:-9999px;top:0;width:800px;background:#fff;";
-        if (original) container.appendChild(original.cloneNode(true));
-        document.body.appendChild(container);
         try {
-          const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
-          // O html2canvas copia a página INTEIRA antes de desenhar (a lista de OS tem ~1000
-          // linhas): ignorar o que está fora da ficha derruba a geração de ~1 min pra segundos.
-          // Mantém só a ficha, os "pais" dela e os estilos.
-          const manter = (el: Element) =>
-            container.contains(el) || el.contains(container) || ["HEAD", "STYLE", "LINK", "META", "TITLE"].includes(el.tagName) || !!el.closest("head");
-          const canvas = await html2canvas(container, {
-            scale: 1.5,
-            useCORS: true,
-            backgroundColor: "#ffffff",
-            logging: false,
-            ignoreElements: (el) => !manter(el),
-          });
-          const pdf = new jsPDF("p", "mm", "a4");
-          canvasParaPdfA4(canvas, pdf, 5);
-          const blob: Blob = pdf.output("blob");
-          // Mesmo utilitário usado pra compartilhar a ficha em PDF (WhatsApp etc.) em
-          // Mão de Obra, Pneus, Lavagens, Lubrificação e Captação.
+          // Mesmo PDF do app de campo (lib/fichaOS.ts): página 1 + página 2 (evidências).
+          const blob = await gerarBlobFichaOS(os as any, { analisePCM });
           await salvarOuCompartilharBlob(
             blob,
             filename,
@@ -600,7 +396,6 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
           console.error("Erro ao gerar/compartilhar PDF da OS:", err);
           alert("Erro ao gerar o PDF da OS: " + (err?.message || String(err)));
         } finally {
-          if (document.body.contains(container)) document.body.removeChild(container);
           pdfEmAndamentoRef.current = false;
           setIsExporting(false);
           onClose();
@@ -690,295 +485,17 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
 
           {/* Scrollable ficha */}
           <div className="overflow-y-auto flex-1 bg-gray-50 p-4">
-            <div id="ficha-os-print">
-              <div className="border-2 border-gray-900 bg-white text-black">
-
-                {/* ── Cabeçalho ── */}
-                <div className="flex items-center border-b-2 border-gray-900 p-3 gap-4">
-                  <div className="shrink-0 flex items-center justify-center w-32 h-16">
-                    <img src="/logo-eunaman-full.png" alt="EUNAMAN Forest Support Expert" className="w-full h-full object-contain" />
-                  </div>
-                  <div className="flex-1 text-center">
-                    <h1 className="text-[17px] font-black tracking-widest uppercase text-gray-900">
-                      FICHA DE ORDEM DE SERVIÇO
-                    </h1>
-                    <p className="text-[10px] text-gray-500 mt-0.5">
-                      CONTROLE DE MANUTENÇÃO DE FROTAS
-                    </p>
-                  </div>
-                  <div className="min-w-[110px] text-right">
-                    <p className="text-[9px] text-gray-500 uppercase font-semibold">Nº O.S</p>
-                    <p className="text-[13px] font-black text-gray-900 font-mono">{os.numero_os}</p>
-                    <p className="text-[8px] text-gray-400 mt-0.5">Emitida em {fmtDT(os.created_at || os.data_abertura)}</p>
-                    <span
-                      className={`status-badge-print inline-block px-2 py-0.5 rounded-full text-[10px] font-bold mt-1 ${
-                        os.status === "Fechada" || os.status === "Concluída"
-                          ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                          : os.status === "Programado"
-                          ? "bg-purple-100 text-purple-800 border border-purple-300"
-                          : "bg-blue-100 text-blue-800 border border-blue-300"
-                      }`}
-                    >
-                      {os.status || "Aberta"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* ── Bloco 1 — Identificação do Equipamento ── */}
-                <div className="border-b border-gray-900">
-                  <div className="section-title-print bg-[#1a5c1a] text-white text-[10px] font-black uppercase tracking-widest px-3 py-1.5">
-                    01. Identificação do Equipamento
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 px-3 py-2">
-                    <FP label="Placa" value={placa} bold />
-                    <FP
-                      label="Módulo / Operação"
-                      value={
-                        os.modulo
-                          ? `${os.modulo}${os.operacao_tipo ? ` — ${os.operacao_tipo}` : ""}`
-                          : os.operacao_tipo || "—"
-                      }
-                    />
-                    <FP label="Local" value={os.local || "—"} />
-                    <FP label="Horímetro" value={os.horimetro != null ? String(os.horimetro) : "—"} />
-                    <FP label="KM" value={os.km != null ? String(os.km) : "—"} />
-                  </div>
-                  {(os.foto_horimetro || os.foto_km) && (
-                    <div className="grid grid-cols-2 gap-3 px-3 pb-2">
-                      {os.foto_horimetro && (
-                        <div className="flex flex-col gap-1">
-                          <label className="text-[8px] text-gray-500 uppercase tracking-wider font-semibold">
-                            Foto do Horímetro
-                          </label>
-                          <div className="h-20 rounded-md overflow-hidden border border-gray-300 bg-black flex items-center justify-center">
-                            <img src={os.foto_horimetro} alt="Foto do Horímetro" className="max-w-full max-h-full object-cover" />
-                          </div>
-                        </div>
-                      )}
-                      {os.foto_km && (
-                        <div className="flex flex-col gap-1">
-                          <label className="text-[8px] text-gray-500 uppercase tracking-wider font-semibold">
-                            Foto do KM
-                          </label>
-                          <div className="h-20 rounded-md overflow-hidden border border-gray-300 bg-black flex items-center justify-center">
-                            <img src={os.foto_km} alt="Foto do KM" className="max-w-full max-h-full object-cover" />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* ── Bloco 2 — Datas e Tempos ── */}
-                <div className="border-b border-gray-900">
-                  <div className="section-title-print bg-[#1a5c1a] text-white text-[10px] font-black uppercase tracking-widest px-3 py-1.5">
-                    02. Datas e Tempos
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 px-3 py-2">
-                    {os.horario_parada && (
-                      <FP label="Horário Real da Parada" value={fmtDT(os.horario_parada)} />
-                    )}
-                    <FP label="Início Manutenção" value={fmtDT(os.data_abertura)} />
-                    <FP label="Fechamento da O.S" value={fmtDT(os.data_fechamento)} highlight={!!os.data_fechamento} />
-                    <FP label="Tempo Total" value={tempoTotalCompleto} bold highlight />
-                  </div>
-                </div>
-
-                {/* ── Bloco Novo — Lançamento e Validação Interna ── */}
-                {(os.created_by_nome || os.aprovado != null) && (
-                  <div className="border-b border-gray-900">
-                    <div className="section-title-print bg-[#1a5c1a] text-white text-[10px] font-black uppercase tracking-widest px-3 py-1.5">
-                      03. Lançamento e Validação Interna
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 px-3 py-2">
-                      {os.created_by_nome && <FP label="Lançado por" value={os.created_by_nome} />}
-                      {os.aprovado != null && (
-                        <FP
-                          label="Status de Validação"
-                          value={os.aprovado ? "✅ Validada" : "⏳ Pendente de Validação"}
-                          bold
-                          highlight={!!os.aprovado}
-                        />
-                      )}
-                      {os.aprovado_pcm != null && (
-                        <FP
-                          label="Validação PCM"
-                          value={os.aprovado_pcm ? `✅ ${os.aprovado_pcm_por_nome || "Validado"}${os.aprovado_pcm_em ? ` em ${fmtDT(os.aprovado_pcm_em)}` : ""}` : "⏳ Pendente"}
-                          highlight={!!os.aprovado_pcm}
-                        />
-                      )}
-                      {os.aprovado_supervisor != null && (
-                        <FP
-                          label="Validação Supervisor Manutenção"
-                          value={os.aprovado_supervisor ? `✅ ${os.aprovado_supervisor_por_nome || "Validado"}${os.aprovado_supervisor_em ? ` em ${fmtDT(os.aprovado_supervisor_em)}` : ""}` : "⏳ Pendente"}
-                          highlight={!!os.aprovado_supervisor}
-                        />
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* ── Bloco 3 — Classificação ── */}
-                <div className="border-b border-gray-900">
-                  <div className="section-title-print bg-[#1a5c1a] text-white text-[10px] font-black uppercase tracking-widest px-3 py-1.5">
-                    04. Classificação da Manutenção
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 px-3 py-2">
-                    <FP label="Tipo" value={os.classe || "CORRETIVA"} bold />
-                    <FP label="Sistema" value={os.sistema || "—"} />
-                    <FP label="Sub-Sistema" value={os.sub_sistema || "—"} />
-                    <FP label="Componente" value={os.componente || "—"} />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 px-3 pb-2 flex-wrap">
-                    <FP label="Motivo da Parada" value={os.motivo || "—"} />
-                    <div className="flex flex-col gap-1 min-w-0">
-                      <label className="text-[9px] text-gray-500 uppercase tracking-wider font-semibold truncate">
-                        Reserva Enviada?
-                      </label>
-                      <span className={`text-[12px] font-black border-b border-dotted border-gray-400 pb-0.5 ${os.foi_enviado_reserva ? "text-orange-700" : "text-gray-500"}`}>
-                        {os.foi_enviado_reserva ? "✅ SIM" : "NÃO"}
-                      </span>
-                      {os.foi_enviado_reserva && os.qual_reserva && (
-                        <span className="text-[10px] text-orange-600 font-semibold break-words">
-                          Reserva: {os.qual_reserva}
-                          {os.horas_reserva_chegou ? ` — Chegou: ${fmtDT(os.horas_reserva_chegou)}` : ""}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* ── Análise PCM — Disponibilidade (DM/DO) ── */}
-                <div className="border-b border-gray-900 bg-slate-50">
-                  <div className="section-title-print bg-[#1a5c1a] text-white text-[10px] font-black uppercase tracking-widest px-3 py-1.5">
-                    Análise PCM — Disponibilidade
-                  </div>
-                  <div className="flex flex-col sm:flex-row gap-3 px-3 py-2">
-                    <div className="flex-1 flex flex-col gap-1.5">
-                      <p className="text-[9px] font-black text-blue-800 uppercase">Impacto desta O.S:</p>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[9px] font-black">Indisp. Mecânica (DM):</span>
-                        <span className="font-mono bg-gray-900 text-white px-1.5 py-0.5 rounded text-[10px] font-bold">{horasCalc}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[9px] font-black">Indisp. Operacional (DO):</span>
-                        <span className={`font-mono text-white px-1.5 py-0.5 rounded text-[10px] font-bold ${minutosDO && minutosDO > 0 ? "bg-red-700" : "bg-emerald-700"}`}>
-                          {minutosDO != null ? formatMinutesToHms(minutosDO) : "—"}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex-[1.5] bg-white border border-gray-200 rounded px-2 py-1.5">
-                      <p className="text-[8px] font-black text-blue-900 uppercase mb-0.5">Regras PCM (Shift Context):</p>
-                      <p className="text-[8px] text-gray-500 leading-tight">
-                        A DO considera apenas o tempo entre abertura e fechamento coincidente com o turno operacional. Reservas enviadas sem prejuízo zeram o impacto.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* ── Bloco 4 — Descrição das Atividades (pode ter várias, cada uma com seu
-                     próprio horário e mecânico — ver field-app) ── */}
-                <div className="border-b border-gray-900">
-                  <div className="section-title-print bg-[#1a5c1a] text-white text-[10px] font-black uppercase tracking-widest px-3 py-1.5">
-                    05. Descrição das Atividades
-                  </div>
-                  {blocosDescricao ? (
-                    <div className="divide-y divide-dashed divide-gray-300">
-                      {blocosDescricao.map((b, i) => (
-                        <div key={i} className="px-3 py-2">
-                          <div className="flex items-baseline justify-between mb-0.5">
-                            <span className="text-[8px] font-black text-gray-400 uppercase tracking-wide">Atividade {i + 1}</span>
-                            {(b.hora_inicio || b.hora_fim) && (
-                              <span className="text-[9px] font-bold text-gray-500">{textoTempoAtividade(b, dataLocal(os.data_abertura))}</span>
-                            )}
-                          </div>
-                          <p className="desc-text-print text-[11px] text-amber-700 font-semibold leading-relaxed whitespace-pre-wrap">
-                            {b.descricao || "—"}
-                          </p>
-                          {b.mecanico_nome && (
-                            <p className="text-[9px] font-bold text-[#1a5c1a] mt-1">
-                              Executado por: {b.mecanico_nome}{b.mecanico_matricula ? ` — Mat. ${b.mecanico_matricula}` : ""}
-                            </p>
-                          )}
-                          {b.foto && (
-                            <div className="mt-1.5 h-24 w-40 rounded-md overflow-hidden border border-gray-300 bg-black">
-                              <img src={b.foto} alt={`Foto atividade ${i + 1}`} className="w-full h-full object-cover" />
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="px-3 py-2 min-h-[56px]">
-                      <p className="desc-text-print text-[11px] text-amber-700 font-semibold leading-relaxed whitespace-pre-wrap">
-                        {os.descricao || "—"}
-                      </p>
-                    </div>
-                  )}
-                  {/* Tempo das atividades — mesma tabela do PDF (lib/fichaTempos.ts) */}
-                  <div dangerouslySetInnerHTML={{ __html: htmlTabelaTempos(blocosDescricao, dataLocal(os.data_abertura)) }} />
-                </div>
-
-                {/* ── Bloco 5 — Observações ── */}
-                <div className="border-b border-gray-900">
-                  <div className="section-title-print bg-[#1a5c1a] text-white text-[10px] font-black uppercase tracking-widest px-3 py-1.5">
-                    06. Observações / Pendências
-                  </div>
-                  <div className="px-3 py-2 min-h-[40px]">
-                    <p className="text-[11px] text-gray-700 leading-relaxed whitespace-pre-wrap">
-                      {os.observacoes || "—"}
-                    </p>
-                  </div>
-                </div>
-
-                {/* ── Bloco Fotos do Serviço ── */}
-                {os.fotos && os.fotos.length > 0 && (
-                  <div className="border-b border-gray-900 bg-white">
-                    <div className="section-title-print bg-[#1a5c1a] text-white text-[10px] font-black uppercase tracking-widest px-3 py-1.5">
-                      07. Evidências Fotográficas
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 px-3 py-3">
-                      {os.fotos.map((foto, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setFotoExpandida(foto)}
-                          className="group relative aspect-square rounded-md overflow-hidden border border-gray-300 bg-black flex items-center justify-center h-[180px] cursor-zoom-in"
-                        >
-                          <img src={foto} alt={`Foto ${idx + 1}`} className="max-w-full max-h-full object-cover" />
-                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
-                            <Maximize2 size={22} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* ── Bloco 6 — Assinaturas ── */}
-                <div>
-                  <div className="section-title-print bg-[#1a5c1a] text-white text-[10px] font-black uppercase tracking-widest px-3 py-1.5">
-                    08. Controle e Assinaturas
-                  </div>
-
-                  {/* Assinaturas: nome do colaborador e, abaixo dele, a assinatura digital (lib/fichaAssinaturas.ts) */}
-                  <div dangerouslySetInnerHTML={{ __html: htmlAssinaturasFicha({ mecanicos: os.mecanicos, matriculas, assinaturas, cargos: sigCargos }) }} />
-                  {/* Rodapé */}
-                  <div className="flex items-center justify-between px-3 py-1.5 bg-gray-50 border-t border-gray-300">
-                    <p className="text-[9px] text-gray-400">
-                      Gerado em: {new Date().toLocaleString("pt-BR")} | Regra D+1 (PCM Suzano)
-                    </p>
-                    <p className="text-[9px] text-gray-500 font-semibold">
-                      EUNAMAN — Sistema de Controle de Manutenção
-                    </p>
-                    <p className="text-[9px] text-gray-400 font-mono">
-                      O.S: {os.numero_os}
-                    </p>
-                  </div>
-                </div>
-
-              </div>
-            </div>
+            {/* Ficha oficial — gerador único lib/fichaOS.ts (o mesmo do app de campo, da
+                impressão e do PDF). Página 1: dados, atividades, mão de obra e assinaturas;
+                página 2: evidências com descrição e executor. Toque numa foto para ampliar. */}
+            <div
+              id="ficha-os-print"
+              onClick={(e) => {
+                const t = e.target as HTMLElement;
+                if (t.tagName === "IMG" && t.dataset.ampliar) setFotoExpandida((t as HTMLImageElement).src);
+              }}
+              dangerouslySetInnerHTML={{ __html: htmlFichaOS(os as any, { analisePCM }) }}
+            />
           </div>
         </div>
       </div>

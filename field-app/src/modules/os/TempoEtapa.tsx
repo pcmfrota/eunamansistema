@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Clock, Pause, Play, Plus, Square, Timer, Trash2, Users } from "lucide-react";
+import { Clock, Play, Square, Timer, Users } from "lucide-react";
 import {
   acoes,
   agoraLocal,
@@ -10,12 +10,11 @@ import {
   statusAtividade,
   tempoAtividade,
   type AtividadeTempo,
-  type Pausa,
   type StatusAtividade,
 } from "@/lib/tempoAtividades";
 
-// Controle de tempo de cada etapa da OS (app de campo) e quadro de totais. Regras em
-// lib/tempoAtividades.ts (as mesmas do site, do PDF e das views do banco).
+// Controle de tempo de cada etapa da OS (app de campo) e quadro de mão de obra. Regras em
+// lib/tempoAtividades.ts (as mesmas do site, da ficha/PDF e das views do banco).
 
 const labelCls = "block text-xs font-bold text-zinc-400 mb-1.5";
 const inputCls = "w-full px-3.5 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600";
@@ -23,7 +22,6 @@ const inputCls = "w-full px-3.5 rounded-xl bg-zinc-950 border border-zinc-800 te
 const COR_STATUS: Record<StatusAtividade, string> = {
   nao_iniciada: "bg-zinc-800 text-zinc-400",
   em_andamento: "bg-sky-500/15 text-sky-400",
-  pausada: "bg-amber-500/15 text-amber-400",
   concluida: "bg-emerald-500/15 text-emerald-400",
 };
 
@@ -44,13 +42,12 @@ export function SeloStatus({ status }: { status: StatusAtividade }) {
   return <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide ${COR_STATUS[status]}`}>{ROTULO_STATUS[status]}</span>;
 }
 
-/** Resumo curto pra etapa recolhida: "08:00–11:00 · 02h30min (pausa 00h30min)". */
+/** Resumo curto pra etapa recolhida: "08:00–11:00 · 03h00min". */
 export function resumoEtapa(e: AtividadeTempo, dataPadrao?: string | null): string {
   if (!e.hora_inicio) return "";
   const t = tempoAtividade(e, dataPadrao, agoraLocal().absoluto);
   const faixa = `${e.hora_inicio}${e.hora_fim ? `–${e.hora_fim}` : ""}`;
-  if (!t) return faixa;
-  return `${faixa} · ${fmtDuracao(t.trabalhado)}${t.pausa ? ` (pausa ${fmtDuracao(t.pausa)})` : ""}`;
+  return t ? `${faixa} · ${fmtDuracao(t.minutos)}` : faixa;
 }
 
 export function ControleTempoEtapa<T extends AtividadeTempo>({
@@ -63,12 +60,10 @@ export function ControleTempoEtapa<T extends AtividadeTempo>({
   onChange: (nova: T) => void;
 }) {
   const status = statusAtividade(etapa);
-  const agora = useAgora(status === "em_andamento" || status === "pausada");
+  const agora = useAgora(status === "em_andamento");
   const t = tempoAtividade(etapa, dataPadrao, agora);
-  const pausas = etapa.pausas || [];
   const avisos = avisosAtividade(etapa);
   const set = (campos: Partial<AtividadeTempo>) => onChange({ ...etapa, ...campos });
-  const setPausa = (i: number, campos: Partial<Pausa>) => set({ pausas: pausas.map((p, j) => (j === i ? { ...p, ...campos } : p)) });
 
   const botao = "flex-1 flex items-center justify-center gap-1.5 rounded-xl text-xs font-black";
   return (
@@ -81,33 +76,19 @@ export function ControleTempoEtapa<T extends AtividadeTempo>({
       </div>
 
       {/* Ações rápidas com o horário de agora */}
-      <div className="flex gap-2">
-        {status === "nao_iniciada" && (
-          <button type="button" onClick={() => onChange(acoes.iniciar(etapa))} className={`${botao} bg-sky-600 active:bg-sky-700 text-white`} style={{ minHeight: 44 }}>
-            <Play size={14} /> Iniciar agora
-          </button>
-        )}
-        {status === "em_andamento" && (
-          <>
-            <button type="button" onClick={() => onChange(acoes.pausar(etapa))} className={`${botao} bg-zinc-800 active:bg-zinc-700 text-zinc-100`} style={{ minHeight: 44 }}>
-              <Pause size={14} /> Pausar
+      {status !== "concluida" && (
+        <div className="flex gap-2">
+          {status === "nao_iniciada" ? (
+            <button type="button" onClick={() => onChange(acoes.iniciar(etapa))} className={`${botao} bg-sky-600 active:bg-sky-700 text-white`} style={{ minHeight: 44 }}>
+              <Play size={14} /> Iniciar agora
             </button>
+          ) : (
             <button type="button" onClick={() => onChange(acoes.finalizar(etapa))} className={`${botao} bg-emerald-600 active:bg-emerald-700 text-white`} style={{ minHeight: 44 }}>
-              <Square size={13} /> Finalizar
+              <Square size={13} /> Finalizar agora
             </button>
-          </>
-        )}
-        {status === "pausada" && (
-          <>
-            <button type="button" onClick={() => onChange(acoes.retomar(etapa))} className={`${botao} bg-sky-600 active:bg-sky-700 text-white`} style={{ minHeight: 44 }}>
-              <Play size={14} /> Retomar
-            </button>
-            <button type="button" onClick={() => onChange(acoes.finalizar(etapa))} className={`${botao} bg-emerald-600 active:bg-emerald-700 text-white`} style={{ minHeight: 44 }}>
-              <Square size={13} /> Finalizar
-            </button>
-          </>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {/* Ajuste manual (lançamento depois do serviço) */}
       <div>
@@ -126,40 +107,13 @@ export function ControleTempoEtapa<T extends AtividadeTempo>({
         </div>
       </div>
 
-      {/* Pausas */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-zinc-400">Pausas / interrupções</span>
-          <button type="button" onClick={() => set({ pausas: [...pausas, { inicio: "", fim: "" }] })} className="flex items-center gap-1 text-[11px] font-black text-amber-500 px-1 py-1">
-            <Plus size={12} /> Registrar pausa
-          </button>
-        </div>
-        {pausas.length === 0 && <p className="text-[11px] text-zinc-600">Nenhuma pausa.</p>}
-        {pausas.map((p, i) => (
-          <div key={i} className="flex items-end gap-2">
-            <div className="flex-1">
-              <label className="block text-[10px] font-bold text-zinc-500 mb-1">Pausa {i + 1}</label>
-              <input type="time" value={p.inicio || ""} onChange={(e) => setPausa(i, { inicio: e.target.value })} className={inputCls} style={{ minHeight: 40 }} />
-            </div>
-            <div className="flex-1">
-              <label className="block text-[10px] font-bold text-zinc-500 mb-1">Retomada</label>
-              <input type="time" value={p.fim || ""} onChange={(e) => setPausa(i, { fim: e.target.value })} className={inputCls} style={{ minHeight: 40 }} />
-            </div>
-            <button type="button" onClick={() => set({ pausas: pausas.filter((_, j) => j !== i) })} aria-label={`Remover pausa ${i + 1}`} className="p-2.5 rounded-lg text-red-400 active:bg-red-500/10">
-              <Trash2 size={16} />
-            </button>
-          </div>
-        ))}
-      </div>
-
       {/* Resultado */}
       <div className="rounded-lg bg-zinc-900 px-3 py-2.5 flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-xs font-bold text-zinc-400">
-          <Clock size={13} /> {status === "em_andamento" || status === "pausada" ? "Até agora" : "Tempo trabalhado"}
+          <Clock size={13} /> {status === "em_andamento" ? "Até agora" : "Duração"}
         </span>
         <span className="text-right">
-          <span className="block text-base font-black text-zinc-50 tabular-nums">{t ? fmtDuracao(t.trabalhado) : "—"}</span>
-          {t && t.pausa > 0 && <span className="block text-[10px] font-semibold text-amber-500">pausas {fmtDuracao(t.pausa)} descontadas</span>}
+          <span className="block text-base font-black text-zinc-50 tabular-nums">{t ? fmtDuracao(t.minutos) : "—"}</span>
           {t?.viraDia && <span className="block text-[10px] font-semibold text-zinc-500">término no dia seguinte</span>}
         </span>
       </div>
@@ -170,28 +124,19 @@ export function ControleTempoEtapa<T extends AtividadeTempo>({
   );
 }
 
-/** Quadro de totais da OS: tempo corrido x mão de obra x interrupções x por mecânico. */
+/** Controle de mão de obra da OS: total (soma de todos os mecânicos) e por mecânico. */
 export function ResumoTemposOS({ etapas, dataPadrao }: { etapas: AtividadeTempo[]; dataPadrao?: string | null }) {
-  const algumaAberta = etapas.some((e) => ["em_andamento", "pausada"].includes(statusAtividade(e)));
+  const algumaAberta = etapas.some((e) => statusAtividade(e) === "em_andamento");
   const agora = useAgora(algumaAberta);
   const r = resumoTempos(etapas, dataPadrao, agora);
   if (!r.medidas) return null;
-  const Caixa = ({ rotulo, valor, dica }: { rotulo: string; valor: string; dica: string }) => (
-    <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
-      <p className="text-[10px] font-black uppercase tracking-wide text-zinc-500">{rotulo}</p>
-      <p className="text-sm font-black text-zinc-50 tabular-nums">{valor}</p>
-      <p className="text-[10px] text-zinc-500 leading-tight">{dica}</p>
-    </div>
-  );
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-3 space-y-2.5">
-      <p className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-zinc-300">
-        <Timer size={14} className="text-amber-500" /> Tempo da manutenção
-      </p>
-      <div className="grid grid-cols-3 gap-2">
-        <Caixa rotulo="Corrido" valor={fmtDuracao(r.corrido)} dica="simultâneas contam 1 vez" />
-        <Caixa rotulo="Mão de obra" valor={fmtDuracao(r.maoDeObra)} dica="soma das atividades" />
-        <Caixa rotulo="Pausas" valor={fmtDuracao(r.interrupcao)} dica="interrupções" />
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-zinc-300">
+          <Timer size={14} className="text-amber-500" /> Mão de obra total
+        </p>
+        <p className="text-lg font-black text-zinc-50 tabular-nums">{fmtDuracao(r.maoDeObra)}</p>
       </div>
       {r.porMecanico.length > 0 && (
         <div className="space-y-1">
@@ -206,6 +151,9 @@ export function ResumoTemposOS({ etapas, dataPadrao }: { etapas: AtividadeTempo[
           ))}
         </div>
       )}
+      <p className="text-[10px] text-zinc-500">
+        Tempo corrido da manutenção: <b className="text-zinc-300">{fmtDuracao(r.corrido)}</b> (atividades ao mesmo tempo contam 1 vez)
+      </p>
       {r.semHorario > 0 && <p className="text-[10px] text-zinc-500">{r.semHorario} atividade(s) ainda sem horário não entram no total.</p>}
     </div>
   );

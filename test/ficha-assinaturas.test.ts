@@ -23,9 +23,9 @@ describe("assinaturas da ficha", () => {
   });
 
   it("muitos executantes: quadros menores em mais linhas", () => {
-    expect(gradeAssinaturas(4)).toMatchObject({ linhas: 1, colunas: 4, altAssinatura: 34 });
+    expect(gradeAssinaturas(4)).toMatchObject({ linhas: 1, colunas: 4, altAssinatura: 42 });
     const g14 = gradeAssinaturas(14); // 11 executantes + 3 cargos
-    expect(g14).toMatchObject({ linhas: 3, colunas: 5, altAssinatura: 22 });
+    expect(g14).toMatchObject({ linhas: 3, colunas: 5, altAssinatura: 26 });
     const h = htmlAssinaturasFicha({ mecanicos: Array.from({ length: 11 }, (_, i) => `M${i}`) });
     expect(h).toContain("repeat(5, minmax(0, 1fr))");
   });

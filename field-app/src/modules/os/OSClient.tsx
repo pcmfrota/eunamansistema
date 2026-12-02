@@ -32,7 +32,7 @@ import { gerarHtmlFichaOS, gerarFichaOSPDF, gerarBlobFichaOS, comprimirFotosPara
 import { FotoSlotProtegido } from "../../ui/primitives/FotoSlotProtegido";
 import { opcoesMecanicos, valorMecanico, resolverMecanico, idMecanicoPorNome, type Colaborador } from "@/lib/colaboradores";
 import { ControleTempoEtapa, ResumoTemposOS, SeloStatus, resumoEtapa } from "./TempoEtapa";
-import { statusAtividade, type Pausa } from "@/lib/tempoAtividades";
+import { statusAtividade } from "@/lib/tempoAtividades";
 import {
   criarOrdemServico,
   atualizarOrdemServico,
@@ -68,8 +68,6 @@ type DescricaoAtividadeForm = {
   mecanico_id?: string;
   /** Data de execução (AAAA-MM-DD); vazia = dia da abertura da OS. */
   data?: string;
-  /** Pausas/interrupções — descontadas do tempo da atividade (lib/tempoAtividades.ts). */
-  pausas?: Pausa[];
   /** Descrição criada a partir de um item de backlog fechado nesta OS. */
   backlog_id?: string;
 };
@@ -83,7 +81,6 @@ const blankDescricaoAtividade = (): DescricaoAtividadeForm => ({
   mecanico_assinatura: "",
   mecanico_id: "",
   data: "",
-  pausas: [],
 });
 
 // Qual bloco de "Descrições da Atividade" deve abrir primeiro: o primeiro ainda sem texto
@@ -764,7 +761,6 @@ export default function OSClient({
         ? descricoesOrigem.map((d: any, i: number) => ({
             ...blankDescricaoAtividade(),
             ...(d && typeof d === "object" ? d : {}),
-            pausas: Array.isArray(d?.pausas) ? d.pausas : [],
             data: d?.data || "",
             descricao: d?.descricao || "",
             hora_inicio: d?.hora_inicio || "",
@@ -1060,7 +1056,6 @@ export default function OSClient({
             mecanico_id: d.mecanico_id || idMecanicoPorNome(d.mecanico_nome, colaboradores as Colaborador[]) || null,
             backlog_id: d.backlog_id || null,
             data: d.data || null,
-            pausas: (d.pausas || []).filter((p) => p.inicio).map((p) => ({ inicio: p.inicio, fim: p.fim || null })),
           }))
       ),
       motivo: form.motivo,
@@ -1704,7 +1699,7 @@ export default function OSClient({
                     onChange={(nova) =>
                       setForm((p) => {
                         const arr = [...p.descricoes_atividade];
-                        arr[idx] = { ...arr[idx], data: nova.data || "", hora_inicio: nova.hora_inicio || "", hora_fim: nova.hora_fim || "", pausas: nova.pausas || [] };
+                        arr[idx] = { ...arr[idx], data: nova.data || "", hora_inicio: nova.hora_inicio || "", hora_fim: nova.hora_fim || "" };
                         return { ...p, descricoes_atividade: arr };
                       })
                     }
