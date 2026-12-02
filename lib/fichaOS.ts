@@ -205,8 +205,8 @@ export function htmlAtividadesFicha(atividades: AtividadeFicha[], dataPadrao?: s
   const r = resumoTempos(lista, dataPadrao);
   const porMec = r.porMecanico
     .map((m) => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:10px;color:${COR.texto};padding:2px 0;border-bottom:1px dotted #e5e7eb;">
-        <span>${esc(m.nome)}${m.matricula ? ` <span style="color:${COR.sub};">· Mat. ${esc(m.matricula)}</span>` : ""}</span>
-        <span style="font-weight:800;white-space:nowrap;">${fmtDuracao(m.minutos)} <span style="font-weight:600;color:${COR.sub};">(${m.atividades} ativ.)</span></span>
+        <span style="color:${COR.texto};">${esc(m.nome)}${m.matricula ? ` <span style="color:${COR.sub};">· Mat. ${esc(m.matricula)}</span>` : ""}</span>
+        <span style="font-weight:800;white-space:nowrap;color:${COR.texto};">${fmtDuracao(m.minutos)} <span style="font-weight:600;color:${COR.sub};">(${m.atividades} ativ.)</span></span>
       </div>`)
     .join("");
   const maoDeObra = r.medidas
@@ -322,9 +322,9 @@ export function htmlPaginasFichaOS(os: OSParaFicha, opt: OpcoesFicha = {}): { pr
       ${secao("07. Controle e Assinaturas")}
       ${htmlAssinaturasFicha({ mecanicos: os.mecanicos, matriculas, assinaturas, cargos })}
       <div style="display:flex;justify-content:space-between;padding:4px 10px;background:#f9fafb;border-top:1px solid ${COR.linha};font-size:8.5px;color:#9ca3af;">
-        <span>Gerado em: ${new Date().toLocaleString("pt-BR")}</span>
+        <span style="color:#9ca3af;">Gerado em: ${new Date().toLocaleString("pt-BR")}</span>
         <span style="color:${COR.sub};font-weight:700;">EUNAMAN — Sistema de Controle de Manutenção</span>
-        <span style="font-family:monospace;">O.S: ${esc(os.numero_os)}</span>
+        <span style="font-family:monospace;color:#9ca3af;">O.S: ${esc(os.numero_os)}</span>
       </div>
     </div>
   </div>`;
@@ -347,8 +347,8 @@ export function htmlPaginasFichaOS(os: OSParaFicha, opt: OpcoesFicha = {}): { pr
             </div>`).join("")}
         </div>
         <div style="display:flex;justify-content:space-between;padding:4px 10px;background:#f9fafb;border-top:1px solid ${COR.linha};font-size:8.5px;color:#9ca3af;">
-          <span>Página 2 — Evidências</span>
-          <span style="font-family:monospace;">O.S: ${esc(os.numero_os)}</span>
+          <span style="color:#9ca3af;">Página 2 — Evidências</span>
+          <span style="font-family:monospace;color:#9ca3af;">O.S: ${esc(os.numero_os)}</span>
         </div>
       </div>`
     : null;
