@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Camera, CheckCircle2, Pencil, Play, Plus, Square, Timer, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Camera, CheckCircle2, Pencil, Plus, Timer, Trash2, X } from "lucide-react";
 import {
-  acoes, agoraLocal, avisosAtividade, fmtDuracao, resumoTempos, statusAtividade, tempoAtividade, ROTULO_STATUS,
+  agoraLocal, avisosAtividade, fmtDuracao, resumoTempos, statusAtividade, tempoAtividade, ROTULO_STATUS,
   type StatusAtividade,
 } from "@/lib/tempoAtividades";
 
@@ -89,15 +89,12 @@ function TempoEtapa({ e, dataPadrao, onChange }: { e: EtapaAtividade; dataPadrao
   const agora = useAgora(st === "em_andamento");
   const t = tempoAtividade(e, dataPadrao, agora);
   const set = (c: Partial<EtapaAtividade>) => onChange({ ...e, ...c });
-  const btn = "flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg";
   return (
     <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3 space-y-3 bg-zinc-50/60 dark:bg-zinc-950/40">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300"><Timer size={14} className="text-blue-600" /> Tempo da atividade</span>
         <div className="flex items-center gap-2">
           <Selo st={st} />
-          {st === "nao_iniciada" && <button type="button" onClick={() => onChange(acoes.iniciar(e))} className={`${btn} bg-sky-600 text-white hover:bg-sky-700`}><Play size={12} /> Iniciar agora</button>}
-          {st === "em_andamento" && <button type="button" onClick={() => onChange(acoes.finalizar(e))} className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`}><Square size={11} /> Finalizar agora</button>}
         </div>
       </div>
       <div className="grid grid-cols-3 gap-3">

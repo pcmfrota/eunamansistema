@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { Clock, Play, Square, Timer, Users } from "lucide-react";
+import { Clock, Timer, Users } from "lucide-react";
 import {
-  acoes,
   agoraLocal,
   avisosAtividade,
   fmtDuracao,
@@ -65,7 +64,6 @@ export function ControleTempoEtapa<T extends AtividadeTempo>({
   const avisos = avisosAtividade(etapa);
   const set = (campos: Partial<AtividadeTempo>) => onChange({ ...etapa, ...campos });
 
-  const botao = "flex-1 flex items-center justify-center gap-1.5 rounded-xl text-xs font-black";
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -75,22 +73,6 @@ export function ControleTempoEtapa<T extends AtividadeTempo>({
         <SeloStatus status={status} />
       </div>
 
-      {/* Ações rápidas com o horário de agora */}
-      {status !== "concluida" && (
-        <div className="flex gap-2">
-          {status === "nao_iniciada" ? (
-            <button type="button" onClick={() => onChange(acoes.iniciar(etapa))} className={`${botao} bg-sky-600 active:bg-sky-700 text-white`} style={{ minHeight: 44 }}>
-              <Play size={14} /> Iniciar agora
-            </button>
-          ) : (
-            <button type="button" onClick={() => onChange(acoes.finalizar(etapa))} className={`${botao} bg-emerald-600 active:bg-emerald-700 text-white`} style={{ minHeight: 44 }}>
-              <Square size={13} /> Finalizar agora
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Ajuste manual (lançamento depois do serviço) */}
       <div>
         <label className={labelCls}>Data de execução</label>
         <input type="date" value={etapa.data || ""} onChange={(e) => set({ data: e.target.value })} className={inputCls} style={{ minHeight: 44 }} />

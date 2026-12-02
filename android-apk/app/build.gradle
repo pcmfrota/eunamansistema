@@ -19,8 +19,8 @@ android {
         applicationId "com.eunaman.pcm"
         minSdk 21
         targetSdk 36
-        versionCode 72
-        versionName "1.9.17"
+        versionCode 73
+        versionName "1.9.18"
     }
 
     buildTypes {
