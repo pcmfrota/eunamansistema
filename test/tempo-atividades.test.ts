@@ -166,7 +166,9 @@ describe("ficha / datas", () => {
     expect(h).toContain("&lt;hidráulica&gt;");
     expect(h).toContain("Tempo corrido");
     // atividade não executada não ganha a data da OS (nada inventado)
-    expect(h.split("<tr>").pop()).not.toContain("01/12");
+    const ultimaLinha = h.split("display:grid;").pop()!.split("Tempo corrido")[0];
+    expect(ultimaLinha).toContain("Pendente");
+    expect(ultimaLinha).not.toContain("01/12");
   });
   it("sem nenhum horário a tabela não aparece", () => {
     expect(htmlTabelaTempos([{ descricao: "A" }], "2026-12-01")).toBe("");

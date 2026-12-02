@@ -282,12 +282,12 @@ export function gerarHtmlFichaOS(os: OSParaFicha): string {
       <div style="display:flex;align-items:center;border-bottom:2px solid #111;padding:5px 10px;gap:10px;">
         <div style="width:110px;height:44px;flex-shrink:0;"><img src="logo-eunaman-full.png" style="width:100%;height:100%;object-fit:contain;" /></div>
         <div style="flex:1;text-align:center;">
-          <h1 style="font-size:15px;font-weight:900;letter-spacing:2.5px;text-transform:uppercase;margin:0;">FICHA DE ORDEM DE SERVIÇO</h1>
+          <h1 style="font-size:15px;font-weight:900;letter-spacing:2.5px;text-transform:uppercase;margin:0;color:#111827;">FICHA DE ORDEM DE SERVIÇO</h1>
           <p style="font-size:9px;color:#6b7280;margin-top:2px;">CONTROLE DE MANUTENÇÃO DE FROTAS</p>
         </div>
         <div style="min-width:120px;text-align:right;">
           <p style="font-size:8px;color:#6b7280;text-transform:uppercase;font-weight:600;">Nº O.S</p>
-          <p style="font-size:13px;font-weight:900;font-family:monospace;">${os.numero_os}</p>
+          <p style="font-size:13px;font-weight:900;font-family:monospace;color:#111827;">${os.numero_os}</p>
           <p style="font-size:7px;color:#9ca3af;margin-top:1px;">Emitida em ${fmtDT(os.created_at || os.data_abertura)}
             <span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:9px;font-weight:800;margin-left:4px;background:${statusColor.bg};color:${statusColor.text};border:1px solid ${statusColor.border};">${os.status || "Aberta"}</span></p>
         </div>

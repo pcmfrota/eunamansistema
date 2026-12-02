@@ -25,8 +25,11 @@ export function htmlTabelaTempos(atividades: AtividadeTempo[] | null | undefined
   const lista = (atividades || []).filter((a) => String(a.descricao ?? "").trim() || a.hora_inicio);
   if (!lista.some((a) => a.hora_inicio)) return "";
   const r = resumoTempos(lista, dataPadrao);
-  const th = "padding:4px 5px;font-size:8px;text-transform:uppercase;letter-spacing:0.4px;color:#374151;background:#f3f4f6;border-bottom:1px solid #d1d5db;text-align:left;";
-  const td = "padding:4px 5px;font-size:9px;color:#111827;border-bottom:1px solid #e5e7eb;vertical-align:top;";
+  // Grade de <div> (não <table>): o CSS geral do site/app (app/globals.css) força cor e
+  // tamanho em td/th com !important, o que deixava as linhas apagadas na ficha.
+  const colunas = "grid-template-columns:22px minmax(0,2.2fr) minmax(0,1.5fr) 38px 38px 46px 66px 70px;";
+  const th = "padding:3px 4px;font-size:7.5px;text-transform:uppercase;letter-spacing:0.4px;color:#374151;font-weight:700;background:#f3f4f6;border-bottom:1px solid #d1d5db;";
+  const td = "padding:3px 4px;font-size:8.5px;color:#111827;border-bottom:1px solid #e5e7eb;word-break:break-word;";
   const linhas = lista
     .map((a, i) => {
       const st = statusAtividade(a);
@@ -36,37 +39,35 @@ export function htmlTabelaTempos(atividades: AtividadeTempo[] | null | undefined
         ? pausas.map((p) => `${esc(p.inicio)}–${esc(p.fim || "…")}`).join("<br/>")
         : "—";
       const dur = t ? fmtDuracao(t.trabalhado) : st === "nao_iniciada" ? "não executada" : ROTULO_STATUS[st].toLowerCase();
-      return `<tr>
-        <td style="${td}font-weight:700;">${String(i + 1).padStart(2, "0")}</td>
-        <td style="${td}">${esc(a.descricao || "—")}</td>
-        <td style="${td}">${esc(a.mecanico_nome || "—")}</td>
-        <td style="${td}white-space:nowrap;">${dataBR(a.data) || (a.hora_inicio ? dataBR(dataPadrao) : "") || "—"}</td>
-        <td style="${td}white-space:nowrap;">${esc(a.hora_inicio || "—")}</td>
-        <td style="${td}white-space:nowrap;">${esc(a.hora_fim || "—")}${t?.viraDia ? " (+1)" : ""}</td>
-        <td style="${td}white-space:nowrap;">${pausasTxt}</td>
-        <td style="${td}white-space:nowrap;font-weight:800;">${dur}</td>
-      </tr>`;
+      return `<div style="display:grid;${colunas}">
+        <div style="${td}font-weight:700;">${String(i + 1).padStart(2, "0")}</div>
+        <div style="${td}">${esc(a.descricao || "—")}</div>
+        <div style="${td}">${esc(a.mecanico_nome || "—")}</div>
+        <div style="${td}white-space:nowrap;">${dataBR(a.data) || (a.hora_inicio ? dataBR(dataPadrao) : "") || "—"}</div>
+        <div style="${td}white-space:nowrap;">${esc(a.hora_inicio || "—")}</div>
+        <div style="${td}white-space:nowrap;">${esc(a.hora_fim || "—")}${t?.viraDia ? " (+1)" : ""}</div>
+        <div style="${td}white-space:nowrap;">${pausasTxt}</div>
+        <div style="${td}white-space:nowrap;font-weight:800;">${dur}</div>
+      </div>`;
     })
     .join("");
   const porMec = r.porMecanico
-    .map((m) => `${esc(m.nome)}${m.matricula ? ` (Mat. ${esc(m.matricula)})` : ""}: <b>${fmtDuracao(m.minutos)}</b>`)
+    .map((m) => `${esc(m.nome)}${m.matricula ? ` (Mat. ${esc(m.matricula)})` : ""}: <b style="color:#111827;">${fmtDuracao(m.minutos)}</b>`)
     .join(" &nbsp;·&nbsp; ");
   const caixa = (rotulo: string, valor: string, dica: string) =>
-    `<div style="flex:1;border:1px solid #d1d5db;border-radius:4px;padding:4px 6px;">
+    `<div style="flex:1;border:1px solid #d1d5db;border-radius:4px;padding:3px 6px;">
        <div style="font-size:7px;text-transform:uppercase;letter-spacing:0.4px;color:#6b7280;font-weight:700;">${rotulo}</div>
-       <div style="font-size:12px;font-weight:800;color:#111827;">${valor}</div>
-       <div style="font-size:7px;color:#9ca3af;">${dica}</div>
+       <div style="font-size:11px;font-weight:800;color:#111827;">${valor}</div>
+       <div style="font-size:6.5px;color:#9ca3af;">${dica}</div>
      </div>`;
-  return `<div style="padding:6px 10px 8px;">
-    <p style="font-size:8px;text-transform:uppercase;letter-spacing:0.5px;font-weight:800;color:#374151;margin:2px 0 4px;">Tempo das atividades</p>
-    <table style="width:100%;border-collapse:collapse;">
-      <thead><tr>
-        <th style="${th}">#</th><th style="${th}">Atividade</th><th style="${th}">Mecânico</th><th style="${th}">Data</th>
-        <th style="${th}">Início</th><th style="${th}">Término</th><th style="${th}">Pausas</th><th style="${th}">Duração</th>
-      </tr></thead>
-      <tbody>${linhas}</tbody>
-    </table>
-    <div style="display:flex;gap:6px;margin-top:6px;">
+  return `<div style="padding:4px 8px 6px;">
+    <p style="font-size:7.5px;text-transform:uppercase;letter-spacing:0.5px;font-weight:800;color:#374151;margin:2px 0 3px;">Tempo das atividades</p>
+    <div style="display:grid;${colunas}">
+      <div style="${th}">#</div><div style="${th}">Atividade</div><div style="${th}">Mecânico</div><div style="${th}">Data</div>
+      <div style="${th}">Início</div><div style="${th}">Término</div><div style="${th}">Pausas</div><div style="${th}">Duração</div>
+    </div>
+    ${linhas}
+    <div style="display:flex;gap:6px;margin-top:5px;">
       ${caixa("Tempo corrido", fmtDuracao(r.corrido), "atividades simultâneas contam 1 vez")}
       ${caixa("Mão de obra", fmtDuracao(r.maoDeObra), "soma das atividades")}
       ${caixa("Interrupções", fmtDuracao(r.interrupcao), "pausas descontadas")}
