@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { X, Printer, Clock, Maximize2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
+import { htmlTabelaTempos, textoTempoAtividade } from "@/lib/fichaTempos";
+import { dataLocal } from "@/lib/tempoAtividades";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 export type OSFichaData = {
@@ -49,6 +51,9 @@ export type OSFichaData = {
     mecanico_nome?: string | null;
     mecanico_matricula?: string | null;
     mecanico_assinatura?: string | null;
+    mecanico_id?: string | null;
+    data?: string | null;
+    pausas?: { inicio?: string | null; fim?: string | null }[] | null;
   }[] | null;
   aprovado?: boolean | null;
   aprovado_por_nome?: string | null;
@@ -453,7 +458,7 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
             <div style="padding:7px 10px;${i < blocosDescricao.length - 1 ? 'border-bottom:1px dashed #d1d5db;' : ''}">
               <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;">
                 <span style="font-size:8px;color:#9ca3af;text-transform:uppercase;font-weight:700;letter-spacing:0.5px;">Atividade ${i + 1}</span>
-                ${(b.hora_inicio || b.hora_fim) ? `<span style="font-size:9px;color:#6b7280;font-weight:700;">${b.hora_inicio || "—"} às ${b.hora_fim || "—"}</span>` : ''}
+                ${(b.hora_inicio || b.hora_fim) ? `<span style="font-size:9px;color:#6b7280;font-weight:700;">${textoTempoAtividade(b, dataLocal(os.data_abertura))}</span>` : ''}
               </div>
               <p style="font-size:11px;font-weight:600;color:#b45309;line-height:1.5;">${b.descricao || "—"}</p>
               ${b.mecanico_nome ? `<p style="font-size:9px;font-weight:700;color:#1a5c1a;margin-top:2px;">Executado por: ${b.mecanico_nome}${b.mecanico_matricula ? ` — Mat. ${b.mecanico_matricula}` : ''}</p>` : ''}
@@ -464,6 +469,7 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
               <p style="font-size:11px;font-weight:600;color:#b45309;line-height:1.6;">${os.descricao || "—"}</p>
             </div>
           `}
+          ${htmlTabelaTempos(blocosDescricao, dataLocal(os.data_abertura))}
         </div>
 
         <!-- Observações -->
@@ -902,7 +908,7 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
                           <div className="flex items-baseline justify-between mb-0.5">
                             <span className="text-[8px] font-black text-gray-400 uppercase tracking-wide">Atividade {i + 1}</span>
                             {(b.hora_inicio || b.hora_fim) && (
-                              <span className="text-[9px] font-bold text-gray-500">{b.hora_inicio || "—"} às {b.hora_fim || "—"}</span>
+                              <span className="text-[9px] font-bold text-gray-500">{textoTempoAtividade(b, dataLocal(os.data_abertura))}</span>
                             )}
                           </div>
                           <p className="desc-text-print text-[11px] text-amber-700 font-semibold leading-relaxed whitespace-pre-wrap">
@@ -928,6 +934,8 @@ export default function OSFichaModal({ os: osProp, onClose, pdfAction = null }: 
                       </p>
                     </div>
                   )}
+                  {/* Tempo das atividades — mesma tabela do PDF (lib/fichaTempos.ts) */}
+                  <div dangerouslySetInnerHTML={{ __html: htmlTabelaTempos(blocosDescricao, dataLocal(os.data_abertura)) }} />
                 </div>
 
                 {/* ── Bloco 5 — Observações ── */}

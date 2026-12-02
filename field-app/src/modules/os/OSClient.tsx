@@ -30,6 +30,8 @@ import FichaPreviewModal from "@/components/FichaPreviewModal";
 import { gerarHtmlFichaOS, gerarFichaOSPDF, gerarBlobFichaOS, comprimirFotosParaFicha, type OSParaFicha, type FichaComprimida } from "./pdfFichaOS";
 import { FotoSlotProtegido } from "../../ui/primitives/FotoSlotProtegido";
 import { opcoesMecanicos, valorMecanico, resolverMecanico, idMecanicoPorNome, type Colaborador } from "@/lib/colaboradores";
+import { ControleTempoEtapa, ResumoTemposOS, SeloStatus, resumoEtapa } from "./TempoEtapa";
+import { statusAtividade, type Pausa } from "@/lib/tempoAtividades";
 import {
   criarOrdemServico,
   atualizarOrdemServico,
@@ -63,6 +65,10 @@ type DescricaoAtividadeForm = {
   mecanico_assinatura: string;
   /** id do colaborador (cadastro central) — vazio em OS antigas, que só têm o nome. */
   mecanico_id?: string;
+  /** Data de execução (AAAA-MM-DD); vazia = dia da abertura da OS. */
+  data?: string;
+  /** Pausas/interrupções — descontadas do tempo da atividade (lib/tempoAtividades.ts). */
+  pausas?: Pausa[];
   /** Descrição criada a partir de um item de backlog fechado nesta OS. */
   backlog_id?: string;
 };
@@ -75,6 +81,8 @@ const blankDescricaoAtividade = (): DescricaoAtividadeForm => ({
   mecanico_matricula: "",
   mecanico_assinatura: "",
   mecanico_id: "",
+  data: "",
+  pausas: [],
 });
 
 // Qual bloco de "Descrições da Atividade" deve abrir primeiro: o primeiro ainda sem texto
@@ -753,6 +761,10 @@ export default function OSClient({
     const descricoesSalvas: DescricaoAtividadeForm[] =
       Array.isArray(descricoesOrigem) && descricoesOrigem.length > 0
         ? descricoesOrigem.map((d: any, i: number) => ({
+            ...blankDescricaoAtividade(),
+            ...(d && typeof d === "object" ? d : {}),
+            pausas: Array.isArray(d?.pausas) ? d.pausas : [],
+            data: d?.data || "",
             descricao: d?.descricao || "",
             hora_inicio: d?.hora_inicio || "",
             hora_fim: d?.hora_fim || "",
@@ -1045,6 +1057,9 @@ export default function OSClient({
             mecanico_matricula: d.mecanico_matricula || null,
             mecanico_assinatura: d.mecanico_assinatura || null,
             mecanico_id: d.mecanico_id || idMecanicoPorNome(d.mecanico_nome, colaboradores as Colaborador[]) || null,
+            backlog_id: d.backlog_id || null,
+            data: d.data || null,
+            pausas: (d.pausas || []).filter((p) => p.inicio).map((p) => ({ inicio: p.inicio, fim: p.fim || null })),
           }))
       ),
       motivo: form.motivo,
@@ -1582,6 +1597,8 @@ export default function OSClient({
               </div>
             </div>
 
+            <ResumoTemposOS etapas={form.descricoes_atividade} dataPadrao={(form.data_abertura || "").slice(0, 10)} />
+
             {form.descricoes_atividade.map((bloco, idx) => {
               const numero = String(idx + 1).padStart(2, "0");
               const total = form.descricoes_atividade.length;
@@ -1609,13 +1626,16 @@ export default function OSClient({
                         <span className="block text-[10px] font-black uppercase tracking-wide text-zinc-500">
                           Etapa {numero}{bloco.backlog_id ? " · Backlog" : ""}
                         </span>
+                        {bloco.hora_inicio && (
+                          <span className="block mt-0.5"><SeloStatus status={statusAtividade(bloco)} /></span>
+                        )}
                         <span className={`block text-sm font-semibold truncate ${preenchida ? "text-zinc-100" : "text-amber-400"}`}>
                           {preenchida ? bloco.descricao.trim() : "Toque para preencher"}
                         </span>
                         {(bloco.hora_inicio || bloco.mecanico_nome || bloco.foto) && (
                           <span className="block text-[11px] text-zinc-500 truncate mt-0.5">
                             {[
-                              bloco.hora_inicio && `${bloco.hora_inicio}${bloco.hora_fim ? `–${bloco.hora_fim}` : ""}`,
+                              bloco.hora_inicio && resumoEtapa(bloco, (form.data_abertura || "").slice(0, 10)),
                               bloco.mecanico_nome,
                               bloco.foto && "com foto",
                             ].filter(Boolean).join(" · ")}
@@ -1665,16 +1685,17 @@ export default function OSClient({
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className={labelCls}>Horário inicial</label>
-                      <input type="time" value={bloco.hora_inicio} onChange={(e) => atualizar("hora_inicio", e.target.value)} className={inputCls} />
-                    </div>
-                    <div>
-                      <label className={labelCls}>Horário final</label>
-                      <input type="time" value={bloco.hora_fim} onChange={(e) => atualizar("hora_fim", e.target.value)} className={inputCls} />
-                    </div>
-                  </div>
+                  <ControleTempoEtapa
+                    etapa={bloco}
+                    dataPadrao={(form.data_abertura || "").slice(0, 10)}
+                    onChange={(nova) =>
+                      setForm((p) => {
+                        const arr = [...p.descricoes_atividade];
+                        arr[idx] = { ...arr[idx], data: nova.data || "", hora_inicio: nova.hora_inicio || "", hora_fim: nova.hora_fim || "", pausas: nova.pausas || [] };
+                        return { ...p, descricoes_atividade: arr };
+                      })
+                    }
+                  />
 
                   <div>
                     <label className={labelCls}>Foto da etapa</label>

@@ -11,6 +11,8 @@
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
+import { htmlTabelaTempos, textoTempoAtividade } from "@/lib/fichaTempos";
+import { dataLocal } from "@/lib/tempoAtividades";
 
 type CargoDadoFicha = { nome: string; matricula: string; assinatura: string };
 
@@ -121,6 +123,9 @@ export type DescricaoAtividadeFicha = {
   mecanico_nome?: string | null;
   mecanico_matricula?: string | null;
   mecanico_assinatura?: string | null;
+  data?: string | null;
+  pausas?: { inicio?: string | null; fim?: string | null }[] | null;
+  mecanico_id?: string | null;
 };
 
 export type OSParaFicha = {
@@ -364,7 +369,7 @@ export function gerarHtmlFichaOS(os: OSParaFicha): string {
           <div style="padding:7px 10px;${i < blocosDescricao.length - 1 ? "border-bottom:1px dashed #d1d5db;" : ""}">
             <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;">
               <span style="font-size:8px;color:#9ca3af;text-transform:uppercase;font-weight:700;letter-spacing:0.5px;">Atividade ${i + 1}</span>
-              ${(b.hora_inicio || b.hora_fim) ? `<span style="font-size:9px;color:#6b7280;font-weight:700;">${b.hora_inicio || "—"} às ${b.hora_fim || "—"}</span>` : ""}
+              ${(b.hora_inicio || b.hora_fim) ? `<span style="font-size:9px;color:#6b7280;font-weight:700;">${textoTempoAtividade(b, dataLocal(os.data_abertura))}</span>` : ""}
             </div>
             <p style="font-size:11px;font-weight:600;color:#b45309;line-height:1.5;">${b.descricao || "—"}</p>
             ${b.mecanico_nome ? `<p style="font-size:9px;font-weight:700;color:#1a5c1a;margin-top:2px;">Executado por: ${b.mecanico_nome}${b.mecanico_matricula ? ` — Mat. ${b.mecanico_matricula}` : ""}</p>` : ""}
@@ -375,6 +380,7 @@ export function gerarHtmlFichaOS(os: OSParaFicha): string {
             <p style="font-size:11px;font-weight:600;color:#b45309;line-height:1.6;">${os.descricao || "—"}</p>
           </div>
         `}
+        ${htmlTabelaTempos(blocosDescricao, dataLocal(os.data_abertura))}
       </div>
 
       <!-- Observações -->

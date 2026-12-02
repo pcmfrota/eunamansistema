@@ -1,7 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Camera, CheckCircle2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Camera, CheckCircle2, Pause, Pencil, Play, Plus, Square, Timer, Trash2, X } from "lucide-react";
+import {
+  acoes, agoraLocal, avisosAtividade, fmtDuracao, resumoTempos, statusAtividade, tempoAtividade, ROTULO_STATUS,
+  type Pausa, type StatusAtividade,
+} from "@/lib/tempoAtividades";
 
 // Descrições da atividade por ETAPAS no formulário de OS do site — mesmo formato do app de
 // campo (descricoes_atividade). Campos que só o app preenche (mecânico/assinatura por etapa,
@@ -15,7 +19,12 @@ export type EtapaAtividade = {
   mecanico_nome?: string | null;
   mecanico_matricula?: string | null;
   mecanico_assinatura?: string | null;
+  mecanico_id?: string | null;
   backlog_id?: string | null;
+  /** data de execução (AAAA-MM-DD); vazia = dia da abertura da OS */
+  data?: string | null;
+  /** pausas/interrupções, descontadas do tempo (lib/tempoAtividades.ts) */
+  pausas?: Pausa[] | null;
 };
 
 export const etapaVazia = (): EtapaAtividade => ({ descricao: "", hora_inicio: "", hora_fim: "", foto: "" });
@@ -57,12 +66,126 @@ async function comprimirImagem(file: File): Promise<string> {
 const I = "w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500";
 const L = "block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1";
 
+const COR_STATUS: Record<StatusAtividade, string> = {
+  nao_iniciada: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
+  em_andamento: "bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300",
+  pausada: "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
+  concluida: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300",
+};
+const Selo = ({ st }: { st: StatusAtividade }) => <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide ${COR_STATUS[st]}`}>{ROTULO_STATUS[st]}</span>;
+
+function useAgora(ativo: boolean) {
+  const [agora, setAgora] = useState(() => agoraLocal().absoluto);
+  useEffect(() => {
+    if (!ativo) return;
+    const t = setInterval(() => setAgora(agoraLocal().absoluto), 30000);
+    return () => clearInterval(t);
+  }, [ativo]);
+  return agora;
+}
+
+/** Tempo da etapa: data, início/término, pausas e tempo trabalhado (pausas descontadas). */
+function TempoEtapa({ e, dataPadrao, onChange }: { e: EtapaAtividade; dataPadrao?: string | null; onChange: (n: EtapaAtividade) => void }) {
+  const st = statusAtividade(e);
+  const agora = useAgora(st === "em_andamento" || st === "pausada");
+  const t = tempoAtividade(e, dataPadrao, agora);
+  const pausas = e.pausas || [];
+  const set = (c: Partial<EtapaAtividade>) => onChange({ ...e, ...c });
+  const setPausa = (i: number, c: Partial<Pausa>) => set({ pausas: pausas.map((p, j) => (j === i ? { ...p, ...c } : p)) });
+  const btn = "flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg";
+  return (
+    <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3 space-y-3 bg-zinc-50/60 dark:bg-zinc-950/40">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300"><Timer size={14} className="text-blue-600" /> Tempo da atividade</span>
+        <div className="flex items-center gap-2">
+          <Selo st={st} />
+          {st === "nao_iniciada" && <button type="button" onClick={() => onChange(acoes.iniciar(e))} className={`${btn} bg-sky-600 text-white hover:bg-sky-700`}><Play size={12} /> Iniciar agora</button>}
+          {st === "em_andamento" && <button type="button" onClick={() => onChange(acoes.pausar(e))} className={`${btn} bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100`}><Pause size={12} /> Pausar</button>}
+          {st === "pausada" && <button type="button" onClick={() => onChange(acoes.retomar(e))} className={`${btn} bg-sky-600 text-white hover:bg-sky-700`}><Play size={12} /> Retomar</button>}
+          {(st === "em_andamento" || st === "pausada") && <button type="button" onClick={() => onChange(acoes.finalizar(e))} className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`}><Square size={11} /> Finalizar</button>}
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        <div>
+          <label className={L}>Data de execução</label>
+          <input type="date" value={e.data || ""} onChange={(ev) => set({ data: ev.target.value })} className={I} />
+        </div>
+        <div>
+          <label className={L}>Início</label>
+          <input type="time" value={e.hora_inicio || ""} onChange={(ev) => set({ hora_inicio: ev.target.value })} className={I} />
+        </div>
+        <div>
+          <label className={L}>Término</label>
+          <input type="time" value={e.hora_fim || ""} onChange={(ev) => set({ hora_fim: ev.target.value })} className={I} />
+        </div>
+      </div>
+      {!e.data && dataPadrao && <p className="text-[11px] text-zinc-500 -mt-2">Sem data: conta como o dia da abertura da OS.</p>}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Pausas / interrupções</span>
+          <button type="button" onClick={() => set({ pausas: [...pausas, { inicio: "", fim: "" }] })} className="flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"><Plus size={12} /> Registrar pausa</button>
+        </div>
+        {pausas.map((p, i) => (
+          <div key={i} className="flex items-end gap-2">
+            <div className="flex-1"><label className={L}>Pausa {i + 1}</label><input type="time" value={p.inicio || ""} onChange={(ev) => setPausa(i, { inicio: ev.target.value })} className={I} /></div>
+            <div className="flex-1"><label className={L}>Retomada</label><input type="time" value={p.fim || ""} onChange={(ev) => setPausa(i, { fim: ev.target.value })} className={I} /></div>
+            <button type="button" title={`Remover pausa ${i + 1}`} onClick={() => set({ pausas: pausas.filter((_, j) => j !== i) })} className="p-2 rounded text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"><Trash2 size={14} /></button>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center justify-between rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-3 py-2">
+        <span className="text-xs text-zinc-500">{st === "em_andamento" || st === "pausada" ? "Até agora" : "Tempo trabalhado"}</span>
+        <span className="text-right">
+          <span className="block text-sm font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">{t ? fmtDuracao(t.trabalhado) : "—"}</span>
+          {t && t.pausa > 0 && <span className="block text-[10px] text-amber-600">pausas {fmtDuracao(t.pausa)} descontadas</span>}
+          {t?.viraDia && <span className="block text-[10px] text-zinc-500">término no dia seguinte</span>}
+        </span>
+      </div>
+      {avisosAtividade(e).map((a) => <p key={a} className="text-[11px] text-amber-600">{a}</p>)}
+    </div>
+  );
+}
+
+/** Totais: tempo corrido (simultâneas contam 1 vez) x mão de obra (soma) x pausas x por mecânico. */
+export function ResumoTemposEtapas({ etapas, dataPadrao }: { etapas: EtapaAtividade[]; dataPadrao?: string | null }) {
+  const aberta = etapas.some((e) => ["em_andamento", "pausada"].includes(statusAtividade(e)));
+  const agora = useAgora(aberta);
+  const r = resumoTempos(etapas, dataPadrao, agora);
+  if (!r.medidas) return null;
+  const C = ({ t, v, d }: { t: string; v: string; d: string }) => (
+    <div className="rounded-md border border-zinc-200 dark:border-zinc-800 px-3 py-2 bg-white dark:bg-zinc-900">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">{t}</p>
+      <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">{v}</p>
+      <p className="text-[10px] text-zinc-500">{d}</p>
+    </div>
+  );
+  return (
+    <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3 space-y-2 bg-zinc-50/60 dark:bg-zinc-950/40">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300"><Timer size={14} className="text-blue-600" /> Tempo da manutenção</p>
+      <div className="grid grid-cols-3 gap-2">
+        <C t="Corrido" v={fmtDuracao(r.corrido)} d="simultâneas contam 1 vez" />
+        <C t="Mão de obra" v={fmtDuracao(r.maoDeObra)} d="soma das atividades" />
+        <C t="Pausas" v={fmtDuracao(r.interrupcao)} d="interrupções" />
+      </div>
+      {r.porMecanico.length > 0 && (
+        <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+          <b>Por mecânico:</b> {r.porMecanico.map((m) => `${m.nome} ${fmtDuracao(m.minutos)}`).join(" · ")}
+        </p>
+      )}
+      {r.semHorario > 0 && <p className="text-[10px] text-zinc-500">{r.semHorario} atividade(s) sem horário não entram nos totais.</p>}
+    </div>
+  );
+}
+
 export default function EtapasAtividade({
   etapas,
   onChange,
+  dataPadrao,
 }: {
   etapas: EtapaAtividade[];
   onChange: (etapas: EtapaAtividade[]) => void;
+  /** data de abertura da OS (AAAA-MM-DD) — usada quando a etapa não tem data */
+  dataPadrao?: string | null;
 }) {
   const [aberta, setAberta] = useState<number | null>(() => {
     const i = etapas.findIndex((e) => !e.descricao.trim());
@@ -110,6 +233,8 @@ export default function EtapasAtividade({
         </div>
       </div>
 
+      <ResumoTemposEtapas etapas={etapas} dataPadrao={dataPadrao} />
+
       {etapas.map((e, idx) => {
         const n = String(idx + 1).padStart(2, "0");
         const ok = !!e.descricao.trim();
@@ -122,7 +247,7 @@ export default function EtapasAtividade({
                 <span className={`block text-sm truncate ${ok ? "text-zinc-900 dark:text-zinc-100" : "text-amber-700 dark:text-amber-400"}`}>{ok ? e.descricao.trim() : "Clique para preencher"}</span>
                 {(e.hora_inicio || e.mecanico_nome || e.foto) && (
                   <span className="block text-[11px] text-zinc-500 truncate">
-                    {[e.hora_inicio && `${e.hora_inicio}${e.hora_fim ? `–${e.hora_fim}` : ""}`, e.mecanico_nome, e.foto && "com foto"].filter(Boolean).join(" · ")}
+                    {[e.hora_inicio && `${e.hora_inicio}${e.hora_fim ? `–${e.hora_fim}` : ""}${(() => { const t = statusAtividade(e) === "concluida" ? tempoAtividade(e, dataPadrao) : null; return t ? ` · ${fmtDuracao(t.trabalhado)}` : ""; })()}`, e.hora_inicio && ROTULO_STATUS[statusAtividade(e)], e.mecanico_nome, e.foto && "com foto"].filter(Boolean).join(" · ")}
                   </span>
                 )}
               </button>
@@ -150,16 +275,15 @@ export default function EtapasAtividade({
               <label className={L}>O que foi feito *</label>
               <textarea rows={3} value={e.descricao} onChange={(ev) => atualizar(idx, "descricao", ev.target.value)} placeholder="Descreva a falha ou a manutenção desta etapa..." className={`${I} resize-y`} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={L}>Horário inicial</label>
-                <input type="time" value={e.hora_inicio || ""} onChange={(ev) => atualizar(idx, "hora_inicio", ev.target.value)} className={I} />
-              </div>
-              <div>
-                <label className={L}>Horário final</label>
-                <input type="time" value={e.hora_fim || ""} onChange={(ev) => atualizar(idx, "hora_fim", ev.target.value)} className={I} />
-              </div>
-            </div>
+            <TempoEtapa
+              e={e}
+              dataPadrao={dataPadrao}
+              onChange={(nova) => {
+                const arr = [...etapas];
+                arr[idx] = nova;
+                onChange(arr);
+              }}
+            />
             <div>
               <label className={L}>Foto da etapa</label>
               {e.foto ? (

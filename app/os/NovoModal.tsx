@@ -153,6 +153,7 @@ import { criarOrdemServico, atualizarOrdemServico } from "./actions";
 import { encerrarBacklogs } from "@/app/backlog/actions";
 import { criarColaborador } from "@/app/base-frotas/actions";
 import { opcoesMecanicos, valorMecanico, resolverMecanico, type Colaborador } from "@/lib/colaboradores";
+import { dataLocal } from "@/lib/tempoAtividades";
 import { useOffline } from "@/components/offline-provider";
 import { useAuth } from "@/components/auth-context";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
@@ -1469,7 +1470,7 @@ export default function OSFormModal({
           )}
 
           {/* Descrição */}
-          <EtapasAtividade etapas={etapas} onChange={setEtapas} />
+          <EtapasAtividade etapas={etapas} onChange={setEtapas} dataPadrao={dataLocal(dataAbertura)} />
 
           {/* Motivo */}
           <Field label="Motivo">
