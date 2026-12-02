@@ -35,7 +35,9 @@ function useAgora(ativo: boolean) {
     const t = setInterval(() => setAgora(agoraLocal().absoluto), 30000);
     return () => clearInterval(t);
   }, [ativo]);
-  return agora;
+  // o tique só força a re-renderização; o valor é sempre lido na hora (senão, ao iniciar
+  // num minuto depois de abrir a tela, o "agora" ficaria antes do início e o tempo sumiria)
+  return Math.max(agora, agoraLocal().absoluto);
 }
 
 export function SeloStatus({ status }: { status: StatusAtividade }) {

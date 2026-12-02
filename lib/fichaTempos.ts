@@ -40,7 +40,7 @@ export function htmlTabelaTempos(atividades: AtividadeTempo[] | null | undefined
         <td style="${td}font-weight:700;">${String(i + 1).padStart(2, "0")}</td>
         <td style="${td}">${esc(a.descricao || "—")}</td>
         <td style="${td}">${esc(a.mecanico_nome || "—")}</td>
-        <td style="${td}white-space:nowrap;">${dataBR(a.data) || dataBR(dataPadrao) || "—"}</td>
+        <td style="${td}white-space:nowrap;">${dataBR(a.data) || (a.hora_inicio ? dataBR(dataPadrao) : "") || "—"}</td>
         <td style="${td}white-space:nowrap;">${esc(a.hora_inicio || "—")}</td>
         <td style="${td}white-space:nowrap;">${esc(a.hora_fim || "—")}${t?.viraDia ? " (+1)" : ""}</td>
         <td style="${td}white-space:nowrap;">${pausasTxt}</td>
