@@ -152,7 +152,8 @@ export default function LubrificacaoClient() {
         }
         if (resM.data) {
           setMecanicos(resM.data);
-          await localDb.saveMany("colaboradores", resM.data);
+          // Não grava no cache "colaboradores": só vem id/nome/cargo e apagaria o tipo/status
+          // do cadastro completo (a OS perdia os mecânicos na busca sem internet).
         }
         if (resF.data) {
           setFichas(resF.data);

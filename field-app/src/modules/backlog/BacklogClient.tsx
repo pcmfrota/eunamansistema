@@ -160,9 +160,9 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
   useEffect(() => {
     if (colaboradores && colaboradores.length > 0) {
       setLocalColaboradores(colaboradores);
-      if (isOnline) {
-        localDb.saveMany("colaboradores", colaboradores).catch(err => console.error("Erro ao salvar colaboradores localmente:", err));
-      }
+      // NÃO regrava o cache "colaboradores": aqui a lista chega reduzida (só id e nome, ver
+      // BacklogPage.tsx) e sobrescrevia o cadastro completo baixado pela sincronização — sem
+      // tipo/status/matrícula, a OS ficava sem nenhum mecânico na busca quando sem internet.
     } else {
       const loadColaboradores = async () => {
         try {
