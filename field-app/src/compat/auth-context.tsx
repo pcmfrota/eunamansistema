@@ -43,6 +43,22 @@ type AuthContextType = {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** Usuário da sessão do Supabase guardada no aparelho (null se não houver). */
+function usuarioDaSessaoGuardada(): User | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string) || "";
+    const projectRef = supabaseUrl.split(".")[0].split("//")[1];
+    if (!projectRef) return null;
+    const raw = localStorage.getItem(`sb-${projectRef}-auth-token`);
+    if (!raw) return null;
+    const s = JSON.parse(raw);
+    return (s?.user as User) || (s?.currentSession?.user as User) || null;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const getInitialAuth = () => {
     if (typeof window === "undefined") return { user: null, profile: null, permissions: [] as string[], loading: true };
@@ -278,6 +294,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event: any, session: any) => {
       if (!mounted) return;
 
+      // Sem internet com o token vencido (app parado > ~1 h), o Supabase não consegue renovar
+      // e avisa INITIAL_SESSION sem sessão — mas a sessão continua guardada no aparelho (ele só
+      // apaga num SIGNED_OUT de verdade, ex.: refresh token inválido). Nesse caso continua
+      // logado com o usuário guardado; ao voltar a internet o token é renovado sozinho.
+      if (event === "INITIAL_SESSION" && !session) {
+        const guardado = usuarioDaSessaoGuardada();
+        if (guardado) {
+          setUser(guardado);
+          // perfil e permissões do cache local (sem rede, a consulta ao banco cai no fallback)
+          fetchProfile(guardado, false);
+          return;
+        }
+      }
       if (event === "SIGNED_OUT" || (event === "INITIAL_SESSION" && !session)) {
         setUser(null);
         setProfile(null);
