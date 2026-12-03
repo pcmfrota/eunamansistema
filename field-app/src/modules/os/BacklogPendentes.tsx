@@ -60,6 +60,7 @@ export function BacklogPendentesCard({
   fotos,
   fotoProcessando,
   onCapturarFoto,
+  onGaleriaNativa,
   onGaleriaFoto,
   onRemoverFoto,
   onLimparFotos,
@@ -74,6 +75,8 @@ export function BacklogPendentesCard({
   fotos: string[];
   fotoProcessando: boolean;
   onCapturarFoto: (restantes: number) => void;
+  /** "Escolher da galeria" pelo seletor do app instalado */
+  onGaleriaNativa?: (restantes: number) => void;
   onGaleriaFoto: (file: File) => void;
   onRemoverFoto: (idx: number) => void;
   onLimparFotos: () => void;
@@ -213,6 +216,7 @@ export function BacklogPendentesCard({
                 processando={fotoProcessando}
                 onCapturar={() => onCapturarFoto(MAX_FOTOS_BACKLOG - fotos.length)}
                 onGaleria={onGaleriaFoto}
+                onGaleriaNativa={onGaleriaNativa ? () => onGaleriaNativa(MAX_FOTOS_BACKLOG - fotos.length) : undefined}
                 onRemover={onRemoverFoto}
                 onExpandir={setFotoExpandida}
               />

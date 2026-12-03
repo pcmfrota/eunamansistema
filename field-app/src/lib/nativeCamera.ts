@@ -177,7 +177,7 @@ export function useNativeCamera(
    * @param opts.max quantas fotos o campo ainda aceita (padrão 1 = campo de foto única). Com
    *   max > 1 o usuário pode tirar várias seguidas e/ou escolher várias da galeria.
    */
-  const openCamera = (fieldKey: string, onUnavailable?: () => void, opts?: { max?: number }) => {
+  const openCamera = (fieldKey: string, onUnavailable?: () => void, opts?: { max?: number; galeria?: boolean }) => {
     const max = Math.max(1, Math.floor(opts?.max ?? 1));
     const cam = (window as any).EunamanCamera;
     if (!cam?.openCamera) {
@@ -186,7 +186,11 @@ export function useNativeCamera(
     }
     localStorage.setItem(storageKey, fieldKey);
     try {
-      if (max > 1 && cam.openCameraMulti) cam.openCameraMulti(max);
+      // galeria: seletor de fotos do Android pela câmera embutida (mesma entrega das fotos da
+      // câmera, sobrevive à recriação da tela). APK antigo sem openGallery: câmera normal, que
+      // também tem o botão de galeria.
+      if (opts?.galeria && cam.openGallery) cam.openGallery(max);
+      else if (max > 1 && cam.openCameraMulti) cam.openCameraMulti(max);
       else cam.openCamera();
     } catch {
       localStorage.removeItem(storageKey);
@@ -194,5 +198,9 @@ export function useNativeCamera(
     }
   };
 
-  return { hasNativeCamera: hasNativeCamera(), openCamera };
+  /** Atalho: "escolher da galeria" pela câmera embutida. */
+  const openGallery = (fieldKey: string, onUnavailable?: () => void, opts?: { max?: number }) =>
+    openCamera(fieldKey, onUnavailable, { ...opts, galeria: true });
+
+  return { hasNativeCamera: hasNativeCamera(), openCamera, openGallery };
 }

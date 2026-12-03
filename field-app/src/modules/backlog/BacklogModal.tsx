@@ -493,6 +493,7 @@ export default function BacklogModal({
                 processando={fotoProcessando}
                 onCapturar={() => capturarEvidencia('evidencia_imagens', () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info"), { max: 2 - ((form as any).evidencia_imagens || []).length })}
                 onGaleria={(file) => adicionarFoto(file, 'evidencia_imagens')}
+                onGaleriaNativa={() => capturarEvidencia('evidencia_imagens', () => {}, { max: 2 - ((form as any).evidencia_imagens || []).length, galeria: true })}
                 onRemover={(idx) => removerFoto('evidencia_imagens', idx)}
                 onExpandir={setFotoExpandida}
               />
@@ -550,6 +551,7 @@ export default function BacklogModal({
                 processando={fotoProcessando}
                 onCapturar={() => capturarEvidencia('evidencia_imagens_conclusao', () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info"), { max: 2 - ((form as any).evidencia_imagens_conclusao || []).length })}
                 onGaleria={(file) => adicionarFoto(file, 'evidencia_imagens_conclusao')}
+                onGaleriaNativa={() => capturarEvidencia('evidencia_imagens_conclusao', () => {}, { max: 2 - ((form as any).evidencia_imagens_conclusao || []).length, galeria: true })}
                 onRemover={(idx) => removerFoto('evidencia_imagens_conclusao', idx)}
                 onExpandir={setFotoExpandida}
               />

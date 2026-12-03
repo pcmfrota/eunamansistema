@@ -692,13 +692,13 @@ export default function OSClient({
   // Tocar na foto com o campo de horímetro/KM em foco dispara o blur (que pede a foto) E o
   // toque — duas câmeras seguidas, e a segunda descartava a foto da primeira. Ignora a repetição.
   const ultimaCameraRef = useRef(0);
-  const abrirCamera = (alvo: string, max = 1) => {
+  const abrirCamera = (alvo: string, max = 1, galeria = false) => {
     if (Date.now() - ultimaCameraRef.current < 1500) return;
     ultimaCameraRef.current = Date.now();
     if (alvo === "foto_horimetro" || alvo === "foto_km") fotoPedidaRef.current.add(alvo);
     // Grava o rascunho JÁ (a câmera pode fazer o Android recarregar a página).
     void salvarRascunhoAgora();
-    abrirCameraNativa(alvo, () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info"), { max });
+    abrirCameraNativa(alvo, () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info"), { max, galeria });
   };
 
   const abrirNovo = (preset?: Partial<ReturnType<typeof blankForm>>) => {
@@ -1608,6 +1608,7 @@ export default function OSClient({
             fotoProcessando={fotoBacklogProcessando}
             onCapturarFoto={(restantes) => abrirCamera("backlog:+", restantes)}
             onGaleriaFoto={galeriaFotoBacklog}
+            onGaleriaNativa={(restantes) => abrirCamera("backlog:+", restantes, true)}
             onRemoverFoto={(idx) => setForm((p) => ({ ...p, backlog_fotos_tmp: (p.backlog_fotos_tmp || []).filter((_, i) => i !== idx) }))}
             onLimparFotos={() => setForm((p) => ({ ...p, backlog_fotos_tmp: [] }))}
           />

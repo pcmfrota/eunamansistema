@@ -11,7 +11,7 @@ import { gerarFichaPneusPDF, gerarHtmlFichaPneus } from './pdfBoletim'
 import FichaPreviewModal from '@/components/FichaPreviewModal'
 import { useAuth } from '@/components/auth-context'
 import { condicaoPorSulco } from '@/src/models/pneus'
-import { useNativeCamera, compressPhoto } from '../../lib/nativeCamera'
+import { useNativeCamera, compressPhoto, hasNativeCamera } from '../../lib/nativeCamera'
 import { BottomSheet } from '../../ui/primitives/BottomSheet'
 
 interface PneusModalProps {
@@ -491,7 +491,7 @@ export default function PneusModal({
                       <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Tirar Foto</span>
                       <span
                         role="button"
-                        onClick={(e) => { e.stopPropagation(); galeriaInputRef.current?.click() }}
+                        onClick={(e) => { e.stopPropagation(); if (hasNativeCamera()) capturarFotoPneu('geral', () => galeriaInputRef.current?.click(), { galeria: true }); else galeriaInputRef.current?.click() }}
                         className="text-[9px] font-bold text-zinc-500 underline underline-offset-2"
                       >
                         ou escolher da galeria

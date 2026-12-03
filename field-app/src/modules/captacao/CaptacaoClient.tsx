@@ -45,7 +45,7 @@ import { useOffline } from '@/components/offline-provider';
 import { localDb } from '@/lib/offline-db';
 import { SearchableSelect } from '@/components/SearchableSelect';
 import { baixarOuCompartilharPdf } from '@/lib/pdf-share';
-import { useNativeCamera } from '../../lib/nativeCamera';
+import { useNativeCamera, hasNativeCamera } from '../../lib/nativeCamera';
 import {
   criarFicha,
   fecharFicha,
@@ -226,10 +226,12 @@ function CameraModal({ onCapture, onClose }: { onCapture: (dataUrl: string) => v
 }
 
 // Upload Box Helper for base64 file selection
-function UploadBox({ label, url, onCapture, onFileSelect, showCameraOption }: { 
+function UploadBox({ label, url, onCapture, onGaleriaNativa, onFileSelect, showCameraOption }: { 
   label: string; 
   url?: string; 
   onCapture: () => void; 
+  /** App instalado: galeria pelo seletor de fotos de dentro do app (lib/nativeCamera.ts). */
+  onGaleriaNativa?: () => void;
   onFileSelect: (base64: string) => void;
   showCameraOption: boolean;
 }) {
@@ -284,7 +286,7 @@ function UploadBox({ label, url, onCapture, onFileSelect, showCameraOption }: {
           <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-2 transition-all">
             <button 
               type="button" 
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => (onGaleriaNativa && hasNativeCamera() ? onGaleriaNativa() : fileInputRef.current?.click())}
               className="p-2 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold rounded-lg uppercase tracking-wide transition-all"
             >
               Galeria
@@ -316,7 +318,7 @@ function UploadBox({ label, url, onCapture, onFileSelect, showCameraOption }: {
           <div className="flex gap-2">
             <button 
               type="button" 
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => (onGaleriaNativa && hasNativeCamera() ? onGaleriaNativa() : fileInputRef.current?.click())}
               className="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[9px] font-black rounded-lg border border-zinc-800 uppercase tracking-wider transition-colors"
             >
               + Galeria
@@ -2212,6 +2214,7 @@ export default function CaptacaoClient({
                     label="Tirar Foto do Ponto"
                     url={newLancamentoData.foto_ponto}
                     onCapture={() => { void rascunho.salvarAgora(); abrirCameraNativa("foto_ponto", () => setShowCamera(true)); }}
+                    onGaleriaNativa={() => { void rascunho.salvarAgora(); abrirCameraNativa("foto_ponto", () => {}, { galeria: true }); }}
                     onFileSelect={(base64) => setNewLancamentoData({ ...newLancamentoData, foto_ponto: base64 })}
                     showCameraOption={true}
                   />

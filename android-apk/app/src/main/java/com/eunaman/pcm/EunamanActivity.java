@@ -367,7 +367,27 @@ public class EunamanActivity extends AppCompatActivity {
         });
         ViewCompat.requestApplyInsets(webView);
 
+        // A página roda num processo separado (renderer). Com a câmera embutida em primeiro
+        // plano (CameraX + fotos em memória), o Android podia encerrar esse processo para
+        // liberar memória por o app estar "invisível" — e, sem tratamento, isso derrubava o app
+        // inteiro: ao voltar da câmera ele reiniciava e o formulário recarregava. Mantém o
+        // renderer com prioridade alta mesmo enquanto a câmera está na frente.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        }
+
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                // Se mesmo assim o processo da página cair, NÃO derruba o app (padrão do Android
+                // quando não tratado): recria só a WebView e recarrega o app de campo — a rota e
+                // o rascunho do formulário voltam do armazenamento local, e as fotos já
+                // processadas continuam aguardando em arquivo (getPendingPhoto).
+                Log.e(TAG, "Processo da página encerrado (crash=" + (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail.didCrash()) + "). Recriando a WebView.");
+                recriarWebView();
+                return true;
+            }
+
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
@@ -477,6 +497,21 @@ public class EunamanActivity extends AppCompatActivity {
         setupNetworkMonitoring();
     }
 
+    /** Troca a WebView cujo processo caiu por uma nova e recarrega o app de campo. */
+    private void recriarWebView() {
+        if (webView == null) return;
+        android.view.ViewGroup pai = (android.view.ViewGroup) webView.getParent();
+        android.view.ViewGroup.LayoutParams params = webView.getLayoutParams();
+        int indice = pai != null ? pai.indexOfChild(webView) : -1;
+        if (pai != null) pai.removeView(webView);
+        try { webView.destroy(); } catch (Exception ignored) {}
+        webView = new WebView(this);
+        webView.setId(R.id.webview);
+        if (pai != null) pai.addView(webView, indice, params);
+        configureWebView();
+        webView.loadUrl(getString(estaNoSiteAoVivo ? R.string.launch_url : R.string.field_app_url));
+    }
+
     private boolean isNetworkAvailable() {
         ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -537,6 +572,10 @@ public class EunamanActivity extends AppCompatActivity {
     // A permissão de câmera agora é pedida DENTRO da tela da câmera — assim, se negada, a
     // galeria continua disponível lá mesmo.
     private void abrirCameraEmbutida(int maxFotos) {
+        abrirCameraEmbutida(maxFotos, false);
+    }
+
+    private void abrirCameraEmbutida(int maxFotos, boolean diretoNaGaleria) {
         try {
             File pasta = pastaCaptura();
             apagarPastaCaptura();
@@ -545,6 +584,7 @@ public class EunamanActivity extends AppCompatActivity {
             Intent intent = new Intent(this, EunamanCameraActivity.class);
             intent.putExtra(EunamanCameraActivity.EXTRA_OUTPUT_DIR, pasta.getAbsolutePath());
             intent.putExtra(EunamanCameraActivity.EXTRA_MAX_FOTOS, Math.max(1, Math.min(maxFotos, 20)));
+            intent.putExtra(EunamanCameraActivity.EXTRA_ABRIR_GALERIA, diretoNaGaleria);
             startActivityForResult(intent, REQUEST_CAMERA);
         } catch (Exception e) {
             Log.e(TAG, "Erro ao iniciar a câmera embutida", e);
@@ -1073,6 +1113,16 @@ public class EunamanActivity extends AppCompatActivity {
         @JavascriptInterface
         public void openCameraMulti(int max) {
             runOnUiThread(() -> abrirCameraEmbutida(max));
+        }
+
+        /**
+         * "Escolher da galeria": abre o seletor de fotos do Android pela câmera embutida (mesmo
+         * fluxo, processamento e entrega das fotos da câmera), em vez do seletor de arquivos do
+         * WebView — aquele perdia a foto quando o Android recriava a tela no meio da escolha.
+         */
+        @JavascriptInterface
+        public void openGallery(int max) {
+            runOnUiThread(() -> abrirCameraEmbutida(Math.max(1, max), true));
         }
 
         /** Lote completo de fotos processadas; a leitura já o consome (nunca entrega duas vezes). */

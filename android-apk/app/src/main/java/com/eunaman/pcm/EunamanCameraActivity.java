@@ -76,6 +76,8 @@ public class EunamanCameraActivity extends AppCompatActivity {
     private static final String TAG = "EunamanCamera";
     public static final String EXTRA_OUTPUT_DIR = "output_dir";
     public static final String EXTRA_MAX_FOTOS = "max_fotos";
+    /** Abre direto no seletor de fotos ("escolher da galeria"), sem passar pela câmera. */
+    public static final String EXTRA_ABRIR_GALERIA = "abrir_galeria";
     public static final String EXTRA_RESULT_PATHS = "result_paths";
     public static final String EXTRA_RESULT_FROM_CAMERA = "result_from_camera";
     private static final int REQUEST_CAMERA_PERM = 2001;
@@ -159,6 +161,14 @@ public class EunamanCameraActivity extends AppCompatActivity {
         });
 
         atualizarInterface();
+
+        // "Escolher da galeria" do formulário: abre o seletor de fotos já na entrada (só na
+        // primeira criação — numa recriação o seletor já foi aberto). Fica tudo dentro deste
+        // processo, sem o seletor de arquivos do WebView (que perdia a foto se o Android
+        // recriasse a tela no meio do caminho).
+        if (savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_ABRIR_GALERIA, false)) {
+            previewView.post(this::abrirGaleria);
+        }
 
         if (temPermissaoCamera()) {
             iniciarCamera();

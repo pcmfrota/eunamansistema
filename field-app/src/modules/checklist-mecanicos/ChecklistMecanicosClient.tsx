@@ -477,6 +477,7 @@ export default function ChecklistMecanicosClient({
                     processando={fotoProcessando}
                     onCapturar={() => capturarFoto("geral", () => toast.show("Câmera nativa disponível apenas no aplicativo instalado.", "info"), { max: 4 - form.fotos.length })}
                     onGaleria={adicionarFotoGaleria}
+                    onGaleriaNativa={() => capturarFoto("geral", () => {}, { max: 4 - form.fotos.length, galeria: true })}
                     onRemover={removerFoto}
                     onExpandir={setFotoExpandida}
                   />

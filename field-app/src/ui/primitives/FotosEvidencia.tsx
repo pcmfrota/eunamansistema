@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { Camera, Image as ImageIcon, X } from "lucide-react";
+import { hasNativeCamera } from "../../lib/nativeCamera";
 
 /**
  * Grupo de até `max` fotos de evidência — usado no Backlog (evidência de Atividade/
@@ -13,6 +14,7 @@ export function FotosEvidencia({
   processando,
   onCapturar,
   onGaleria,
+  onGaleriaNativa,
   onRemover,
   onExpandir,
 }: {
@@ -21,6 +23,12 @@ export function FotosEvidencia({
   processando: boolean;
   onCapturar: () => void;
   onGaleria: (file: File) => void;
+  /**
+   * App instalado: "escolher da galeria" pelo seletor de fotos do Android dentro do app
+   * (lib/nativeCamera.ts, openGallery) — sem o seletor de arquivos do WebView, que podia
+   * perder a foto e recarregar a tela. Sem ele (navegador), usa o input de arquivo.
+   */
+  onGaleriaNativa?: () => void;
   onRemover: (idx: number) => void;
   onExpandir: (foto: string) => void;
 }) {
@@ -55,7 +63,7 @@ export function FotosEvidencia({
               <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Tirar Foto</span>
               <span
                 role="button"
-                onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}
+                onClick={(e) => { e.stopPropagation(); if (onGaleriaNativa && hasNativeCamera()) onGaleriaNativa(); else fileInputRef.current?.click(); }}
                 className="flex items-center gap-1 text-[9px] font-bold text-zinc-500 underline underline-offset-2 mt-0.5"
               >
                 <ImageIcon size={10} /> ou escolher da galeria
