@@ -8,7 +8,7 @@
 // - Sincronização de cookies pro middleware removida: não existe middleware aqui.
 // - Checagem de profiles.status !== 'aprovado' ADICIONADA: no app principal isso só
 //   era feito no middleware; aqui, sem servidor, precisa entrar no próprio fetchProfile.
-import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useCallback, type ReactNode } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { modulosPaths } from "@/lib/modulos";
 import type { User } from "@supabase/supabase-js";
@@ -96,6 +96,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const initial = getInitialAuth();
   const [user, setUser] = useState<User | null>(initial.user);
+  // Usuário já logado (pra distinguir login novo do aviso SIGNED_IN ao voltar pro app).
+  const usuarioAtualRef = useRef<User | null>(initial.user);
+  usuarioAtualRef.current = user;
   const [profile, setProfile] = useState<Profile | null>(initial.profile);
   const [permissions, setPermissions] = useState<string[]>(initial.permissions);
   const [loading, setLoading] = useState(initial.loading);
@@ -325,6 +328,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // login some e volta em branco mesmo com o login tendo funcionado (perfil e
           // permissões chegam a ser salvos no cache, só o estado "user" nunca é setado).
           // Reportar o bug original separadamente, fora do escopo desta fase.
+          // O Supabase também avisa SIGNED_IN toda vez que o app volta para a frente (ao sair da
+          // câmera, da galeria ou de outro app), só por ter conferido a sessão — com a MESMA
+          // pessoa já logada. Tratar isso como login novo mostrava "Carregando..." e
+          // desmontava o app inteiro: o formulário recarregava do rascunho e voltava ao topo.
+          // Mesmo usuário: só atualiza perfil/permissões em segundo plano, sem tela de carga.
+          if (usuarioAtualRef.current?.id === currentUser.id) {
+            fetchProfile(currentUser, false, false, true);
+            return;
+          }
           setUser(currentUser);
           setLoading(true);
           fetchProfile(currentUser, false, true);
