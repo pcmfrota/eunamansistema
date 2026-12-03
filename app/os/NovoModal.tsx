@@ -158,6 +158,7 @@ import { useOffline } from "@/components/offline-provider";
 import { useAuth } from "@/components/auth-context";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
 import { CARGOS_ASSINATURA } from "@/lib/fichaAssinaturas";
+import { pendenciasFechamentoOS, mensagemPendencias, fechandoOS } from "@/lib/osObrigatorios";
 import { salvarRascunho, melhorRascunho, descartarRascunho, concluirRascunho, useProtecaoRascunho, estadoDaSync, idDispositivo, listarRascunhosLocais, lerRascunhosNuvem, limparMarcadoresFoto, type EstadoSalvamento, type Rascunho } from "@/lib/rascunhos";
 import EtapasAtividade, { etapasIniciais, resumoEtapas, type EtapaAtividade } from "./EtapasAtividade";
 import { localDb, serializeFormData } from "@/lib/offline-db";
@@ -282,6 +283,8 @@ export default function OSFormModal({
   const [dataAbertura, setDataAbertura] = useState(initialData?.data_abertura?.slice(0,16) || getLocalDT());
   const [dataFechamento, setDataFechamento] = useState(initialData?.data_fechamento?.slice(0,16) || "");
   const [status, setStatus] = useState(initialData?.status || "Aberta");
+  // Asterisco nos campos que passam a ser obrigatórios quando a OS está sendo fechada (lib/osObrigatorios.ts).
+  const obrigFechar = fechandoOS({ status, data_fechamento: dataFechamento }) ? " *" : "";
   const [mecanicos, setMecanicos] = useState<string[]>(
     (initialData as any)?.mecanicos?.length ? (initialData as any).mecanicos : [""]
   );
@@ -964,6 +967,26 @@ export default function OSFormModal({
       return;
     }
 
+    // OS fechada: horímetro, KM, local, motivo, início/término de cada atividade e mecânico
+    // executor com assinatura (lib/osObrigatorios.ts — mesma regra do app). Aberta salva sem eles.
+    {
+      const fdv = new FormData(e.currentTarget);
+      const faltas = pendenciasFechamentoOS({
+        status,
+        data_fechamento: dataFechamento,
+        horimetro: fdv.get("horimetro") as string,
+        km: fdv.get("km") as string,
+        local: fdv.get("local") as string,
+        motivo: fdv.get("motivo") as string,
+        etapas,
+        mecanicos: mecanicos.map((nome, i) => ({ nome, assinatura: assinaturas[i] || "" })),
+      });
+      if (faltas.length) {
+        alert(mensagemPendencias(faltas));
+        return;
+      }
+    }
+
     isSubmitting.current = true;
     setLoading(true);
 
@@ -1280,7 +1303,7 @@ export default function OSFormModal({
 
           {/* Horímetro, KM, Operação, Local */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <Field label="Horímetro">
+            <Field label={`Horímetro${obrigFechar}`}>
               <input name="horimetro" type="number" step="0.1"
                 defaultValue={initialData?.horimetro ?? equip?.ultimoHist ?? ""}
                 className={I} />
@@ -1291,7 +1314,7 @@ export default function OSFormModal({
                 </p>
               )}
             </Field>
-            <Field label="KM">
+            <Field label={`KM${obrigFechar}`}>
               <input name="km" type="number" step="0.1"
                 defaultValue={initialData?.km ?? ""}
                 className={I} />
@@ -1304,8 +1327,8 @@ export default function OSFormModal({
                 {operacoesTipo.map(o => <option key={o} value={o} />)}
               </datalist>
             </Field>
-            <Field label="Local da Atividade">
-              <input name="local" type="text"
+            <Field label={`Local da Atividade${obrigFechar}`}>
+              <input name="local" type="text" placeholder="Onde foi feito o serviço?"
                 defaultValue={initialData?.local || ""}
                 className={I} />
             </Field>
@@ -1468,10 +1491,10 @@ export default function OSFormModal({
           )}
 
           {/* Descrição */}
-          <EtapasAtividade etapas={etapas} onChange={setEtapas} dataPadrao={dataLocal(dataAbertura)} />
+          <EtapasAtividade etapas={etapas} onChange={setEtapas} dataPadrao={dataLocal(dataAbertura)} obrigatorio={!!obrigFechar} />
 
           {/* Motivo */}
-          <Field label="Motivo">
+          <Field label={`Motivo${obrigFechar}`}>
             <select name="motivo" defaultValue={initialData?.motivo || ""} className={I}>
               <option value="">Selecione</option>
               {motivos.map(m => <option key={m} value={m}>{m}</option>)}

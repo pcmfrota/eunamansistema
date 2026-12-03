@@ -5,6 +5,7 @@ import { ArrowUp, ArrowDown, FileClock, Smartphone, Cloud } from "lucide-react";
 import { useAutoSalvar, melhorRascunho, listarRascunhosLocais, lerRascunhosNuvem, descartarRascunho, concluirRascunho, limparMarcadoresFoto, contemFotoDeOutroAparelho, type Rascunho } from "@/lib/rascunhos";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
 import { CARGOS_ASSINATURA } from "@/lib/fichaAssinaturas";
+import { pendenciasFechamentoOS, mensagemPendencias, fechandoOS } from "@/lib/osObrigatorios";
 import { Wrench, Plus, Trash2, Eye, Search, Pencil, CheckCircle2, Camera, FolderOpen, CalendarClock, CheckCheck, ShieldCheck, PlayCircle, Lock, ArrowLeft, X, CloudOff } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { SyncStatusCard } from "../../ui/primitives/SyncStatusCard";
@@ -1119,6 +1120,21 @@ export default function OSClient({
       toast.show("Preencha Placa, Horário da Parada, Início da Manutenção e ao menos uma Descrição.", "error");
       return;
     }
+    // OS fechada: horímetro, KM, local, motivo e, em cada atividade, início/término, mecânico
+    // e assinatura (lib/osObrigatorios.ts — mesma regra do site). Aberta salva sem eles.
+    const faltasFechamento = pendenciasFechamentoOS({
+      status: form.status,
+      data_fechamento: form.data_fechamento,
+      horimetro: form.horimetro,
+      km: form.km,
+      local: form.local,
+      motivo: form.motivo,
+      etapas: form.descricoes_atividade,
+    });
+    if (faltasFechamento.length) {
+      toast.show(mensagemPendencias(faltasFechamento), "error");
+      return;
+    }
     setSalvando(true);
     try {
       const fields = buildFields();
@@ -1247,6 +1263,9 @@ export default function OSClient({
     window.dispatchEvent(new CustomEvent("offline-db-updated-ordens_servico"));
     toast.show("OS excluída.", "success");
   };
+
+  // Asterisco nos campos que passam a ser obrigatórios quando a OS está sendo fechada.
+  const obrigFechar = fechandoOS(form) ? " *" : "";
 
   const inputCls =
     "w-full px-3.5 py-3 rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-100 text-sm font-semibold focus:ring-2 focus:ring-amber-500 outline-none placeholder:text-zinc-600";
@@ -1544,7 +1563,7 @@ export default function OSClient({
 
           {/* Horímetro e KM com a foto do painel logo abaixo — ao terminar de digitar, a câmera abre sozinha. */}
           <div className="space-y-2">
-            <label className={labelCls}>Horímetro</label>
+            <label className={labelCls}>Horímetro{obrigFechar}</label>
             <input
               type="number"
               inputMode="decimal"
@@ -1559,7 +1578,7 @@ export default function OSClient({
           </div>
 
           <div className="space-y-2">
-            <label className={labelCls}>KM</label>
+            <label className={labelCls}>KM{obrigFechar}</label>
             <input
               type="number"
               inputMode="decimal"
@@ -1575,8 +1594,8 @@ export default function OSClient({
 
 
           <div>
-            <label className={labelCls}>Local da Atividade</label>
-            <input value={form.local} onChange={(e) => setForm((p) => ({ ...p, local: e.target.value }))} className={inputCls} />
+            <label className={labelCls}>Local da Atividade{obrigFechar}</label>
+            <input value={form.local} onChange={(e) => setForm((p) => ({ ...p, local: e.target.value }))} placeholder="Onde foi feito o serviço?" className={inputCls} />
           </div>
 
           <BacklogPendentesCard
@@ -1695,6 +1714,7 @@ export default function OSClient({
 
                   <ControleTempoEtapa
                     etapa={bloco}
+                    obrigatorio={!!obrigFechar}
                     dataPadrao={(form.data_abertura || "").slice(0, 10)}
                     onChange={(nova) =>
                       setForm((p) => {
@@ -1717,7 +1737,7 @@ export default function OSClient({
 
                   {/* Mecânico responsável POR ESTA etapa (cada etapa pode ser de um mecânico). */}
                   <div className="space-y-2">
-                    <label className={labelCls + " mb-0"}>Mecânico desta etapa</label>
+                    <label className={labelCls + " mb-0"}>Mecânico desta etapa{obrigFechar}</label>
                     {/* Só mecânicos ATIVOS do cadastro central (colaboradores); nome + matrícula vêm de lá. */}
                     <SearchableSelect
                       value={valorMecanico(bloco.mecanico_id, bloco.mecanico_nome, colaboradores as Colaborador[])}
@@ -1771,7 +1791,7 @@ export default function OSClient({
           </div>
 
           <div>
-            <label className={labelCls}>Motivo</label>
+            <label className={labelCls}>Motivo{obrigFechar}</label>
             <select value={form.motivo} onChange={(e) => setForm((p) => ({ ...p, motivo: e.target.value }))} className={inputCls}>
               <option value="">Selecione...</option>
               {motivos.map((m) => (

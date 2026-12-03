@@ -84,7 +84,7 @@ function useAgora(ativo: boolean) {
 }
 
 /** Tempo da etapa: data, início e término; duração = término − início. */
-function TempoEtapa({ e, dataPadrao, onChange }: { e: EtapaAtividade; dataPadrao?: string | null; onChange: (n: EtapaAtividade) => void }) {
+function TempoEtapa({ e, dataPadrao, onChange, obrigatorio = false }: { e: EtapaAtividade; dataPadrao?: string | null; onChange: (n: EtapaAtividade) => void; obrigatorio?: boolean }) {
   const st = statusAtividade(e);
   const agora = useAgora(st === "em_andamento");
   const t = tempoAtividade(e, dataPadrao, agora);
@@ -103,11 +103,11 @@ function TempoEtapa({ e, dataPadrao, onChange }: { e: EtapaAtividade; dataPadrao
           <input type="date" value={e.data || ""} onChange={(ev) => set({ data: ev.target.value })} className={I} />
         </div>
         <div>
-          <label className={L}>Início</label>
+          <label className={L}>Início{obrigatorio ? " *" : ""}</label>
           <input type="time" value={e.hora_inicio || ""} onChange={(ev) => set({ hora_inicio: ev.target.value })} className={I} />
         </div>
         <div>
-          <label className={L}>Término</label>
+          <label className={L}>Término{obrigatorio ? " *" : ""}</label>
           <input type="time" value={e.hora_fim || ""} onChange={(ev) => set({ hora_fim: ev.target.value })} className={I} />
         </div>
       </div>
@@ -150,11 +150,14 @@ export default function EtapasAtividade({
   etapas,
   onChange,
   dataPadrao,
+  obrigatorio = false,
 }: {
   etapas: EtapaAtividade[];
   onChange: (etapas: EtapaAtividade[]) => void;
   /** data de abertura da OS (AAAA-MM-DD) — usada quando a etapa não tem data */
   dataPadrao?: string | null;
+  /** OS sendo fechada: início e término obrigatórios (asterisco) */
+  obrigatorio?: boolean;
 }) {
   const [aberta, setAberta] = useState<number | null>(() => {
     const i = etapas.findIndex((e) => !e.descricao.trim());
@@ -246,6 +249,7 @@ export default function EtapasAtividade({
             </div>
             <TempoEtapa
               e={e}
+              obrigatorio={obrigatorio}
               dataPadrao={dataPadrao}
               onChange={(nova) => {
                 const arr = [...etapas];

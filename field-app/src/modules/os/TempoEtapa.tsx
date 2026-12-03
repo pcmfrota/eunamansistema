@@ -53,10 +53,13 @@ export function ControleTempoEtapa<T extends AtividadeTempo>({
   etapa,
   dataPadrao,
   onChange,
+  obrigatorio = false,
 }: {
   etapa: T;
   dataPadrao?: string | null;
   onChange: (nova: T) => void;
+  /** OS sendo fechada: início e término passam a ser obrigatórios (asterisco) */
+  obrigatorio?: boolean;
 }) {
   const status = statusAtividade(etapa);
   const agora = useAgora(status === "em_andamento");
@@ -80,11 +83,11 @@ export function ControleTempoEtapa<T extends AtividadeTempo>({
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className={labelCls}>Início</label>
+          <label className={labelCls}>Início{obrigatorio ? " *" : ""}</label>
           <input type="time" value={etapa.hora_inicio || ""} onChange={(e) => set({ hora_inicio: e.target.value })} className={inputCls} style={{ minHeight: 44 }} />
         </div>
         <div>
-          <label className={labelCls}>Término</label>
+          <label className={labelCls}>Término{obrigatorio ? " *" : ""}</label>
           <input type="time" value={etapa.hora_fim || ""} onChange={(e) => set({ hora_fim: e.target.value })} className={inputCls} style={{ minHeight: 44 }} />
         </div>
       </div>
