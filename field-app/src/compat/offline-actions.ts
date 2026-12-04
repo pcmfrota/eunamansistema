@@ -167,6 +167,13 @@ export async function replaySyncItem(item: SyncItem): Promise<{ success: boolean
           } catch (e) {
             console.warn("[Sync] Falha ao trocar cópia temporária do backlog:", e);
           }
+        } else if (real?.id) {
+          // Id gerado no aparelho (lançamento do mecânico, BacklogCampo.tsx): só troca a cópia
+          // local "aguardando envio" pela versão confirmada do servidor.
+          try {
+            await localDb.put("backlog", real);
+            if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("offline-db-updated-backlog"));
+          } catch {}
         }
       } else if (action === "delete") {
         // Exclusão offline de item criado offline: troca temp_ pelo id real; temp_ que nunca

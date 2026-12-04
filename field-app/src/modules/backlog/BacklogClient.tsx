@@ -29,6 +29,7 @@ import BacklogImportModal from './BacklogImportModal';
 import BacklogDashboard from './BacklogDashboard';
 import BacklogSolicitarExclusaoModal from './BacklogSolicitarExclusaoModal';
 import BacklogSolicitacoesExclusao from './BacklogSolicitacoesExclusao';
+import BacklogCampo from './BacklogCampo';
 import { PremiumLoader } from '@/components/premium-loader';
 import { useOffline } from '@/components/offline-provider';
 import { localDb } from '@/lib/offline-db';
@@ -65,7 +66,7 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [view, setView] = useState<'Geral' | 'Dashboard' | 'Detalhamento' | 'Solicitacoes'>('Dashboard');
+  const [view, setView] = useState<'Geral' | 'Dashboard' | 'Detalhamento' | 'Solicitacoes' | 'Campo'>('Dashboard');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
@@ -108,6 +109,7 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
   const [deleteRequestItems, setDeleteRequestItems] = useState<any[] | null>(null);
   const [solicitacoes, setSolicitacoes] = useState<any[]>([]);
   const [solicitacoesLoading, setSolicitacoesLoading] = useState(false);
+  const aCompletarCount = React.useMemo(() => items.filter(i => i.complemento_pendente === true).length, [items]);
   const pendentesCount = React.useMemo(() => solicitacoes.filter(r => r.status === 'PENDENTE').length, [solicitacoes]);
 
   const loadSolicitacoes = React.useCallback(async () => {
@@ -534,6 +536,8 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
           { key: 'Dashboard', label: 'Dashboard' },
           { key: 'Geral', label: 'Geral' },
           { key: 'Detalhamento', label: 'Detalhamento' },
+          // Lançamentos dos mecânicos de campo (BacklogCampo.tsx) — os "a completar" pelo PCM.
+          ...(!isVisitante ? [{ key: 'Campo', label: `Campo${aCompletarCount > 0 ? ` (${aCompletarCount})` : ''}` }] : []),
           ...(isAdmin ? [{ key: 'Solicitacoes', label: `Exclusões${pendentesCount > 0 ? ` (${pendentesCount})` : ''}` }] : []),
         ]}
         value={view}
@@ -571,6 +575,8 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
         </div>
       ) : view === 'Dashboard' ? (
         <BacklogDashboard items={items} placas={localPlacas} calendario={calendario} onEdit={handleEdit} onDelete={handleDelete} />
+      ) : view === 'Campo' ? (
+        <BacklogCampo placas={localPlacas} colaboradores={localColaboradores} modoGestao onCompletar={handleEdit} />
       ) : view === 'Solicitacoes' ? (
         <BacklogSolicitacoesExclusao requests={solicitacoes} loading={solicitacoesLoading} onRefresh={loadSolicitacoes} />
       ) : (

@@ -2,12 +2,17 @@
 
 import { useEffect, useState } from "react";
 import BacklogClient from "./BacklogClient";
+import BacklogCampo from "./BacklogCampo";
+import { useAuth } from "@/components/auth-context";
 import { localDb } from "@/lib/offline-db";
 import { useOffline } from "@/components/offline-provider";
 import { PremiumLoader } from "@/components/premium-loader";
 
 export default function BacklogPage() {
   const { isOnline } = useOffline();
+  const { profile } = useAuth() as any;
+  // Mecânico de campo: só a tela simples (ver backlog por placa/módulo e lançar).
+  const ehMecanico = String(profile?.role || "").toLowerCase() === "mecanico";
   const [loading, setLoading] = useState(true);
   const [placas, setPlacas] = useState<any[]>([]);
   const [colaboradores, setColaboradores] = useState<any[]>([]);
@@ -126,5 +131,6 @@ export default function BacklogPage() {
     );
   }
 
+  if (ehMecanico) return <BacklogCampo placas={placas} colaboradores={colaboradores} />;
   return <BacklogClient placas={placas} colaboradores={colaboradores} calendario={calendario} />;
 }

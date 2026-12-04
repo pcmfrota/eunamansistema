@@ -23,6 +23,7 @@ const MODULOS: Record<string, { nome: string; rota: string; ponteiro?: string }>
   lubrificacao: { nome: "Lubrificação", rota: "/lubrificacao", ponteiro: "eunaman_rasc_aberto_lubrificacao" },
   captacao_lancamento: { nome: "Captação de água", rota: "/captacao", ponteiro: "eunaman_rasc_aberto_captacao_lancamento" },
   insumos_linha: { nome: "Insumos (linha)", rota: "/insumos" },
+  backlog_campo: { nome: "Backlog (campo)", rota: "/backlog", ponteiro: "eunaman_rasc_aberto_backlog_campo" },
 };
 
 function quando(ms?: number | null) {

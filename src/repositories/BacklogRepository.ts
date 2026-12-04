@@ -17,7 +17,7 @@ import { registrarHistoricoBacklog } from '@/lib/backlog-historico';
 // formato da linha retornada a partir do texto literal passado pra .select(); um `string`
 // genérico cai num tipo de erro interno (GenericStringError) e quebra a tipagem de tudo
 // que usa o retorno.
-export const BACKLOG_SELECT_LEVE = 'id, semana, mes, ano, data_evidencia, modulo, regiao_programa, frota, tag, tipo, descricao, origem, colaborador, criticidade, tempo_execucao, campo_base, os, material, nr_rc, nr_ordem, fornecedor, status, data_conclusao, data_programacao, status_programacao, observacao, created_at, sistema_cod, subsistema_cod, componente_cod, mao_obra, detalhamento, data_rc, data_nec_material, previsao_material, situacao_rc, previsao_conclusao';
+export const BACKLOG_SELECT_LEVE = 'id, semana, mes, ano, data_evidencia, modulo, regiao_programa, frota, tag, tipo, descricao, origem, colaborador, criticidade, tempo_execucao, campo_base, os, material, nr_rc, nr_ordem, fornecedor, status, data_conclusao, data_programacao, status_programacao, observacao, created_at, sistema_cod, subsistema_cod, componente_cod, mao_obra, detalhamento, data_rc, data_nec_material, previsao_material, situacao_rc, previsao_conclusao, complemento_pendente, lancado_por';
 
 export const BACKLOG_SELECT_FOTOS = 'evidencia_imagem, evidencia_imagens, evidencia_imagens_conclusao';
 

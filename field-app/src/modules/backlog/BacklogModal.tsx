@@ -253,10 +253,13 @@ export default function BacklogModal({
   const handleNext = () => step < 5 && setStep(step + 1)
   const handlePrev = () => step > 1 && setStep(step - 1)
 
+  const formAtual = form
   const handleSubmit = async () => {
     if (isSubmitting.current) return
     isSubmitting.current = true
     setLoading(true)
+    // Lançamento do mecânico (BacklogCampo.tsx): salvar aqui pelo PCM/gestão completa o backlog.
+    const form = formAtual.complemento_pendente ? { ...formAtual, complemento_pendente: false } : formAtual
 
     const handleSaveOffline = async () => {
       const localItem = {

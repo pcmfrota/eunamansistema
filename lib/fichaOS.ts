@@ -157,6 +157,9 @@ const campo = (label: string, valor: string, opt: { negrito?: boolean; verde?: b
 
 const linhaCampos = (...campos: string[]) => `<div style="display:flex;padding:7px 2px 0;">${campos.join("")}</div>`;
 
+/** Peças de layout compartilhadas com as outras fichas (lib/fichaBacklog.ts). */
+export const pecasFicha = { esc, COR, secao, campo, linhaCampos };
+
 function cabecalho(os: OSParaFicha, logo: string, subtitulo: string) {
   const st = os.status === "Fechada" || os.status === "Concluída"
     ? { bg: "#d1fae5", tx: "#065f46", bd: "#6ee7b7" }
@@ -372,8 +375,13 @@ export function htmlFichaOS(os: OSParaFicha, opt: OpcoesFicha = {}): string {
  * cortar títulos; e assim ele também não copia a página inteira (a lista de OS tem ~1000 linhas).
  */
 export async function gerarBlobFichaOS(os: OSParaFicha, opt: OpcoesFicha = {}): Promise<Blob> {
-  const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
   const { principal, evidencias } = htmlPaginasFichaOS(os, opt);
+  return gerarBlobPaginasFicha([principal, evidencias]);
+}
+
+/** Motor do PDF das fichas (OS, backlog...): cada HTML vira uma página A4, desenhada num iframe isolado. */
+export async function gerarBlobPaginasFicha(paginas: (string | null | undefined)[]): Promise<Blob> {
+  const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
   const pdf = new jsPDF("p", "mm", "a4");
   // O html2canvas mede a linha de base do texto com uma <img> 1x1 num div oculto no fim do body
   // da página; o reset do Tailwind (img { display: block }) estraga a medição e o texto sai
@@ -383,7 +391,7 @@ export async function gerarBlobFichaOS(os: OSParaFicha, opt: OpcoesFicha = {}): 
   document.head.appendChild(correcao);
   try {
   let primeira = true;
-  for (const html of [principal, evidencias]) {
+  for (const html of paginas) {
     if (!html) continue;
     const quadro = document.createElement("iframe");
     quadro.setAttribute("aria-hidden", "true");

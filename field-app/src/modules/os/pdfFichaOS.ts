@@ -13,7 +13,7 @@ export type DescricaoAtividadeFicha = AtividadeFicha;
 // pintar cada foto na resolução original da câmera (podem ser vários MB cada), o que é a
 // causa real de "demora muito pra carregar/gerar o PDF" num celular com várias fotos na OS.
 // Assinaturas (desenho simples, já pequenas) não passam por aqui.
-function encolherFotoBase64(dataUrl: string | null | undefined, maxDim = 900, qualidade = 0.72): Promise<string> {
+export function encolherFotoBase64(dataUrl: string | null | undefined, maxDim = 900, qualidade = 0.72): Promise<string> {
   return new Promise((resolve) => {
     if (!dataUrl || !dataUrl.startsWith("data:image")) {
       resolve(dataUrl || "");

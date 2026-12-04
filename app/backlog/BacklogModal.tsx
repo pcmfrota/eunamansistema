@@ -485,18 +485,19 @@ export default function BacklogModal({
     }
   }
 
+  const formAtual = form
   const handleSubmit = async () => {
     if (isSubmitting.current) return
 
     const faltando: string[] = []
-    if (!form.data_evidencia) faltando.push('Data de Evidência')
-    if (!form.colaborador) faltando.push('Colaborador / Mecânico')
-    if (!form.origem?.trim()) faltando.push('Origem')
-    if (!form.frota) faltando.push('Frota (Placa)')
-    if (!form.descricao?.trim()) faltando.push('Descrição da Atividade')
-    if (!form.sistema_cod) faltando.push('Sistema')
-    if (!form.subsistema_cod) faltando.push('Subsistema')
-    if (!form.componente_cod) faltando.push('Componente')
+    if (!formAtual.data_evidencia) faltando.push('Data de Evidência')
+    if (!formAtual.colaborador) faltando.push('Colaborador / Mecânico')
+    if (!formAtual.origem?.trim()) faltando.push('Origem')
+    if (!formAtual.frota) faltando.push('Frota (Placa)')
+    if (!formAtual.descricao?.trim()) faltando.push('Descrição da Atividade')
+    if (!formAtual.sistema_cod) faltando.push('Sistema')
+    if (!formAtual.subsistema_cod) faltando.push('Subsistema')
+    if (!formAtual.componente_cod) faltando.push('Componente')
     if (faltando.length > 0) {
       alert('Preencha os campos obrigatórios antes de salvar:\n\n- ' + faltando.join('\n- '))
       return
@@ -504,6 +505,8 @@ export default function BacklogModal({
 
     isSubmitting.current = true
     setLoading(true)
+    // Lançamento do mecânico de campo (app): salvar aqui pelo PCM/gestão completa o backlog.
+    const form: typeof formAtual & { id?: string; complemento_pendente?: boolean } = (formAtual as any).complemento_pendente ? { ...formAtual, complemento_pendente: false } : formAtual
 
     const handleSaveOffline = async () => {
       const localItem = {

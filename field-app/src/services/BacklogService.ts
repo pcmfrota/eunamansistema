@@ -30,7 +30,7 @@ const VALID_COLUMNS = new Set([
   'observacao',
   'evidencia_imagem',
   'evidencia_imagens',
-  'evidencia_imagens_conclusao',
+  'evidencia_imagens_conclusao', 'complemento_pendente', 'lancado_por',
   'created_at'
 ]);
 
