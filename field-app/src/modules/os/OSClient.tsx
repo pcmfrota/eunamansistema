@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, ArrowDown, FileClock, Smartphone, Cloud, Timer } from "lucide-react";
-import ApontamentoOS from "./ApontamentoOS";
+import { ArrowUp, ArrowDown, FileClock, Smartphone, Cloud } from "lucide-react";
 import { useAutoSalvar, melhorRascunho, listarRascunhosLocais, lerRascunhosNuvem, descartarRascunho, concluirRascunho, limparMarcadoresFoto, contemFotoDeOutroAparelho, type Rascunho } from "@/lib/rascunhos";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
 import { CARGOS_ASSINATURA } from "@/lib/fichaAssinaturas";
@@ -358,8 +357,6 @@ export default function OSClient({
   const [descricaoExpandida, setDescricaoExpandida] = useState<number | null>(0);
 
   const [actionItem, setActionItem] = useState<any>(null);
-  // OS aberta na tela de apontamento de mão de obra (ApontamentoOS).
-  const [apontarOS, setApontarOS] = useState<any>(null);
   // Ficha oficial (mesmo layout do site, ver pdfFichaOS.ts) — visualizar/baixar/compartilhar.
   const [fichaData, setFichaData] = useState<OSParaFicha | null>(null);
   // Foto pequena (na ficha) -> original em resolução cheia — pra foto ampliada não ficar
@@ -1329,9 +1326,6 @@ export default function OSClient({
           ? [{ key: "iniciar", label: "Iniciar manutenção (abrir OS)", icon: PlayCircle, onSelect: () => abrirEdicao(actionItem, { status: "Aberta", data_abertura: getCurrentLocalDatetime() }) } as ActionSheetItem]
           : []),
         ...(podeCriar && grupoStatus(actionItem) === "aberta"
-          ? [{ key: "mao_obra", label: "Apontar mão de obra", icon: Timer, onSelect: () => setApontarOS(actionItem) } as ActionSheetItem]
-          : []),
-        ...(podeCriar && grupoStatus(actionItem) === "aberta"
           ? [{ key: "fechar", label: "Fechar OS", icon: Lock, onSelect: () => abrirEdicao(actionItem, { status: "Fechada", data_fechamento: getCurrentLocalDatetime() }) } as ActionSheetItem]
           : []),
         { key: "ver", label: "Ver Ficha / Compartilhar", icon: Eye, onSelect: () => abrirVisualizacao(actionItem) },
@@ -2089,7 +2083,6 @@ export default function OSClient({
         />
       )}
 
-      <ApontamentoOS os={apontarOS} colaboradores={colaboradores} onClose={() => setApontarOS(null)} />
 
       <ActionSheet open={!!actionItem} onClose={() => setActionItem(null)} title={actionItem ? `OS ${actionItem.numero_os}` : undefined} items={actionSheetItems} />
 
