@@ -578,7 +578,9 @@ export default function MaoDeObraClient({
         hora_fim: draftAtividade.hora_fim || "",
         tempo_gasto: draftAtividade.tempo_gasto || "",
         produtivo: draftAtividade.produtivo ?? isAtividadeProdutiva(draftAtividade.tipo_atividade),
-        tempo_gasto_minutos: tempoGastoParaMinutos(draftAtividade.tempo_gasto)
+        tempo_gasto_minutos: tempoGastoParaMinutos(draftAtividade.tempo_gasto),
+        // Apontamento feito pela OS continua ligado a ela depois de editado aqui.
+        ...(draftAtividade.os_id ? { os_id: draftAtividade.os_id, numero_os: draftAtividade.numero_os } : {})
       };
 
       const localRecord = { ...payload, _isPendingSync: true };
@@ -947,7 +949,8 @@ export default function MaoDeObraClient({
                             <div className="flex items-center gap-1.5 flex-wrap mt-1">
                               {atv.tipo_manutencao && <span className="text-[9px] font-bold text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded uppercase">{atv.tipo_manutencao}</span>}
                               {atv.placa && <span className="text-[10px] font-mono font-bold text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded">{atv.placa}</span>}
-                              <span className="text-[10px] font-bold text-zinc-500">{atv.hora_inicio || "—"} → {atv.hora_fim || "—"} ({formatMinutos(atv.tempo_gasto_minutos)})</span>
+                              {atv.numero_os && <span className="text-[10px] font-mono font-bold text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-1.5 py-0.5 rounded">{atv.numero_os}</span>}
+                              <span className="text-[10px] font-bold text-zinc-500">{atv.hora_inicio || "—"} → {atv.hora_fim || "em andamento"} ({formatMinutos(atv.tempo_gasto_minutos)})</span>
                             </div>
                             {atv.descricao && <p className="text-[11px] text-zinc-400 mt-1">{atv.descricao}</p>}
                           </div>

@@ -21,6 +21,8 @@ export type AtividadeJornada = {
   produtivo?: boolean;
   registrado_por_nome?: string;
   criado_em?: string;
+  os_id?: string | null;
+  numero_os?: string | null;
 };
 
 export type FichaMaoObraItem = {

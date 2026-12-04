@@ -273,6 +273,9 @@ export async function salvarApontamento(apontamento: any) {
       registrado_por: user?.id || null,
       registrado_por_nome: nome,
       atualizado_em: getCurrentLocalDatetime(),
+      // OS do atendimento (apontamento feito pela tela da OS). Só vai quando veio, pra uma
+      // edição feita pela tela de Mão de Obra não desligar o apontamento da OS.
+      ...(apontamento.os_id !== undefined ? { os_id: apontamento.os_id || null, numero_os: apontamento.numero_os || null } : {}),
     };
 
     if (!payload.id) throw new Error('Apontamento sem id.');
