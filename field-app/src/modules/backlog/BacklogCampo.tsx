@@ -320,7 +320,17 @@ export default function BacklogCampo({
     const nome = String(profile?.full_name || "").trim();
     if (!nome) return "";
     const alvo = normalizar(nome);
-    return mecanicosAtivos.find((c) => normalizar(c.nome) === alvo)?.id || "";
+    const exato = mecanicosAtivos.find((c) => normalizar(c.nome) === alvo);
+    if (exato) return exato.id;
+    // Nome abreviado no perfil ("Aldy Aguiar" x "ALDY DE JESUS AGUIAR JUNIOR"):
+    // todas as palavras do usuário no nome do cadastro, e só vale se um único bater.
+    const toks = alvo.split(/\s+/).filter(Boolean);
+    if (toks.length < 2) return "";
+    const cand = mecanicosAtivos.filter((c) => {
+      const n = normalizar(c.nome).split(/\s+/);
+      return toks.every((t) => n.includes(t));
+    });
+    return cand.length === 1 ? cand[0].id : "";
   };
   const nomeColaborador = (): string => {
     const escolhido = colaboradores.find((c) => c.id === form.colaborador_id);
