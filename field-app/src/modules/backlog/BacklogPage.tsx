@@ -59,6 +59,8 @@ export default function BacklogPage() {
           .map(c => ({
             id: c.id,
             nome: c.nome,
+            matricula: c.matricula,
+            status: c.status,
           }));
 
         if (active) {
@@ -99,6 +101,8 @@ export default function BacklogPage() {
               .map(c => ({
                 id: c.id,
                 nome: c.nome,
+                matricula: c.matricula,
+                status: c.status,
               }));
 
             if (active) {

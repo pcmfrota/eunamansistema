@@ -1,15 +1,15 @@
 // Backlog de campo — a tela simples dos mecânicos (e uma aba a mais pro PCM/gestão).
 //
 // Mecânico: vê os backlogs por placa e módulo e LANÇA uma pendência com o mínimo: data, placa,
-// descrição, criticidade e fotos de evidência. Origem CEMMEC automática e o colaborador é quem
-// está logado. O registro sai marcado como "a completar" (complemento_pendente) e aparece pro
+// descrição, criticidade e fotos de evidência. Origem CEMMEC automática e o mecânico que lançou
+// vem do cadastro de colaboradores (sugere o usuário logado); dá pra pedir exclusão ao admin. O registro sai marcado como "a completar" (complemento_pendente) e aparece pro
 // PCM/gestão, que preenche o resto no formulário completo (BacklogModal) — ao salvar lá, a marca
 // sai. Depois de lançar abre a Ficha de Backlog (lib/fichaBacklog.ts) pra baixar/compartilhar.
 //
 // Offline primeiro: rascunho protegido (useRascunhoFormulario), fotos na fila de envio
 // (lib/fotosEnvio.ts) e o registro na fila de sincronização quando sem internet.
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ClipboardList, FileText, Pencil, Plus, RefreshCcw, Search, Zap } from "lucide-react";
+import { AlertTriangle, ClipboardList, FileText, Pencil, Plus, RefreshCcw, Search, Trash2, Zap } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { useOffline } from "@/components/offline-provider";
 import { localDb } from "@/lib/offline-db";
@@ -19,7 +19,9 @@ import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
 import { guardarFotoParaEnvio, resolverFotoParaFicha, useSituacaoFoto } from "@/lib/fotosEnvio";
 import { htmlFichaBacklog, gerarBlobFichaBacklog, numeroBacklog, type BacklogParaFicha } from "@/lib/fichaBacklog";
 import { cn } from "@/lib/utils";
-import { getBacklog, upsertBacklogItem } from "./actions";
+import { getBacklog, getSolicitacoesExclusaoBacklog, upsertBacklogItem } from "./actions";
+import BacklogSolicitarExclusaoModal from "./BacklogSolicitarExclusaoModal";
+import { rotuloColaborador } from "@/lib/colaboradores";
 import { encolherFotoBase64 } from "../os/pdfFichaOS";
 import { useNativeCamera, compressPhoto } from "../../lib/nativeCamera";
 import { useRascunhoFormulario } from "../../lib/useRascunhoFormulario";
@@ -34,7 +36,7 @@ export const ORIGEM_MECANICO = "CEMMEC";
 const MAX_FOTOS = 4;
 
 type Placa = { id: string; placa: string; modulo: string | null; area?: string | null };
-type Colaborador = { id: string; nome: string };
+type Colaborador = { id: string; nome: string; matricula?: string | null; status?: string | null };
 
 const agoraLocal = () => {
   const d = new Date();
@@ -42,7 +44,7 @@ const agoraLocal = () => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-const FORM_VAZIO = { data_evidencia: "", frota: "", criticidade: "B", descricao: "", evidencia_imagens: [] as string[] };
+const FORM_VAZIO = { data_evidencia: "", frota: "", criticidade: "B", descricao: "", evidencia_imagens: [] as string[], colaborador_id: "" };
 type FormCampo = typeof FORM_VAZIO;
 
 // UUID v4 com crypto.getRandomValues (randomUUID não existe em todo WebView/file://). O id é
@@ -167,6 +169,17 @@ export default function BacklogCampo({
   const [busca, setBusca] = useState("");
   const [soPendentes, setSoPendentes] = useState(true);
   const [fichaItem, setFichaItem] = useState<any | null>(null);
+  // Exclusão: o mecânico só solicita; o admin aprova na aba "Exclusões" (mesmo fluxo do backlog).
+  const [pedirExclusao, setPedirExclusao] = useState<any | null>(null);
+  const [exclusaoPendente, setExclusaoPendente] = useState<Set<string>>(new Set());
+  const carregarExclusoes = async () => {
+    try {
+      const res: any = await getSolicitacoesExclusaoBacklog();
+      if (!res?.error && Array.isArray(res?.data)) {
+        setExclusaoPendente(new Set(res.data.filter((r: any) => r.status === "PENDENTE").map((r: any) => String(r.backlog_id))));
+      }
+    } catch (e) { console.warn("[BacklogCampo] exclusões:", e); }
+  };
 
   // ── dados (aparelho primeiro; servidor quando houver internet) ──
   const lerLocal = async () => {
@@ -191,6 +204,7 @@ export default function BacklogCampo({
         setItems(juntos);
         await localDb.saveMany("backlog", res.data).catch(() => undefined);
       }
+      await carregarExclusoes();
     } finally {
       setAtualizando(false);
     }
@@ -285,11 +299,32 @@ export default function BacklogCampo({
 
   const abrirLancamento = () => {
     rascunho.novo();
-    setForm({ ...FORM_VAZIO, data_evidencia: agoraLocal() });
+    setForm({ ...FORM_VAZIO, data_evidencia: agoraLocal(), colaborador_id: mecanicoDoUsuario() });
     setSheetOpen(true);
   };
 
+  // Mecânicos ativos do cadastro (colaboradores tipo MECÂNICO), pra registrar quem lançou.
+  const mecanicosAtivos = useMemo(
+    () =>
+      colaboradores
+        .filter((c) => c.nome?.trim() && (!c.status || normalizar(c.status) === "ATIVO"))
+        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+    [colaboradores]
+  );
+  const opcoesMecanicos = useMemo(
+    () => mecanicosAtivos.map((c) => ({ value: c.id, label: rotuloColaborador({ nome: c.nome, matricula: c.matricula }) })),
+    [mecanicosAtivos]
+  );
+  // Sugestão: o mecânico do cadastro com o mesmo nome do usuário logado.
+  const mecanicoDoUsuario = (): string => {
+    const nome = String(profile?.full_name || "").trim();
+    if (!nome) return "";
+    const alvo = normalizar(nome);
+    return mecanicosAtivos.find((c) => normalizar(c.nome) === alvo)?.id || "";
+  };
   const nomeColaborador = (): string => {
+    const escolhido = colaboradores.find((c) => c.id === form.colaborador_id);
+    if (escolhido) return escolhido.nome.trim();
     const nome = String(profile?.full_name || "").trim();
     if (!nome) return "";
     const alvo = normalizar(nome);
@@ -300,6 +335,7 @@ export default function BacklogCampo({
   const salvar = async () => {
     if (!form.data_evidencia) { toast.show("Informe a data.", "error"); return; }
     if (!form.frota) { toast.show("Selecione a placa.", "error"); return; }
+    if (mecanicosAtivos.length && !form.colaborador_id) { toast.show("Selecione o mecânico que está lançando.", "error"); return; }
     if (!form.descricao.trim()) { toast.show("Descreva a pendência.", "error"); return; }
     if (!form.evidencia_imagens.length) { toast.show("Tire pelo menos uma foto de evidência.", "error"); return; }
     setSalvando(true);
@@ -383,6 +419,7 @@ export default function BacklogCampo({
             <div className="flex flex-wrap gap-1 mt-1">
               {i.complemento_pendente && <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-400 text-[10px] font-black">A completar (PCM)</span>}
               {i._isPendingSync && <span className="px-1.5 py-0.5 rounded-md bg-zinc-800 text-zinc-300 text-[10px] font-black">No celular · aguardando envio</span>}
+              {exclusaoPendente.has(String(i.id)) && <span className="px-1.5 py-0.5 rounded-md bg-red-500/15 text-red-400 text-[10px] font-black">Exclusão solicitada · aguardando admin</span>}
             </div>
           </div>
           {fotos[0] && <MiniFoto src={fotos[0]} />}
@@ -391,6 +428,18 @@ export default function BacklogCampo({
           <button type="button" onClick={() => setFichaItem(i)} className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-zinc-800 text-[11px] font-black text-zinc-200">
             <FileText size={13} /> Ficha / compartilhar
           </button>
+          {!modoGestao && !i._isPendingSync && !exclusaoPendente.has(String(i.id)) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!isOnline) { toast.show("Conecte-se à internet para solicitar a exclusão.", "error"); return; }
+                setPedirExclusao(i);
+              }}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-[11px] font-black text-red-400"
+            >
+              <Trash2 size={13} /> Solicitar exclusão
+            </button>
+          )}
           {modoGestao && onCompletar && (
             <button type="button" onClick={() => onCompletar(i)} className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-indigo-600 text-[11px] font-black text-white">
               <Pencil size={13} /> {i.complemento_pendente ? "Completar" : "Editar"}
@@ -559,6 +608,16 @@ export default function BacklogCampo({
           </div>
 
           <div>
+            <label className={labelCls}>Lançado por (mecânico){opcoesMecanicos.length ? " *" : ""}</label>
+            <SearchableSelect
+              options={opcoesMecanicos}
+              value={form.colaborador_id}
+              onChange={(v: string) => setForm((p) => ({ ...p, colaborador_id: v }))}
+              placeholder={opcoesMecanicos.length ? "Selecione o mecânico..." : "Cadastro de mecânicos não carregado"}
+            />
+          </div>
+
+          <div>
             <label className={labelCls}>Evidência da pendência * — {form.evidencia_imagens.length}/{MAX_FOTOS}</label>
             <FotosEvidencia
               fotos={form.evidencia_imagens}
@@ -587,6 +646,15 @@ export default function BacklogCampo({
       <FotoExpandidaOverlay foto={fotoExpandida} onClose={() => setFotoExpandida(null)} />
       {rascunho.dialogos}
       {fichaItem && <FichaBacklogViewer item={fichaItem} onClose={() => setFichaItem(null)} />}
+      <BacklogSolicitarExclusaoModal
+        isOpen={!!pedirExclusao}
+        items={pedirExclusao ? [pedirExclusao] : []}
+        onClose={() => setPedirExclusao(null)}
+        onSubmitted={() => {
+          if (pedirExclusao) setExclusaoPendente((p) => new Set(p).add(String(pedirExclusao.id)));
+          void carregarExclusoes();
+        }}
+      />
     </div>
   );
 }
