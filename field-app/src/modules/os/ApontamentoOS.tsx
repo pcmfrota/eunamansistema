@@ -8,7 +8,7 @@
 // contínua. Cada apontamento continua sendo da jornada do dia (fichas_mao_obra) do
 // mecânico, como na tela de Mão de Obra, e passa a carregar a OS (os_id/numero_os).
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, Play, Square, Truck, Wrench } from "lucide-react";
 import { BottomSheet } from "../../ui/primitives/BottomSheet";
 import { useToast } from "../../ui/primitives/Toast";
@@ -81,6 +81,8 @@ export default function ApontamentoOS({ os, colaboradores, onClose }: Props) {
   const [produtivo, setProdutivo] = useState<boolean | null>(null);
   const [codigo, setCodigo] = useState("");
   const [hora, setHora] = useState(horaAgora());
+  // Enquanto o mecânico não digitar outro horário, o "Início" acompanha o relógio.
+  const horaManual = useRef(false);
   const [obs, setObs] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [, setTique] = useState(0);
@@ -137,7 +139,10 @@ export default function ApontamentoOS({ os, colaboradores, onClose }: Props) {
   // Cronômetro da atividade em andamento.
   useEffect(() => {
     if (!aberto) return;
-    const t = setInterval(() => setTique((n) => n + 1), 30000);
+    const t = setInterval(() => {
+      setTique((n) => n + 1);
+      if (!horaManual.current) setHora(horaAgora());
+    }, 15000);
     return () => clearInterval(t);
   }, [aberto]);
 
@@ -147,6 +152,7 @@ export default function ApontamentoOS({ os, colaboradores, onClose }: Props) {
     setProdutivo(null);
     setCodigo("");
     setObs("");
+    horaManual.current = false;
     setHora(horaAgora());
   }, [aberto, os?.id]);
 
@@ -323,6 +329,7 @@ export default function ApontamentoOS({ os, colaboradores, onClose }: Props) {
       setProdutivo(null);
       setCodigo("");
       setObs("");
+      horaManual.current = false;
       setHora(horaAgora());
     } catch (e: any) {
       toast.show(`Não foi possível apontar: ${e?.message || e}`, "error");
@@ -434,11 +441,11 @@ export default function ApontamentoOS({ os, colaboradores, onClose }: Props) {
                 <input
                   type="time"
                   value={hora}
-                  onChange={(e) => setHora(e.target.value)}
+                  onChange={(e) => { horaManual.current = true; setHora(e.target.value); }}
                   className="w-full px-3.5 py-3 rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-100 text-sm font-semibold"
                 />
               </div>
-              <button type="button" onClick={() => setHora(horaAgora())} className="px-3.5 py-3 rounded-xl bg-zinc-800 text-xs font-black text-zinc-200">
+              <button type="button" onClick={() => { horaManual.current = false; setHora(horaAgora()); }} className="px-3.5 py-3 rounded-xl bg-zinc-800 text-xs font-black text-zinc-200">
                 Agora
               </button>
             </div>
