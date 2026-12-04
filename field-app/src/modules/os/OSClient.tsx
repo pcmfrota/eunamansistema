@@ -31,6 +31,8 @@ const MAX_FOTOS_SERVICO = 5;
 import FichaPreviewModal from "@/components/FichaPreviewModal";
 import { gerarHtmlFichaOS, gerarFichaOSPDF, gerarBlobFichaOS, comprimirFotosParaFicha, type OSParaFicha, type FichaComprimida } from "./pdfFichaOS";
 import { FotoSlotProtegido } from "../../ui/primitives/FotoSlotProtegido";
+import { SeloEnvioFoto } from "../../ui/primitives/SeloEnvioFoto";
+import { guardarFotoParaEnvio, useSituacaoFoto, type ContextoFoto } from "@/lib/fotosEnvio";
 import { opcoesMecanicos, valorMecanico, resolverMecanico, idMecanicoPorNome, type Colaborador } from "@/lib/colaboradores";
 import { ControleTempoEtapa, ResumoTemposOS, SeloStatus, resumoEtapa } from "./TempoEtapa";
 import { statusAtividade } from "@/lib/tempoAtividades";
@@ -106,11 +108,17 @@ const blankCargoDado = (): CargoDado => ({ nome: "", matricula: "", assinatura: 
 const blankCargos = (): Record<string, CargoDado> =>
   Object.fromEntries(Object.keys(CARGOS_LABELS).map((k) => [k, blankCargoDado()]));
 
+// Com o selo da situação do envio (Salva no celular / Aguardando internet / Enviando /
+// Enviada / Falhou) e, pra foto ainda não enviada, a cópia do aparelho na miniatura.
 function FotoSlot({ label, url, onCapture, onClear }: { label: string; url?: string; onCapture: () => void; onClear: () => void }) {
+  const situacao = useSituacaoFoto(url);
+  const { isOnline } = useOffline();
   return (
     <FotoSlotProtegido
       label={label}
       url={url}
+      exibir={situacao.exibir}
+      selo={<SeloEnvioFoto situacao={situacao} online={isOnline} />}
       onCapture={onCapture}
       onClear={onClear}
       className="w-full h-28 rounded-xl border border-dashed border-zinc-700 bg-zinc-900 overflow-hidden"
@@ -1024,27 +1032,27 @@ export default function OSClient({
   // fotos como múltiplos valores) usado tanto pro FormData (caminho online) quanto pro
   // payload da fila offline — nunca via fd.entries()/Object.fromEntries, que colapsa
   // chaves repetidas (perderia todas as fotos além da última).
-  const buildFields = () => {
+  const buildFields = (f: typeof form = form) => {
     const fields: Record<string, any> = {
-      equipamento_id: form.equipamento_id,
-      placa: form.placa,
-      modulo: form.modulo,
-      status: form.data_fechamento ? "Fechada" : form.status,
-      data_abertura: form.data_abertura,
-      data_fechamento: form.data_fechamento || null,
-      horimetro: form.horimetro || null,
-      km: form.km || null,
-      foto_horimetro: form.foto_horimetro || null,
-      foto_km: form.foto_km || null,
-      operacao_tipo: form.operacao_tipo,
-      local: form.local,
-      descricao: form.descricoes_atividade
+      equipamento_id: f.equipamento_id,
+      placa: f.placa,
+      modulo: f.modulo,
+      status: f.data_fechamento ? "Fechada" : f.status,
+      data_abertura: f.data_abertura,
+      data_fechamento: f.data_fechamento || null,
+      horimetro: f.horimetro || null,
+      km: f.km || null,
+      foto_horimetro: f.foto_horimetro || null,
+      foto_km: f.foto_km || null,
+      operacao_tipo: f.operacao_tipo,
+      local: f.local,
+      descricao: f.descricoes_atividade
         .map((d) => d.descricao.trim())
         .filter(Boolean)
         .map((texto, i) => `${i + 1}) ${texto}`)
         .join("\n\n"),
       descricoes_atividade: JSON.stringify(
-        form.descricoes_atividade
+        f.descricoes_atividade
           .filter((d) => d.descricao.trim() || d.hora_inicio || d.hora_fim || d.foto || d.mecanico_nome || d.mecanico_assinatura)
           .map((d) => ({
             descricao: d.descricao,
@@ -1059,17 +1067,17 @@ export default function OSClient({
             data: d.data || null,
           }))
       ),
-      motivo: form.motivo,
-      observacoes: form.observacoes,
-      horario_parada: form.horario_parada,
+      motivo: f.motivo,
+      observacoes: f.observacoes,
+      horario_parada: f.horario_parada,
       horas_manutencao: horasManutencao,
       assinatura_mecanico: JSON.stringify({
         mecanicos: mecanicosDerivados.assinaturas,
         matriculas: mecanicosDerivados.matriculas,
-        cargos: form.cargos,
-        cargosPulados: form.cargosPulados,
+        cargos: f.cargos,
+        cargosPulados: f.cargosPulados,
       }),
-      fotos: form.fotos.filter(Boolean),
+      fotos: f.fotos.filter(Boolean),
       // Relação OS -> colaboradores (cadastro central) pelo id.
       mecanicos_ids: JSON.stringify(mecanicosDerivados.ids),
     };
@@ -1115,6 +1123,21 @@ export default function OSClient({
     [form.descricoes_atividade]
   );
 
+  const guardarFotosDaOS = async (f: typeof form): Promise<typeof form> => {
+    const numero = editingId ? ordens.find((o) => o.id === editingId)?.numero_os || null : null;
+    const ctx = (campo: string): ContextoFoto => ({ modulo: "os", registro: numero, placa: f.placa || null, campo, usuarioId: userId });
+    const foto_horimetro = await guardarFotoParaEnvio(f.foto_horimetro, ctx("Horímetro"));
+    const foto_km = await guardarFotoParaEnvio(f.foto_km, ctx("KM"));
+    const fotos: string[] = [];
+    for (let i = 0; i < f.fotos.length; i++) fotos.push(await guardarFotoParaEnvio(f.fotos[i], ctx(`Evidência ${i + 1}`)));
+    const descricoes_atividade: typeof f.descricoes_atividade = [];
+    for (let i = 0; i < f.descricoes_atividade.length; i++) {
+      const d = f.descricoes_atividade[i];
+      descricoes_atividade.push(d.foto ? { ...d, foto: await guardarFotoParaEnvio(d.foto, ctx(`Atividade ${i + 1}`)) } : d);
+    }
+    return { ...f, foto_horimetro, foto_km, fotos, descricoes_atividade };
+  };
+
   const handleSalvar = async () => {
     if (!form.equipamento_id || !form.horario_parada || !form.data_abertura || !temDescricaoPreenchida) {
       toast.show("Preencha Placa, Horário da Parada, Início da Manutenção e ao menos uma Descrição.", "error");
@@ -1137,7 +1160,9 @@ export default function OSClient({
     }
     setSalvando(true);
     try {
-      const fields = buildFields();
+      // Fotos: guardadas no aparelho (fila de envio) e trocadas pelo endereço final no
+      // Storage — a OS salva na hora e as fotos sobem em segundo plano (lib/fotosEnvio.ts).
+      const fields = buildFields(await guardarFotosDaOS(form));
       const mecanicosArray = mecanicosDerivados.nomes;
       // Registro gravado (servidor ou local) — usado pra abrir a ficha ao finalizar a OS.
       let registroSalvo: any = null;

@@ -1,18 +1,24 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Camera } from "lucide-react";
 
 // Espaço de foto dos formulários: sem foto, toque abre a câmera; com foto, toque PERGUNTA
 // antes de remover (antes um toque acidental apagava a foto na hora). A foto removida ainda
 // fica nas versões anteriores do rascunho (painel "Proteção do rascunho" > Versões).
 export function FotoSlotProtegido({
-  label, url, onCapture, onClear, className,
-}: { label: string; url?: string; onCapture: () => void; onClear: () => void; className: string }) {
+  label, url, onCapture, onClear, className, exibir, selo,
+}: {
+  label: string; url?: string; onCapture: () => void; onClear: () => void; className: string;
+  /** o que mostrar na miniatura quando difere de url (ex.: cópia do aparelho de uma foto ainda não enviada) */
+  exibir?: string;
+  /** selo sobre a miniatura (ex.: situação do envio da foto) */
+  selo?: ReactNode;
+}) {
   const [confirmar, setConfirmar] = useState(false);
   return (
     <div className={`${className} relative`}>
       <button type="button" onClick={url ? () => setConfirmar(true) : onCapture} className="w-full h-full flex flex-col items-center justify-center gap-1" aria-label={url ? `${label} — remover` : label}>
         {url ? (
-          <img src={url} className="w-full h-full object-cover" alt={label} />
+          <img src={exibir || url} className="w-full h-full object-cover" alt={label} />
         ) : (
           <>
             <Camera size={18} className="text-zinc-500" />
@@ -20,6 +26,7 @@ export function FotoSlotProtegido({
           </>
         )}
       </button>
+      {url && !confirmar && selo}
       {url && confirmar && (
         <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center gap-1.5 p-1.5">
           <span className="text-[10px] font-black text-white text-center leading-tight">Remover esta foto?</span>

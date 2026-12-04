@@ -2,6 +2,7 @@
 // (o mesmo da ficha do site — tela, impressão e PDF). Aqui fica só o que é do app: encolher
 // as fotos antes (rápido no celular, funciona offline) e baixar/compartilhar.
 import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
+import { resolverFotoParaFicha } from "@/lib/fotosEnvio";
 import { htmlFichaOS, gerarBlobFichaOS as gerarBlobLib, normalizarAtividades, type OSParaFicha, type AtividadeFicha } from "@/lib/fichaOS";
 
 export type { OSParaFicha };
@@ -59,6 +60,9 @@ export interface FichaComprimida {
 export async function comprimirFotosParaFicha(os: OSParaFicha): Promise<FichaComprimida> {
   const altaResolucao = new Map<string, string>();
   const comprimirEMapear = async (original: string | null | undefined): Promise<string | null | undefined> => {
+    if (!original) return original;
+    // Foto já salva como endereço no Storage: usa a cópia do aparelho (offline) ou baixa.
+    original = await resolverFotoParaFicha(original);
     if (!original) return original;
     const pequena = await encolherFotoBase64(original);
     // Só mapeia quando a foto realmente foi encolhida — já pequena o bastante, pequena ===

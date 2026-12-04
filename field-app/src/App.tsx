@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { HashRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/components/auth-context";
-import { OfflineProvider } from "@/components/offline-provider";
+import { OfflineProvider, useOffline } from "@/components/offline-provider";
+import { iniciarEnvioFotos } from "@/lib/fotosEnvio";
 import { ToastProvider } from "./ui/primitives/Toast";
 import { AppShell } from "./ui/primitives/AppShell";
 import { LoginScreen } from "./screens/LoginScreen";
@@ -60,6 +61,14 @@ function RotaProtegida({ path, children }: { path: string; children: React.React
   return <>{children}</>;
 }
 
+// Fila de envio das fotos (lib/fotosEnvio.ts): roda em qualquer tela enquanto o app está
+// aberto e retoma sozinha ao reabrir / quando a internet volta.
+function MotorEnvioFotos() {
+  const { isOnline } = useOffline();
+  useEffect(() => { iniciarEnvioFotos(isOnline); }, [isOnline]);
+  return null;
+}
+
 function Conteudo() {
   const { user, loading } = useAuth();
   useRastrearRota();
@@ -76,6 +85,7 @@ function Conteudo() {
 
   return (
     <AppShell>
+      <MotorEnvioFotos />
       <Routes>
         <Route path="/" element={<Navigate to={lerUltimaRota()} replace />} />
         <Route path="/menu" element={<MenuScreen />} />

@@ -20,6 +20,7 @@ import { createClient } from "@/utils/supabase/client";
 import { ConfirmDialog } from "../ui/primitives/ConfirmDialog";
 import { useToast } from "../ui/primitives/Toast";
 import { RascunhosSyncSecao } from "./RascunhosSyncSecao";
+import { FotosEnvioSecao } from "./FotosEnvioSecao";
 import {
   CHAVE_ABRIR_OS_PENDENTE,
   getActionLabel,
@@ -369,6 +370,9 @@ export function SincronizacaoScreen() {
 
       {/* Rascunhos (texto + fotos) e lixeira */}
       <RascunhosSyncSecao />
+
+      {/* Fotos dos registros já salvos (OS) subindo pro servidor */}
+      <FotosEnvioSecao />
 
       {/* Fila */}
       <section className="space-y-2">

@@ -18,7 +18,7 @@ export interface SyncItem {
 
 export class OfflineDB {
   private dbName = 'eunaman_local_db';
-  private dbVersion = 36;
+  private dbVersion = 37;
   private db: IDBDatabase | null = null;
 
   private setupObjectStores(db: IDBDatabase) {
@@ -134,6 +134,12 @@ export class OfflineDB {
     // Situação de cada anexo (salvo local / aguardando / enviando / sincronizado / falha), separada do
     // conteúdo pra contar pendências sem carregar as fotos inteiras.
     if (!db.objectStoreNames.contains('rascunhos_anexos_meta')) db.createObjectStore('rascunhos_anexos_meta', { keyPath: 'id' });
+
+    // Fila de envio das fotos dos registros já salvos (lib/fotosEnvio.ts): cada foto vira um
+    // arquivo no Storage; o registro guarda só o endereço. Conteúdo e situação separados, como
+    // nos rascunhos (contar pendências sem carregar as fotos).
+    if (!db.objectStoreNames.contains('fotos_envio')) db.createObjectStore('fotos_envio', { keyPath: 'id' });
+    if (!db.objectStoreNames.contains('fotos_envio_meta')) db.createObjectStore('fotos_envio_meta', { keyPath: 'id' });
   }
 
   async open(requiredStore?: string): Promise<IDBDatabase> {
