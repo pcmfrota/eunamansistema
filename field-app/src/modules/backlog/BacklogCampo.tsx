@@ -65,7 +65,7 @@ const fmtData = (v?: string | null) => {
 };
 
 const statusDe = (i: any) => String(i.status || "PENDENTE").toUpperCase();
-const ehPendente = (i: any) => statusDe(i) !== "ENCERRADO";
+const ehPendente = (i: any) => !/^(ENCERRAD|CONCLU)/.test(statusDe(i));
 
 function MiniFoto({ src }: { src: string }) {
   const s = useSituacaoFoto(src);
@@ -145,19 +145,23 @@ export default function BacklogCampo({
   colaboradores,
   modoGestao = false,
   onCompletar,
+  itens: itensExternos,
 }: {
   placas: Placa[];
   colaboradores: Colaborador[];
   /** PCM/gestão: mostra "A completar" com o botão de completar no formulário completo. */
   modoGestao?: boolean;
   onCompletar?: (item: any) => void;
+  /** Lista já carregada pela tela de backlog (modo gestão) — fica sempre igual à dela. */
+  itens?: any[];
 }) {
   const { profile, user } = useAuth() as any;
   const { isOnline } = useOffline();
   const toast = useToast();
   const userId: string | null = user?.id || profile?.id || null;
 
-  const [items, setItems] = useState<any[]>([]);
+  const [itemsProprios, setItems] = useState<any[]>([]);
+  const items = itensExternos ?? itemsProprios;
   const [atualizando, setAtualizando] = useState(false);
   const [modulo, setModulo] = useState("");
   const [busca, setBusca] = useState("");

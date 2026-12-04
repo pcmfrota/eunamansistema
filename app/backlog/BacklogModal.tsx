@@ -436,6 +436,8 @@ export default function BacklogModal({
       return str.slice(0, 16);
     }
     // Fallback com Date
+    // Só a data (coluna date do banco): é dia local, não meia-noite UTC (virava 21:00 do dia anterior).
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return `${str}T00:00`;
     const dt = new Date(str);
     if (!isNaN(dt.getTime())) {
       const pad = (n: number) => String(n).padStart(2, '0');
@@ -537,7 +539,7 @@ export default function BacklogModal({
 
           // Salva cópia atualizada no banco local (não-crítico)
           try {
-            await localDb.put('backlog', res.data || form)
+            await localDb.put('backlog', (Array.isArray(res.data) ? res.data[0] : res.data) || form)
           } catch (cacheErr) {
             console.warn('[Cache] Falha ao atualizar IndexedDB:', cacheErr)
           }

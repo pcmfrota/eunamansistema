@@ -576,7 +576,7 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
       ) : view === 'Dashboard' ? (
         <BacklogDashboard items={items} placas={localPlacas} calendario={calendario} onEdit={handleEdit} onDelete={handleDelete} />
       ) : view === 'Campo' ? (
-        <BacklogCampo placas={localPlacas} colaboradores={localColaboradores} modoGestao onCompletar={handleEdit} />
+        <BacklogCampo placas={localPlacas} colaboradores={localColaboradores} modoGestao onCompletar={handleEdit} itens={items} />
       ) : view === 'Solicitacoes' ? (
         <BacklogSolicitacoesExclusao requests={solicitacoes} loading={solicitacoesLoading} onRefresh={loadSolicitacoes} />
       ) : (
