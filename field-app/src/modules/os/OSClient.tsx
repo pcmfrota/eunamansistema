@@ -36,6 +36,8 @@ import { guardarFotoParaEnvio, useSituacaoFoto, type ContextoFoto } from "@/lib/
 import { opcoesMecanicos, valorMecanico, resolverMecanico, idMecanicoPorNome, type Colaborador } from "@/lib/colaboradores";
 import { ControleTempoEtapa, ResumoTemposOS, SeloStatus, resumoEtapa } from "./TempoEtapa";
 import { statusAtividade } from "@/lib/tempoAtividades";
+import { TIPOS_MANUTENCAO, MOTIVO_PREVENTIVA, classeDoTipo, normalizarMotivos } from "@/lib/tipoManutencao";
+import { EscolhaTipoOS } from "./EscolhaTipoOS";
 import {
   criarOrdemServico,
   atualizarOrdemServico,
@@ -251,6 +253,8 @@ function blankForm() {
     foto_horimetro: "",
     foto_km: "",
     descricoes_atividade: [blankDescricaoAtividade()] as DescricaoAtividadeForm[],
+    /** PREVENTIVA | CORRETIVA PROGRAMADA | CORRETIVA EMERGENCIAL (lib/tipoManutencao.ts). */
+    tipo_manutencao: "" as string,
     motivo: "",
     observacoes: "",
     cargos: blankCargos(),
@@ -336,6 +340,13 @@ export default function OSClient({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(blankForm());
+  // OS nova: antes do formulário, a escolha do tipo de manutenção + motivo.
+  const [escolhaInicial, setEscolhaInicial] = useState(false);
+  // Motivos sem repetição (" BASE TEMPO" e "BASE TEMPO" eram dois itens), sempre com BASE TEMPO.
+  const listaMotivos = useMemo(
+    () => normalizarMotivos([...(motivos.length ? motivos : MOTIVOS_FALLBACK), MOTIVO_PREVENTIVA]),
+    [motivos]
+  );
   const [salvando, setSalvando] = useState(false);
   // Qual cargo de "Aprovações" está com os campos abertos agora — as linhas começam
   // suspensas (só o nome do papel) e só abrem nome/matrícula/assinatura ao tocar.
@@ -649,6 +660,7 @@ export default function OSClient({
     setChaveRascunho(r.chave);
     setDescricaoExpandida(indexPrimeiraDescricaoIncompleta(descricoes.length ? descricoes : [blankDescricaoAtividade()]));
     rascunhoRestauradoRef.current = true;
+    setEscolhaInicial(false);
     setSheetOpen(true);
     if (r.daNuvem && contemFotoDeOutroAparelho(r.dados)) {
       toast.show("Rascunho de outro aparelho: as fotos ficaram no aparelho onde foram tiradas.", "info");
@@ -716,6 +728,7 @@ export default function OSClient({
     setForm(novoForm);
     setCargoExpandido(null);
     setDescricaoExpandida(indexPrimeiraDescricaoIncompleta(novoForm.descricoes_atividade));
+    setEscolhaInicial(true);
     setSheetOpen(true);
   };
 
@@ -729,6 +742,7 @@ export default function OSClient({
     }
     setChaveRascunho(`edit:${o.id}`);
     setEditingId(o.id);
+    setEscolhaInicial(false);
     setCargoExpandido(null);
     let fotosExtra: any = {};
     if (isOnline && !String(o.id).startsWith("temp_")) {
@@ -795,7 +809,8 @@ export default function OSClient({
       foto_horimetro: fotosExtra.foto_horimetro || o.foto_horimetro || "",
       foto_km: fotosExtra.foto_km || o.foto_km || "",
       descricoes_atividade: descricoesSalvas,
-      motivo: o.motivo || "",
+      tipo_manutencao: o.tipo_manutencao || "",
+      motivo: String(o.motivo || "").trim(),
       observacoes: o.observacoes || "",
       cargos: cargosSalvos,
       cargosPulados: cargosPuladosSalvos,
@@ -1067,6 +1082,7 @@ export default function OSClient({
             data: d.data || null,
           }))
       ),
+      tipo_manutencao: f.tipo_manutencao,
       motivo: f.motivo,
       observacoes: f.observacoes,
       horario_parada: f.horario_parada,
@@ -1139,6 +1155,10 @@ export default function OSClient({
   };
 
   const handleSalvar = async () => {
+    if (!editingId && !form.tipo_manutencao) {
+      toast.show("Escolha o tipo de manutenção da OS.", "error");
+      return;
+    }
     if (!form.equipamento_id || !form.horario_parada || !form.data_abertura || !temDescricaoPreenchida) {
       toast.show("Preencha Placa, Horário da Parada, Início da Manutenção e ao menos uma Descrição.", "error");
       return;
@@ -1190,6 +1210,7 @@ export default function OSClient({
         const updated = {
           ...current,
           ...fields,
+          ...(classeDoTipo(fields.tipo_manutencao) ? { classe: classeDoTipo(fields.tipo_manutencao) } : { tipo_manutencao: current?.tipo_manutencao ?? null }),
           descricoes_atividade: parseDescricoesAtividadeJSON(fields.descricoes_atividade),
           mecanicos: mecanicosArray,
           _isPendingSync: true,
@@ -1209,7 +1230,7 @@ export default function OSClient({
           numero_os: tempNum,
           ...fields,
           descricoes_atividade: parseDescricoesAtividadeJSON(fields.descricoes_atividade),
-          classe: "CORRETIVA",
+          classe: classeDoTipo(fields.tipo_manutencao) || "CORRETIVA",
           foi_enviado_reserva: false,
           mecanicos: mecanicosArray,
           aprovado: false,
@@ -1525,7 +1546,16 @@ export default function OSClient({
       )}
 
       {/* ─── FORMULÁRIO ─── */}
-      <BottomSheet open={sheetOpen} onClose={fecharFormulario} title={editingId ? "Editar OS" : "Nova OS"} fullHeight>
+      <BottomSheet open={sheetOpen} onClose={fecharFormulario} title={editingId ? "Editar OS" : escolhaInicial ? "Nova OS · Tipo de manutenção" : "Nova OS"} fullHeight>
+        {escolhaInicial && !editingId ? (
+          <EscolhaTipoOS
+            tipo={form.tipo_manutencao}
+            motivo={form.motivo}
+            motivos={listaMotivos}
+            onEscolher={(tipo, motivo) => setForm((p) => ({ ...p, tipo_manutencao: tipo, motivo }))}
+            onContinuar={() => setEscolhaInicial(false)}
+          />
+        ) : (
         <div className="space-y-4 pb-4">
           <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800">
             <IndicadorRascunho estado={formSujo || protecaoRascunho.statusSync === "conflito" ? estadoRascunho : "ocioso"} ultimoSalvo={ultimoSalvo} online={isOnline} onTentarDeNovo={() => void salvarRascunhoAgora()} protecao={protecaoRascunho} />
@@ -1817,15 +1847,40 @@ export default function OSClient({
           </div>
 
           <div>
-            <label className={labelCls}>Motivo{obrigFechar}</label>
-            <select value={form.motivo} onChange={(e) => setForm((p) => ({ ...p, motivo: e.target.value }))} className={inputCls}>
+            <label className={labelCls}>Tipo de manutenção{editingId ? "" : " *"}</label>
+            <select
+              value={form.tipo_manutencao}
+              onChange={(e) => {
+                const tipo = e.target.value;
+                setForm((p) => ({
+                  ...p,
+                  tipo_manutencao: tipo,
+                  // Preventiva = BASE TEMPO; saindo dela, o motivo volta a ser escolhido.
+                  motivo: tipo === "PREVENTIVA" ? MOTIVO_PREVENTIVA : p.tipo_manutencao === "PREVENTIVA" ? "" : p.motivo,
+                }));
+              }}
+              className={inputCls}
+            >
+              <option value="">{editingId ? "Não informado" : "Selecione..."}</option>
+              {TIPOS_MANUTENCAO.map((t) => (
+                <option key={t.valor} value={t.valor}>{t.rotulo}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className={labelCls}>Motivo{obrigFechar}{form.tipo_manutencao === "PREVENTIVA" ? " · automático na preventiva" : ""}</label>
+            <select
+              value={form.motivo}
+              disabled={form.tipo_manutencao === "PREVENTIVA"}
+              onChange={(e) => setForm((p) => ({ ...p, motivo: e.target.value }))}
+              className={`${inputCls} disabled:opacity-70`}
+            >
               <option value="">Selecione...</option>
-              {motivos.map((m) => (
+              {listaMotivos.map((m) => (
                 <option key={m} value={m}>{m}</option>
               ))}
-              {motivos.length === 0 && MOTIVOS_FALLBACK.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
+              {form.motivo && !listaMotivos.includes(form.motivo) && <option value={form.motivo}>{form.motivo}</option>}
             </select>
           </div>
 
@@ -1976,6 +2031,7 @@ export default function OSClient({
             {salvando ? "Salvando..." : editingId ? "Salvar Alterações" : "Abrir OS"}
           </button>
         </div>
+        )}
       </BottomSheet>
 
       {fichaBusyMsg && (

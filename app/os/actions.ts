@@ -7,6 +7,7 @@ import { createClient } from '@/utils/supabase/server'
 import { getUserFilial } from '@/utils/filial'
 import { getCurrentLocalDatetime } from '@/src/utils/dateUtils'
 import { notificarPapeis } from '@/lib/notificacoes'
+import { ehTipoManutencao } from '@/lib/tipoManutencao'
 
 const parseFormData = (formData: FormData): OSInsert => ({
   equipamento_id: formData.get('equipamento_id') as string,
@@ -22,6 +23,9 @@ const parseFormData = (formData: FormData): OSInsert => ({
   operacao_tipo: formData.get('operacao_tipo') as string,
   local: formData.get('local') as string,
   classe: formData.get('classe') as string || 'CORRETIVA',
+  // Tipo de manutenção (lib/tipoManutencao.ts): só entra quando o formulário mandou, pra
+  // edição feita sem o campo não apagar o que veio do app.
+  ...(formData.has('tipo_manutencao') ? { tipo_manutencao: ehTipoManutencao(formData.get('tipo_manutencao')) ? (formData.get('tipo_manutencao') as string) : null } : {}),
   foi_enviado_reserva: formData.get('foi_enviado_reserva') === 'on',
   descricao: formData.get('descricao') as string,
   motivo: formData.get('motivo') as string,

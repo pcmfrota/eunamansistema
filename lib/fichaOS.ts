@@ -9,6 +9,7 @@
 
 import { fmtDuracao, resumoTempos, statusAtividade, tempoAtividade, dataLocal, ROTULO_STATUS } from "./tempoAtividades";
 import { htmlAssinaturasFicha, canvasParaPdfA4, type CargoDadoFicha } from "./fichaAssinaturas";
+import { rotuloTipoManutencao } from "./tipoManutencao";
 
 export type AtividadeFicha = {
   descricao?: string | null;
@@ -40,6 +41,7 @@ export type OSParaFicha = {
   operacao_tipo?: string | null;
   local?: string | null;
   classe?: string | null;
+  tipo_manutencao?: string | null;
   foi_enviado_reserva?: boolean | null;
   qual_reserva?: string | null;
   horas_reserva_chegou?: string | null;
@@ -297,7 +299,7 @@ export function htmlPaginasFichaOS(os: OSParaFicha, opt: OpcoesFicha = {}): { pr
     <div style="border-bottom:1px solid #111;">
       ${secao("04. Classificação da Manutenção")}
       ${linhaCampos(
-        campo("Tipo", esc(os.classe || "CORRETIVA"), { negrito: true }),
+        campo("Tipo", esc(rotuloTipoManutencao(os.tipo_manutencao, os.classe)), { negrito: true }),
         campo("Sistema", esc(os.sistema || "—")),
         campo("Sub-sistema", esc(os.sub_sistema || "—")),
         campo("Componente", esc(os.componente || "—")),

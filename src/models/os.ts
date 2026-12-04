@@ -31,6 +31,7 @@ export interface OS {
   operacao_tipo?: string | null;
   local?: string | null;
   classe: 'CORRETIVA' | 'PREVENTIVA' | 'PREDITIVA' | string;
+  tipo_manutencao?: string | null;
   foi_enviado_reserva: boolean;
   descricao: string;
   descricoes_atividade?: DescricaoAtividade[] | null;

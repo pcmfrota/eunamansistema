@@ -123,7 +123,7 @@ const syncTasks: Record<
       .select(`
         id, numero_os, placa, modulo, status, data_abertura, data_fechamento,
         horas_manutencao, descricao, horimetro, km,
-        operacao_tipo, local, classe,
+        operacao_tipo, local, classe, tipo_manutencao,
         foi_enviado_reserva, motivo, sistema, sub_sistema, componente,
         observacoes, horario_parada, equipamento_id, qual_reserva, horas_reserva_chegou,
         mecanicos,

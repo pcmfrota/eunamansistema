@@ -23,6 +23,7 @@ import OSFichaModal, { type OSFichaData } from "./OSFicha";
 import { CheckboxMultiSelect } from "@/components/checkbox-multi-select";
 import { PremiumLoader } from "@/components/premium-loader";
 import React from "react";
+import { rotuloTipoOuVazio } from "@/lib/tipoManutencao";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 type OS = {
@@ -1004,7 +1005,7 @@ export default function ControleOSClient({
         "Horas no Período": hNoPeriodo > 0 ? hNoPeriodo : "",
         "Descrição": o.descricao || "", "Motivo": o.motivo || "",
         "Sistema": o.sistema || "", "Sub-Sistema": o.sub_sistema || "", "Operação (Tipo)": o.operacao_tipo || "",
-        "Local": o.local || "", "Classe": o.classe || "", "Reserva": o.foi_enviado_reserva ? "SIM" : "NÃO",
+        "Local": o.local || "", "Classe": o.classe || "", "Tipo de manutenção": rotuloTipoOuVazio((o as any).tipo_manutencao), "Reserva": o.foi_enviado_reserva ? "SIM" : "NÃO",
         "Horímetro": o.horimetro ?? "", "Observações": o.observacoes || ""
       };
     });

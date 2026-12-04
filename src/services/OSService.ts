@@ -23,6 +23,7 @@ export const OSSchema = z.object({
   operacao_tipo: z.string().optional().nullable(),
   local: z.string().optional().nullable(),
   classe: z.string().default('CORRETIVA'),
+  tipo_manutencao: z.string().optional().nullable(),
   foi_enviado_reserva: z.boolean().default(false),
   descricao: z.string().optional().nullable().default('Importação via Planilha'),
   // Etapas: .passthrough() mantém campos novos (mecanico_id, backlog_id...) — antes o zod os descartava.

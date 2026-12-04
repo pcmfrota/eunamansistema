@@ -162,6 +162,7 @@ import { pendenciasFechamentoOS, mensagemPendencias, fechandoOS } from "@/lib/os
 import { salvarRascunho, melhorRascunho, descartarRascunho, concluirRascunho, useProtecaoRascunho, estadoDaSync, idDispositivo, listarRascunhosLocais, lerRascunhosNuvem, limparMarcadoresFoto, type EstadoSalvamento, type Rascunho } from "@/lib/rascunhos";
 import EtapasAtividade, { etapasIniciais, resumoEtapas, type EtapaAtividade } from "./EtapasAtividade";
 import { localDb, serializeFormData } from "@/lib/offline-db";
+import { TIPOS_MANUTENCAO, MOTIVO_PREVENTIVA, classeDoTipo, ehTipoManutencao } from "@/lib/tipoManutencao";
 
 type OS = {
   id: string;
@@ -180,6 +181,7 @@ type OS = {
   operacao_tipo: string | null;
   local: string | null;
   classe: string | null;
+  tipo_manutencao?: string | null;
   foi_enviado_reserva: boolean | null;
   motivo: string | null;
   sistema: string | null;
@@ -1104,6 +1106,7 @@ export default function OSFormModal({
             operacao_tipo: fd.get("operacao_tipo") as string,
             local: fd.get("local") as string,
             classe: fd.get("classe") as string || "CORRETIVA",
+            tipo_manutencao: ehTipoManutencao(fd.get("tipo_manutencao")) ? (fd.get("tipo_manutencao") as string) : null,
             foi_enviado_reserva: fd.get("foi_enviado_reserva") === "on",
             motivo: fd.get("motivo") as string,
             sistema: sistema,
@@ -1357,6 +1360,26 @@ export default function OSFormModal({
           {/* Tipo de Manutenção + Reserva — só Escritório (Web) */}
           <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 items-center ${isAndroidApp ? "hidden" : ""}`}>
             <Field label="Tipo de Manutenção">
+              <select
+                name="tipo_manutencao"
+                defaultValue={initialData?.tipo_manutencao || ""}
+                onChange={(e) => {
+                  // A classe acompanha o tipo (PREVENTIVA / CORRETIVA), mesma regra do app.
+                  const classe = classeDoTipo(e.target.value);
+                  const el = e.currentTarget.form?.querySelector('[name="classe"]') as HTMLSelectElement | null;
+                  if (classe && el) el.value = classe;
+                  const mot = e.currentTarget.form?.querySelector('[name="motivo"]') as HTMLSelectElement | HTMLInputElement | null;
+                  if (e.target.value === "PREVENTIVA" && mot) mot.value = MOTIVO_PREVENTIVA;
+                }}
+                className={I}
+              >
+                <option value="">Não informado</option>
+                {TIPOS_MANUTENCAO.map((t) => (
+                  <option key={t.valor} value={t.valor}>{t.rotulo}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Classe">
               <select name="classe" defaultValue={initialData?.classe || "CORRETIVA"} className={I}>
                 <option value="CORRETIVA">CORRETIVA</option>
                 <option value="PREVENTIVA">PREVENTIVA</option>

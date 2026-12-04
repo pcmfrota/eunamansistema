@@ -12,6 +12,7 @@ import { createClient } from '@/utils/supabase/client';
 import { OSService } from '@/src/services/OSService';
 import { OSInsert, OSUpdate, DescricaoAtividade } from '@/src/models/os';
 import { getCurrentLocalDatetime } from '@/src/utils/dateUtils';
+import { classeDoTipo, ehTipoManutencao } from '@/lib/tipoManutencao';
 
 // Resumo concatenado dos blocos de descricoes_atividade — mantém a coluna legada `descricao`
 // (texto livre) coerente com o que o site/listagens ainda leem, mesmo vindo do novo formulário
@@ -46,10 +47,10 @@ const parseFormData = (formData: FormData): OSInsert => {
   foto_km: (formData.get('foto_km') as string) || null,
   operacao_tipo: formData.get('operacao_tipo') as string,
   local: formData.get('local') as string,
-  // Classificação (Tipo de Manutenção/Reserva/Sistema-Sub-Sistema-Componente) é só
-  // Escritório (Web) — o próprio NovoModal.tsx original já esconde esses campos quando
-  // rodando dentro do app Android (`isAndroidApp`), então aqui nem existem no formulário.
-  classe: 'CORRETIVA',
+  // Reserva/Sistema-Sub-Sistema-Componente são só Escritório (Web). O tipo de manutenção é
+  // escolhido ao abrir a OS nova (lib/tipoManutencao.ts) e a classe sai dele.
+  classe: classeDoTipo(formData.get('tipo_manutencao')) || 'CORRETIVA',
+  tipo_manutencao: ehTipoManutencao(formData.get('tipo_manutencao')) ? (formData.get('tipo_manutencao') as string) : null,
   foi_enviado_reserva: false,
   descricao: descricaoLegado,
   descricoes_atividade: descricoesAtividade,
@@ -206,6 +207,14 @@ export async function atualizarOrdemServico(id: string, formData: FormData) {
     // Edição NUNCA troca o número da OS (parseFormData manda "" e o serviço gerava um número
     // novo a cada edição — quebrava o vínculo backlog.os = numero_os e o histórico).
     delete (data as any).numero_os;
+    // Campos que o app não tem no formulário (classificação do Escritório) não podem ser
+    // sobrescritos na edição — antes voltavam pra CORRETIVA/null a cada edição pelo app.
+    // Classe/tipo só mudam quando a OS tem tipo de manutenção escolhido.
+    for (const k of ['sistema', 'sub_sistema', 'componente', 'qual_reserva', 'horas_reserva_chegou', 'foi_enviado_reserva']) delete (data as any)[k];
+    if (!data.tipo_manutencao) {
+      delete (data as any).classe;
+      delete (data as any).tipo_manutencao;
+    }
     data.mecanicos = extractMecanicos(formData);
     // Mecânicos pelo ID do cadastro central (colaboradores); só quando o formulário mandou.
     if (formData.has("mecanicos_ids")) (data as any).mecanicos_ids = extractMecanicosIds(formData);

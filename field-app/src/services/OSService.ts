@@ -28,6 +28,7 @@ const OSSchema = z.object({
   operacao_tipo: z.string().optional().nullable(),
   local: z.string().optional().nullable(),
   classe: z.string().default('CORRETIVA'),
+  tipo_manutencao: z.string().optional().nullable(),
   foi_enviado_reserva: z.boolean().default(false),
   // .transform(v => v ?? ...) em vez de .nullable().default(...) (como no app principal):
   // .default() só entra em ação pra undefined, não pra null — então o tipo de saída real
