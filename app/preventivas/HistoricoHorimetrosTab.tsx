@@ -5,6 +5,15 @@ import { History, Search, RefreshCcw, User, Clock, Database, ArrowRight } from '
 import { getHistoricoHorimetros } from './actions'
 import { PremiumLoader } from '@/components/premium-loader'
 import { CheckboxMultiSelect } from '@/components/checkbox-multi-select'
+import { intervaloOperacional } from '@/lib/calendario-suzano'
+import { useCalendarioSuzano } from '@/lib/useCalendarioSuzano'
+
+/** Dia da leitura: a data informada; nas antigas, o dia local em que foi registrada. */
+function diaDoRegistro(r: { data_referencia?: string | null; atualizado_em: string }): string {
+  if (r.data_referencia) return String(r.data_referencia).slice(0, 10)
+  const d = new Date(r.atualizado_em)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 type HistoricoItem = {
   id: string
@@ -48,6 +57,9 @@ export default function HistoricoHorimetrosTab() {
   const [search, setSearch] = useState('')
   // Multi-seleção — vazio = sem filtro (mostra tudo), igual ao padrão do Dashboard.
   const [origemFilter, setOrigemFilter] = useState<string[]>([])
+  // Período pelo calendário Suzano (RF'XX); sem RF cadastrado, mês civil.
+  const calendario = useCalendarioSuzano()
+  const [periodoFilter, setPeriodoFilter] = useState<string[]>([])
 
   const load = async () => {
     setLoading(true)
@@ -68,9 +80,26 @@ export default function HistoricoHorimetrosTab() {
     load()
   }, [])
 
+  const periodoDe = useMemo(() => {
+    const cache = new Map<string, { rotulo: string; inicio: string }>()
+    return (r: HistoricoItem) => {
+      const dia = diaDoRegistro(r)
+      let p = cache.get(dia)
+      if (!p) { const i = intervaloOperacional(dia, calendario); p = { rotulo: i.rotulo, inicio: i.inicio }; cache.set(dia, p) }
+      return p
+    }
+  }, [calendario])
+
+  const periodoOptions = useMemo(() => {
+    const vistos = new Map<string, string>()
+    for (const r of registros) { const p = periodoDe(r); if (!vistos.has(p.rotulo)) vistos.set(p.rotulo, p.inicio) }
+    return Array.from(vistos.entries()).sort((a, b) => b[1].localeCompare(a[1])).map(([rotulo]) => rotulo)
+  }, [registros, periodoDe])
+
   const filtrados = useMemo(() => {
     const q = search.toLowerCase().trim()
     return registros.filter(r => {
+      if (periodoFilter.length > 0 && !periodoFilter.includes(periodoDe(r).rotulo)) return false
       const matchOrigem = origemFilter.length === 0 || origemFilter.includes(r.origem)
       const matchBusca = !q ||
         r.placa?.toLowerCase().includes(q) ||
@@ -78,7 +107,7 @@ export default function HistoricoHorimetrosTab() {
         r.tipo?.toLowerCase().includes(q)
       return matchOrigem && matchBusca
     })
-  }, [registros, search, origemFilter])
+  }, [registros, search, origemFilter, periodoFilter, periodoDe])
 
   if (errorMsg) {
     return (
@@ -123,6 +152,12 @@ export default function HistoricoHorimetrosTab() {
             { value: 'LANCAMENTO_CALENDARIO', label: 'Lançado no calendário' },
           ]}
           placeholder="Todas as Origens"
+        />
+        <CheckboxMultiSelect
+          values={periodoFilter}
+          onChange={setPeriodoFilter}
+          options={periodoOptions.map(p => ({ value: p, label: p }))}
+          placeholder="Todos os Períodos (RF)"
         />
         <span className="text-xs text-text-muted">{filtrados.length} registro{filtrados.length !== 1 ? 's' : ''}</span>
       </div>

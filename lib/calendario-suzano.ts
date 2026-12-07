@@ -44,3 +44,46 @@ export function mesAnoOperacional(dataISO: string | null | undefined, calendario
   if (isNaN(d.getTime())) return { mes: '', ano: '' }
   return { mes: MONTHS_PT[d.getMonth()], ano: String(d.getFullYear()) }
 }
+
+/** "RF'12/2026" a partir de um período Suzano. */
+export function rotuloRF(p: PeriodoSuzano): string {
+  return `RF'${String(Number(p.mes)).padStart(2, '0')}/${p.ano}`
+}
+
+/** Soma dias a uma data ISO (YYYY-MM-DD), sem depender do fuso da máquina. */
+export function somarDiasISO(dataISO: string, dias: number): string {
+  const d = new Date(dataISO.slice(0, 10) + 'T00:00:00Z')
+  d.setUTCDate(d.getUTCDate() + dias)
+  return d.toISOString().slice(0, 10)
+}
+
+export type IntervaloOperacional = {
+  inicio: string
+  fim: string
+  /** "RF'12/2026" ou, sem período cadastrado, "Dezembro/2026". */
+  rotulo: string
+  periodo: PeriodoSuzano | null
+}
+
+/**
+ * Intervalo operacional que contém a data: o período Suzano (RF) quando cadastrado; senão o
+ * mês civil, recortado para não invadir períodos vizinhos já cadastrados.
+ */
+export function intervaloOperacional(dataISO: string, calendario: PeriodoSuzano[] | null | undefined): IntervaloOperacional {
+  const data = dataISO.slice(0, 10)
+  const cal = Array.isArray(calendario) ? calendario : []
+  const periodo = findPeriodoSuzano(data, cal)
+  if (periodo) {
+    return { inicio: String(periodo.data_inicio).slice(0, 10), fim: String(periodo.data_fim).slice(0, 10), rotulo: rotuloRF(periodo), periodo }
+  }
+  const [y, m] = data.split('-').map(Number)
+  let inicio = `${y}-${String(m).padStart(2, '0')}-01`
+  let fim = somarDiasISO(m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`, -1)
+  for (const p of cal) {
+    const pi = String(p.data_inicio).slice(0, 10), pf = String(p.data_fim).slice(0, 10)
+    if (pf >= inicio && pf < data) inicio = somarDiasISO(pf, 1)
+    if (pi <= fim && pi > data) fim = somarDiasISO(pi, -1)
+  }
+  const nome = MONTHS_PT[m - 1] || ''
+  return { inicio, fim, rotulo: `${nome.charAt(0).toUpperCase()}${nome.slice(1)}/${y}`, periodo: null }
+}

@@ -2,6 +2,20 @@
 import { useState, useMemo } from 'react'
 import { X, Filter, TrendingUp, TrendingDown } from 'lucide-react'
 import { CheckboxMultiSelect } from '@/components/checkbox-multi-select'
+import { findPeriodoSuzano, rotuloRF, type PeriodoSuzano } from '@/lib/calendario-suzano'
+import { useCalendarioSuzano } from '@/lib/useCalendarioSuzano'
+
+const MESES_CURTOS = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ']
+
+/** Período da data pelo calendário Suzano (RF'XX); sem RF cadastrado, cai no mês civil. */
+function periodoDaData(dataISO: string | null | undefined, calendario: PeriodoSuzano[]): { label: string; sort: string; ano: string } | null {
+  const d = dataISO?.split('T')[0]
+  if (!d) return null
+  const p = findPeriodoSuzano(d, calendario)
+  if (p) return { label: rotuloRF(p), sort: `${p.ano}-${String(Number(p.mes)).padStart(2, '0')}`, ano: String(p.ano) }
+  const [y, m] = d.split('-')
+  return { label: `${MESES_CURTOS[parseInt(m) - 1]}/${y}`, sort: `${y}-${m}`, ano: y }
+}
 
 type Prev = {
   id: string
@@ -223,43 +237,37 @@ export default function DashboardHorimetros({ data, unit = 'h', warnThreshold = 
     Array.from(new Set(data.map(p => p.equipamentos?.placa).filter(Boolean))).sort() as string[],
     [data])
 
+  // Mês e ano seguem o calendário Suzano (RF'XX), não o mês civil.
+  const calendario = useCalendarioSuzano()
+
   const anoOptions = useMemo(() => {
-    const anos = Array.from(new Set(data.map(p => p.data_atualizacao?.substring(0, 4)).filter(Boolean))) as string[]
+    const anos = Array.from(new Set(data.map(p => periodoDaData(p.data_atualizacao, calendario)?.ano).filter(Boolean))) as string[]
     return anos.sort().reverse()
-  }, [data])
+  }, [data, calendario])
 
   const mesOptions = useMemo(() => {
     const seen = new Set<string>()
-    const meses = data.map(p => {
-      const d = p.data_atualizacao?.split('T')[0]
-      if (!d) return null
-      const [y, m] = d.split('-')
-      const mLabel = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'][parseInt(m)-1]
-      return { label: `${mLabel}/${y}`, sort: `${y}-${m}` }
-    }).filter(Boolean) as { label: string; sort: string }[]
+    const meses = data.map(p => periodoDaData(p.data_atualizacao, calendario)).filter(Boolean) as { label: string; sort: string }[]
     return meses
-      .filter(m => { if (seen.has(m.sort)) return false; seen.add(m.sort); return true })
+      .filter(m => { if (seen.has(m.label)) return false; seen.add(m.label); return true })
       .sort((a, b) => b.sort.localeCompare(a.sort))
       .map(m => m.label)
-  }, [data])
+  }, [data, calendario])
 
   // Apply filters
   const filtered = useMemo(() => {
     return data.filter(p => {
       const tipo = p.equipamentos?.tipo || ''
       const placa = p.equipamentos?.placa || ''
-      const dateStr = p.data_atualizacao?.split('T')[0] || ''
-      const [y, m] = dateStr.split('-')
-      const mLabel = m ? ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'][parseInt(m)-1] : ''
-      const mesLabel = mLabel && y ? `${mLabel}/${y}` : ''
+      const per = periodoDaData(p.data_atualizacao, calendario)
 
       if (tipoFilter.length > 0 && !tipoFilter.includes(tipo)) return false
       if (placaFilter.length > 0 && !placaFilter.includes(placa)) return false
-      if (mesFilter.length > 0 && !mesFilter.includes(mesLabel)) return false
-      if (anoFilter.length > 0 && !anoFilter.includes(y)) return false
+      if (mesFilter.length > 0 && !mesFilter.includes(per?.label || '')) return false
+      if (anoFilter.length > 0 && !anoFilter.includes(per?.ano || '')) return false
       return true
     })
-  }, [data, tipoFilter, placaFilter, mesFilter, anoFilter])
+  }, [data, tipoFilter, placaFilter, mesFilter, anoFilter, calendario])
 
   // Group by tipo, sorted so COMBOIO is last (full width)
   const groups = useMemo(() => {
@@ -320,7 +328,7 @@ export default function DashboardHorimetros({ data, unit = 'h', warnThreshold = 
           </span>
           <CheckboxMultiSelect values={tipoFilter} onChange={setTipoFilter} options={tipoOptions.map(t => ({ value: t, label: t }))} placeholder="Tipo" />
           <CheckboxMultiSelect values={placaFilter} onChange={setPlacaFilter} options={placaOptions.map(p => ({ value: p, label: p }))} placeholder="Placa" />
-          <CheckboxMultiSelect values={mesFilter} onChange={setMesFilter} options={mesOptions.map(m => ({ value: m, label: m }))} placeholder="Todos os Meses" />
+          <CheckboxMultiSelect values={mesFilter} onChange={setMesFilter} options={mesOptions.map(m => ({ value: m, label: m }))} placeholder="Todos os Períodos (RF)" />
           <CheckboxMultiSelect values={anoFilter} onChange={setAnoFilter} options={anoOptions.map(a => ({ value: a, label: a }))} placeholder="Todos os Anos" />
           {hasActiveFilter && (
             <button onClick={() => { setTipoFilter([]); setPlacaFilter([]); setMesFilter([]); setAnoFilter([]) }}

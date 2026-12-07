@@ -5,6 +5,8 @@ import { CalendarDays, ChevronLeft, ChevronRight, RefreshCcw, Search } from 'luc
 import { getLeiturasHorimetroKm } from './actions'
 import { inferUnidadeHorimetro } from '@/lib/horimetro-log'
 import EditarLeituraModal, { type LeituraEditavel, type NovaLeitura } from './EditarLeituraModal'
+import { intervaloOperacional, somarDiasISO } from '@/lib/calendario-suzano'
+import { useCalendarioSuzano } from '@/lib/useCalendarioSuzano'
 
 type PrevLinha = {
   id: string
@@ -28,7 +30,6 @@ type Leitura = {
 
 type Celula = { horimetro: number | null; km: number | null; leitura: Leitura; qtd: number }
 
-const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 const DIAS_SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -45,7 +46,11 @@ const fmt = (v: number) => Number(v).toLocaleString('pt-BR', { maximumFractionDi
 export default function CalendarioLeiturasTab({ preventivas, podeEditar = false }: { preventivas: PrevLinha[]; podeEditar?: boolean }) {
   const [editando, setEditando] = useState<LeituraEditavel[] | null>(null)
   const [novaLeitura, setNovaLeitura] = useState<NovaLeitura | null>(null)
-  const [mes, setMes] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
+  // Navega pelos períodos do calendário Suzano (RF), não pelo mês civil: a data de
+  // referência fica dentro do período mostrado.
+  const calendario = useCalendarioSuzano()
+  const [referencia, setReferencia] = useState(() => iso(new Date()))
+  const periodo = useMemo(() => intervaloOperacional(referencia, calendario), [referencia, calendario])
   const [categoria, setCategoria] = useState<'todos' | 'h' | 'km'>('todos')
   const [busca, setBusca] = useState('')
   const [leituras, setLeituras] = useState<Leitura[]>([])
@@ -53,9 +58,13 @@ export default function CalendarioLeiturasTab({ preventivas, podeEditar = false 
   const [erro, setErro] = useState<string | null>(null)
 
   const dias = useMemo(() => {
-    const n = new Date(mes.getFullYear(), mes.getMonth() + 1, 0).getDate()
-    return Array.from({ length: n }, (_, i) => new Date(mes.getFullYear(), mes.getMonth(), i + 1))
-  }, [mes])
+    const lista: Date[] = []
+    for (let k = periodo.inicio; k <= periodo.fim; k = somarDiasISO(k, 1)) {
+      const [y, m, d] = k.split('-').map(Number)
+      lista.push(new Date(y, m - 1, d))
+    }
+    return lista
+  }, [periodo.inicio, periodo.fim])
 
   const carregar = useCallback(async () => {
     setLoading(true)
@@ -143,7 +152,8 @@ export default function CalendarioLeiturasTab({ preventivas, podeEditar = false 
       }))
     if (doDia.length) setEditando(doDia)
   }
-  const mudarMes = (delta: number) => setMes(m => new Date(m.getFullYear(), m.getMonth() + delta, 1))
+  const mudarPeriodo = (delta: number) => setReferencia(delta < 0 ? somarDiasISO(periodo.inicio, -1) : somarDiasISO(periodo.fim, 1))
+  const dataCurta = (k: string) => k.split('-').reverse().slice(0, 2).join('/')
 
   return (
     <div className="flex flex-col gap-3">
@@ -153,9 +163,14 @@ export default function CalendarioLeiturasTab({ preventivas, podeEditar = false 
           <h3 className="font-semibold text-zinc-700 dark:text-zinc-300">Calendário de Leituras — Horímetro e KM por data</h3>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => mudarMes(-1)} className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800" title="Mês anterior"><ChevronLeft size={16} /></button>
-          <span className="min-w-[150px] text-center font-bold text-sm text-zinc-700 dark:text-zinc-200">{MESES[mes.getMonth()]}/{mes.getFullYear()}</span>
-          <button onClick={() => mudarMes(1)} className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800" title="Próximo mês"><ChevronRight size={16} /></button>
+          <button onClick={() => mudarPeriodo(-1)} className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800" title="Período anterior"><ChevronLeft size={16} /></button>
+          <div className="min-w-[170px] text-center leading-tight">
+            <div className="font-bold text-sm text-zinc-700 dark:text-zinc-200">{periodo.rotulo}</div>
+            <div className="text-[10px] font-medium text-zinc-500">
+              {dataCurta(periodo.inicio)} a {dataCurta(periodo.fim)}{periodo.periodo ? ' · Calendário Suzano' : ' · sem RF cadastrado'}
+            </div>
+          </div>
+          <button onClick={() => mudarPeriodo(1)} className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800" title="Próximo período"><ChevronRight size={16} /></button>
           <button onClick={carregar} disabled={loading} className="p-2 rounded-lg text-zinc-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30" title="Atualizar">
             <RefreshCcw size={16} className={loading ? 'animate-spin' : ''} />
           </button>
@@ -175,7 +190,7 @@ export default function CalendarioLeiturasTab({ preventivas, podeEditar = false 
           ))}
         </div>
         <span className="text-xs text-text-muted">
-          {resumo.total} leitura{resumo.total !== 1 ? 's' : ''} no mês · {resumo.atualizadas} de {resumo.placas} placas atualizadas
+          {resumo.total} leitura{resumo.total !== 1 ? 's' : ''} no período · {resumo.atualizadas} de {resumo.placas} placas atualizadas
         </span>
       </div>
 
@@ -192,7 +207,7 @@ export default function CalendarioLeiturasTab({ preventivas, podeEditar = false 
                   const fds = d.getDay() === 0 || d.getDay() === 6
                   return (
                     <th key={k} className={`px-1 py-1 min-w-[68px] text-center border-b border-slate-200 dark:border-slate-800 ${k === hoje ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300' : fds ? 'bg-slate-100 dark:bg-slate-800/60' : ''}`}>
-                      <div className="font-bold">{d.getDate()}</div>
+                      <div className="font-bold">{d.getDate() === 1 || k === periodo.inicio ? dataCurta(k) : d.getDate()}</div>
                       <div className="text-[9px] font-medium opacity-70">{DIAS_SEMANA[d.getDay()]}</div>
                     </th>
                   )
