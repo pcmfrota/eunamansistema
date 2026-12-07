@@ -209,7 +209,8 @@ export default function LavagensClient({ initialLavagens, equipamentos, colabora
 
   const areaOptions = useMemo(() => {
     const s = new Set<string>()
-    equipamentos.forEach(e => { if (e.area) s.add(e.area) })
+    // Malha Viária deixou de existir como módulo/área.
+    equipamentos.forEach(e => { if (e.area && !/^MALHA VI[AÁ]RIA$/i.test(String(e.area).trim())) s.add(e.area) })
     return Array.from(s).sort()
   }, [equipamentos])
 

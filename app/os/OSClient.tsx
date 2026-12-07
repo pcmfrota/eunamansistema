@@ -702,15 +702,15 @@ export default function ControleOSClient({
       "MÓDULO 2",
       "MÓDULO 7",
       "CARREGAMENTO",
-      "RESERVA",
-      "MALHA VIÁRIA"
+      "RESERVA"
     ],
     []
   );
 
   const areasOptions = React.useMemo(() => {
     const s = new Set<string>();
-    equipamentos.forEach(e => { if (e.area) s.add(e.area); });
+    // Malha Viária deixou de existir como módulo/área.
+    equipamentos.forEach(e => { if (e.area && !/^MALHA VI[AÁ]RIA$/i.test(String(e.area).trim())) s.add(e.area); });
     return Array.from(s).sort();
   }, [equipamentos]);
 

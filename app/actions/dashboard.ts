@@ -1018,10 +1018,12 @@ export async function getDashboardData(filtros?: {
         "MÓDULO 2",
         "MÓDULO 7",
         "CARREGAMENTO",
-        "RESERVA",
-        "MALHA VIÁRIA"
+        "RESERVA"
       ],
-      areas: Array.from(new Set(["COLHEITA", "CARREGAMENTO", "BASE", ...areasSet])).sort(),
+      // Malha Viária deixou de existir como módulo/área (só sobra equipamento inativo com ela).
+      areas: Array.from(new Set(["COLHEITA", "CARREGAMENTO", "BASE", ...areasSet]))
+        .filter(a => !/^MALHA VI[AÁ]RIA$/i.test(a.trim()))
+        .sort(),
       statusList: ["Disponível", "Manutenção", "Atenção", "Crítico"],
       // Lista de filiais populada apenas para admin (vazio = usuário comum não vê o filtro de filial)
       filiais: filiaisOpcoes as { id: string; nome: string }[]
