@@ -26,7 +26,7 @@ import ImportProgPrevModal from "./ImportProgPrevModal"
 const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"]
 const MESES_A = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"]
 const ORDINAL = ["","1ª","2ª","3ª","4ª","5ª","6ª"]
-const CATS = ["COMBOIO","MUNCK","PIPA","MULI","MULT","CARREGAMENTO","MALHA VIARIA","OUTROS"]
+const CATS = ["COMBOIO","MUNCK","PIPA","MULI","MULT","CARREGAMENTO","OUTROS"]
 const STATUS_OPT = ["PROGRAMADO","EM ANDAMENTO","CONCLUÍDO","REPROGRAMADO","CANCELADO"]
 const TIPO_OPT   = ["PREVENTIVA","DOCUMENTAÇÃO"]
 const PIE_COLORS = ["#22c55e","#3b82f6","#f59e0b","#ef4444","#8b5cf6"]
