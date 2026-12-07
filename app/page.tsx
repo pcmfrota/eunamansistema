@@ -13,7 +13,6 @@ import {
   FileText, 
   Settings2, 
   Truck, 
-  Database, 
   Droplets, 
   Users, 
   LogOut, 
@@ -122,13 +121,6 @@ const portalItems = [
     desc: "Cadastro geral de caminhões, módulos e especificações.", 
     icon: Truck, 
     color: "from-sky-500 to-blue-600 bg-sky-500/10 text-sky-400 border-sky-500/20" 
-  },
-  { 
-    name: "Base de Dados", 
-    path: "/base-dados", 
-    desc: "Visualização do banco local offline e fila de sincronização.", 
-    icon: Database, 
-    color: "from-slate-500 to-zinc-600 bg-slate-500/10 text-slate-400 border-slate-500/20" 
   },
   { 
     name: "Calendário Suzano", 

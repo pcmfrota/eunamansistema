@@ -106,7 +106,7 @@ export default function LoginPage({
 
         const rolePerm = allPerms.find(p => p.role === finalRole);
         let finalPerms: string[] = [];
-        const allTabs = ['/', '/os', '/preventivas', '/pneus', '/backlog', '/programacao-preventiva', '/base-frotas', '/base-dados', '/calendario', '/lavagens', '/captacao', '/documentos', '/admin/usuarios'];
+        const allTabs = ['/', '/os', '/preventivas', '/pneus', '/backlog', '/programacao-preventiva', '/base-frotas', '/calendario', '/lavagens', '/captacao', '/documentos', '/admin/usuarios'];
         
         if (rolePerm?.allowed_tabs && rolePerm.allowed_tabs.length > 0) {
           finalPerms = rolePerm.allowed_tabs;

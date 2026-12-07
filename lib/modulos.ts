@@ -23,7 +23,6 @@ export const MODULOS_SISTEMA: Modulo[] = [
   { path: '/backlog',                 label: 'Backlog',                   concedivel: true },
   { path: '/programacao-preventiva',  label: 'Prog. Preventiva',          concedivel: true },
   { path: '/base-frotas',             label: 'Base de Frotas',            concedivel: true },
-  { path: '/base-dados',              label: 'Base de Dados',             concedivel: true },
   { path: '/calendario',              label: 'Calendário Suzano',         concedivel: true },
   { path: '/lavagens',                label: 'Controle de Lavagens',      concedivel: true },
   { path: '/lubrificacao',            label: 'Lubrificação',              concedivel: true },
