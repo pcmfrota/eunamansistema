@@ -44,7 +44,7 @@ const COLUNAS = 'id, tipo, titulo, mensagem, link, lida, criado_em, modulo, regi
 const LIMITE = 100
 const DIAS_RETENCAO = 30
 const INTERVALO_BIPE_MS = 2500
-const DURACAO_TOAST_MS = 8000
+const DURACAO_TOAST_MS = 12000
 
 /** Módulos que geram notificação (a ordem é a dos filtros). Novo módulo: só acrescentar aqui e criar o gatilho. */
 export const MODULOS_NOTIFICACAO: { modulo: string; rotulo: string; Icone: typeof Bell; cor: string }[] = [
@@ -330,7 +330,7 @@ function ToastsNotificacoes({ toasts, aviso, onAbrir, onFechar, onFecharAviso, c
   useEffect(() => setMontado(true), [])
   if (!montado || (!toasts.length && !aviso)) return null
   return createPortal(
-    <div className={`${classeRaiz} fixed z-[1000] left-3 right-3 top-3 sm:left-auto sm:right-4 sm:top-auto sm:bottom-4 sm:w-[360px] flex flex-col gap-2 pointer-events-none`}>
+    <div className={`${classeRaiz} fixed z-[1000] left-3 right-3 top-[calc(env(safe-area-inset-top,0px)+40px)] sm:left-auto sm:right-4 sm:top-auto sm:bottom-4 sm:w-[360px] flex flex-col gap-2 pointer-events-none`}>
       {aviso && (
         <div className="pointer-events-auto flex items-start gap-2 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/80 p-3 shadow-lg">
           <ShieldAlert size={18} className="text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
@@ -454,7 +454,7 @@ export function SinoNotificacoes({ className = '' }: { className?: string }) {
 
           {config ? <PainelPreferencias /> : (
             <>
-              <div className="flex gap-1.5 px-3 py-2 overflow-x-auto border-b border-zinc-100 dark:border-zinc-800">
+              <div className="shrink-0 flex gap-1.5 px-3 py-2 overflow-x-auto border-b border-zinc-100 dark:border-zinc-800">
                 <button className={chip(filtro === 'todas')} onClick={() => setFiltro('todas')}>Todas</button>
                 <button className={chip(filtro === 'nao_lidas')} onClick={() => setFiltro('nao_lidas')}>Não lidas</button>
                 {c.modulosPermitidos.filter(m => m.modulo !== '/controladoria-frota' || c.itens.some(n => n.modulo === m.modulo)).map(m => (
