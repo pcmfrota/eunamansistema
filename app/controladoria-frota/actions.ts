@@ -390,6 +390,8 @@ export async function verificarAlertasCnhVencida() {
       titulo: paraAlertar.length === 1 ? "CNH vencida" : `${paraAlertar.length} CNHs vencidas`,
       mensagem: `${nomes} — confira a Controladoria de Gestão de Frota.`,
       link: "/controladoria-frota",
+      modulo: "/controladoria-frota",
+      eventoId: `cnh_vencida:${hoje}:${paraAlertar.map(v => v.id).sort().join(",").slice(0, 200)}`,
     });
 
     await supabase

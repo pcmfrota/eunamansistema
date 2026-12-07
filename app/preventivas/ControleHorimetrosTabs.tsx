@@ -393,6 +393,25 @@ export default function ControleHorimetrosTabs({ data: initialData, isVisitante 
   }, []);
 
   const [tab, setTab] = useState<TabKey>('dashboard-km')
+  // Link de notificação: /preventivas?tab=calendario&placa=X&data=AAAA-MM-DD abre o
+  // Calendário de Leituras no período da data, com a placa filtrada e a célula destacada.
+  const [focoLeitura, setFocoLeitura] = useState<{ placa: string; data: string; n: number } | null>(null)
+  useEffect(() => {
+    const aplicar = (busca: string) => {
+      const p = new URLSearchParams(busca)
+      const t = p.get('tab') as TabKey | null
+      if (t && ['dashboard-km', 'dashboard-pesados', 'pesados', 'leves', 'dashboard-leves', 'calendario', 'historico'].includes(t)) setTab(t)
+      const placa = p.get('placa'), data = p.get('data')
+      if (t === 'calendario' && placa && data) setFocoLeitura({ placa, data, n: Date.now() })
+    }
+    aplicar(window.location.search)
+    const aoAbrir = (e: Event) => {
+      const link = String((e as CustomEvent).detail || '')
+      if (link.startsWith('/preventivas?')) aplicar(link.slice(link.indexOf('?')))
+    }
+    window.addEventListener('eunaman:abrir-registro', aoAbrir)
+    return () => window.removeEventListener('eunaman:abrir-registro', aoAbrir)
+  }, [])
 
   const pesados = preventivas.filter(p => {
     const cat = p.equipamentos?.categoria?.toUpperCase() || ''
@@ -488,7 +507,7 @@ export default function ControleHorimetrosTabs({ data: initialData, isVisitante 
       )}
 
       {tab === 'calendario' && (
-        <CalendarioLeiturasTab preventivas={preventivas} podeEditar={!isVisitante} />
+        <CalendarioLeiturasTab preventivas={preventivas} podeEditar={!isVisitante} foco={focoLeitura} />
       )}
 
       {tab === 'historico' && (

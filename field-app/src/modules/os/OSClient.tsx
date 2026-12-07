@@ -856,7 +856,10 @@ export default function OSClient({
   // ui/primitives/OfflineSyncSheet.tsx) — abre a ficha dessa OS específica assim que ela
   // aparecer na lista local. Roda a cada mudança em `ordens` (não só no mount) porque a
   // lista pode ainda estar carregando/sincronizando no instante exato da navegação.
-  useEffect(() => {
+  // O mesmo pedido também vem do toque numa notificação (App.tsx → useNavegarNotificacao),
+  // e aí a tela de OS pode já estar aberta: o evento "eunaman:abrir-registro" refaz a busca.
+  const abrirOSPendenteRef = useRef<() => void>(() => {});
+  abrirOSPendenteRef.current = () => {
     let pedido: { numero_os: string | null; id: string | null } | null = null;
     try {
       const raw = sessionStorage.getItem(CHAVE_ABRIR_OS_PENDENTE);
@@ -872,8 +875,17 @@ export default function OSClient({
         sessionStorage.removeItem(CHAVE_ABRIR_OS_PENDENTE);
       } catch {}
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  };
+  useEffect(() => {
+    abrirOSPendenteRef.current();
   }, [ordens]);
+  useEffect(() => {
+    const aoAbrir = (e: Event) => {
+      if (String((e as CustomEvent).detail || "").startsWith("/os?")) abrirOSPendenteRef.current();
+    };
+    window.addEventListener("eunaman:abrir-registro", aoAbrir);
+    return () => window.removeEventListener("eunaman:abrir-registro", aoAbrir);
+  }, []);
 
   const onSelecionarPlaca = (equipamentoId: string) => {
     const eq = equipamentos.find((e) => e.id === equipamentoId);

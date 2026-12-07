@@ -267,6 +267,35 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
     setQuickViewItem(item);
   };
 
+  // Abre um backlog direto: ?abrir=ID na URL ou clique numa notificação com a tela já
+  // aberta. Se o item ainda não estiver na lista (lançado agora), recarrega uma vez.
+  const [abrirBacklogId, setAbrirBacklogId] = useState<string | null>(null);
+  const [recarregouParaAbrir, setRecarregouParaAbrir] = useState(false);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("abrir");
+    if (id) setAbrirBacklogId(id);
+    const aoAbrir = (e: Event) => {
+      const m = String((e as CustomEvent).detail || "").match(/^\/backlog\?abrir=([\w-]+)/);
+      if (m) { setRecarregouParaAbrir(false); setAbrirBacklogId(m[1]); }
+    };
+    window.addEventListener("eunaman:abrir-registro", aoAbrir);
+    return () => window.removeEventListener("eunaman:abrir-registro", aoAbrir);
+  }, []);
+  useEffect(() => {
+    if (!abrirBacklogId || items.length === 0) return;
+    const item = items.find(i => i.id === abrirBacklogId);
+    if (item) {
+      setQuickViewItem(item);
+      setAbrirBacklogId(null);
+      return;
+    }
+    if (!recarregouParaAbrir && isOnline) {
+      setRecarregouParaAbrir(true);
+      refreshData();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirBacklogId, items]);
+
   const performDelete = async (idsArray: string[]) => {
     if (isOnline) {
       const res = await deleteBacklogItems(idsArray);

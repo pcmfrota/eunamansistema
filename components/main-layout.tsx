@@ -44,6 +44,7 @@ import { MODULOS_SISTEMA } from "@/lib/modulos";
 import { PremiumLoader } from './premium-loader';
 import AlterarSenhaModal from './AlterarSenhaModal';
 import NotificacoesBell from './NotificacoesBell';
+import { NotificacoesProvider } from './notificacoes/CentralNotificacoes';
 
 const ModernWaterIcon = (props: any) => (
   <svg 
@@ -133,6 +134,12 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [buscaMenu, setBuscaMenu] = useState('');
   const router = useRouter();
+  // Clique numa notificação: vai até a rota do registro. Se a tela já estiver aberta,
+  // o evento avisa a página para abrir o registro sem recarregar.
+  const abrirLinkNotificacao = (link: string) => {
+    router.push(link);
+    setTimeout(() => window.dispatchEvent(new CustomEvent('eunaman:abrir-registro', { detail: link })), 400);
+  };
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -285,6 +292,7 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
   }
 
   return (
+    <NotificacoesProvider navegar={abrirLinkNotificacao}>
     <div className="min-h-screen transition-colors" style={{ backgroundColor: isDark ? "#040e04" : "#f9fafb" }}>
       <div
         className="fixed inset-0 pointer-events-none z-0"
@@ -714,5 +722,6 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
         onClose={() => setIsPasswordModalOpen(false)}
       />
     </div>
+    </NotificacoesProvider>
   );
 }

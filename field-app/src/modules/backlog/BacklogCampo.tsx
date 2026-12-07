@@ -29,6 +29,7 @@ import { BottomSheet } from "../../ui/primitives/BottomSheet";
 import { Card } from "../../ui/primitives/ListRow";
 import { Fab } from "../../ui/primitives/Fab";
 import { useToast } from "../../ui/primitives/Toast";
+import { CHAVE_ABRIR_BACKLOG } from "../../ui/primitives/OfflineSyncSheet";
 import { FotosEvidencia, FotoExpandidaOverlay } from "../../ui/primitives/FotosEvidencia";
 
 /** Origem dos lançamentos feitos pelo mecânico de campo (mesma grafia já usada no backlog). */
@@ -219,6 +220,28 @@ export default function BacklogCampo({
       window.removeEventListener("offline-sync-completed", f);
     };
   }, []);
+
+  // Toque numa notificação de backlog (App.tsx → useNavegarNotificacao): abre a ficha do
+  // item assim que ele estiver na lista (pode chegar só depois do refresh do servidor).
+  const [pedidoAbrir, setPedidoAbrir] = useState<string | null>(() => {
+    try { return sessionStorage.getItem(CHAVE_ABRIR_BACKLOG); } catch { return null; }
+  });
+  useEffect(() => {
+    const aoAbrir = (e: Event) => {
+      if (!String((e as CustomEvent).detail || "").startsWith("/backlog?")) return;
+      try { setPedidoAbrir(sessionStorage.getItem(CHAVE_ABRIR_BACKLOG)); } catch {}
+    };
+    window.addEventListener("eunaman:abrir-registro", aoAbrir);
+    return () => window.removeEventListener("eunaman:abrir-registro", aoAbrir);
+  }, []);
+  useEffect(() => {
+    if (!pedidoAbrir) return;
+    const alvo = items.find((i) => String(i.id) === pedidoAbrir);
+    if (!alvo) return;
+    setFichaItem(alvo);
+    setPedidoAbrir(null);
+    try { sessionStorage.removeItem(CHAVE_ABRIR_BACKLOG); } catch {}
+  }, [pedidoAbrir, items]);
 
   // ── filtros / agrupamento por placa ──
   const placaPorNome = useMemo(() => new Map(placas.map((p) => [String(p.placa).toUpperCase(), p])), [placas]);

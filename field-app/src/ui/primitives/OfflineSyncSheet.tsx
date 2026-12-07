@@ -27,6 +27,8 @@ import { BottomSheet } from "./BottomSheet";
 // toque num item pendente de OS aqui no sheet (ver abrirItemOS abaixo). sessionStorage (não
 // localStorage) porque é um pedido de ação pontual, não um dado persistente de verdade.
 export const CHAVE_ABRIR_OS_PENDENTE = "eunaman_abrir_os_pendente";
+// Pedido de abrir um backlog específico vindo de uma notificação (lido em BacklogCampo/BacklogClient).
+export const CHAVE_ABRIR_BACKLOG = "eunaman_abrir_backlog";
 
 // Rótulos/ícones de item da fila de sincronização — movidos de
 // compat/offline-provider.tsx (Fase 3): são puramente apresentacionais, o

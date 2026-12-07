@@ -669,6 +669,29 @@ export default function ControleOSClient({
     }
   }, [initialOrdens]);
 
+  // Clique numa notificação com esta tela já aberta (ou OS lançada depois da carga da
+  // lista): abre a OS pelo id, buscando no servidor se ainda não estiver aqui.
+  useEffect(() => {
+    const abrirPorId = async (id: string) => {
+      let os: any = ordens.find((o: any) => o.id === id) || initialOrdens.find(o => o.id === id);
+      if (!os) {
+        const { createClient } = await import("@/utils/supabase/client");
+        const { data } = await createClient().from("ordens_servico").select("*").eq("id", id).maybeSingle();
+        os = data;
+      }
+      if (!os) return;
+      setEditingOS(os);
+      preencherFotosOS(os).then(() => setShowModal(true));
+    };
+    const aoAbrir = (e: Event) => {
+      const m = String((e as CustomEvent).detail || "").match(/^\/os\?abrir=([\w-]+)/);
+      if (m) void abrirPorId(m[1]);
+    };
+    window.addEventListener("eunaman:abrir-registro", aoAbrir);
+    return () => window.removeEventListener("eunaman:abrir-registro", aoAbrir);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ordens, initialOrdens]);
+
   // Update when server data changes
   useEffect(() => { setOrdens(initialOrdens); }, [initialOrdens]);
 

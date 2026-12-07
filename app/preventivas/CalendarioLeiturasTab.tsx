@@ -43,7 +43,12 @@ const fmt = (v: number) => Number(v).toLocaleString('pt-BR', { maximumFractionDi
  * de uma). Fonte: historico_horimetros (gravado pelo modal "Atualizar Horímetro e KM" e
  * pelas edições anteriores, que só tinham horímetro).
  */
-export default function CalendarioLeiturasTab({ preventivas, podeEditar = false }: { preventivas: PrevLinha[]; podeEditar?: boolean }) {
+export default function CalendarioLeiturasTab({ preventivas, podeEditar = false, foco = null }: {
+  preventivas: PrevLinha[]
+  podeEditar?: boolean
+  /** Vindo de uma notificação: vai ao período da data, filtra a placa e destaca a célula. */
+  foco?: { placa: string; data: string; n: number } | null
+}) {
   const [editando, setEditando] = useState<LeituraEditavel[] | null>(null)
   const [novaLeitura, setNovaLeitura] = useState<NovaLeitura | null>(null)
   // Navega pelos períodos do calendário Suzano (RF), não pelo mês civil: a data de
@@ -79,6 +84,26 @@ export default function CalendarioLeiturasTab({ preventivas, podeEditar = false 
   }, [dias])
 
   useEffect(() => { carregar() }, [carregar])
+
+  // Foco vindo de notificação: período da data, placa na busca e célula destacada.
+  useEffect(() => {
+    if (!foco) return
+    setReferencia(foco.data)
+    setCategoria('todos')
+    setBusca(foco.placa)
+  }, [foco])
+  useEffect(() => {
+    if (!foco || loading) return
+    const t = setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`[data-celula="${CSS.escape(`${foco.placa}|${foco.data}`)}"]`)
+      if (!el) return
+      el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
+      el.classList.add('ring-4', 'ring-inset', 'ring-amber-400')
+      setTimeout(() => el.classList.remove('ring-4', 'ring-inset', 'ring-amber-400'), 4000)
+    }, 300)
+    return () => clearTimeout(t)
+  }, [foco, loading])
+
   useEffect(() => {
     window.addEventListener('horimetro-leitura-registrada', carregar)
     return () => window.removeEventListener('horimetro-leitura-registrada', carregar)
@@ -237,6 +262,7 @@ export default function CalendarioLeiturasTab({ preventivas, podeEditar = false 
                       : podeEditar ? `${l.placa} — ${k.split('-').reverse().join('/')}\nSem leitura · clique para lançar` : undefined
                     return (
                       <td key={k} title={titulo}
+                        data-celula={`${l.placa}|${k}`}
                         onClick={!podeEditar ? undefined : c ? () => abrirCorrecao(l.placa, k)
                           : () => setNovaLeitura({ preventivaId: l.prevId, placa: l.placa, unidade: l.unidade, data: k })}
                         className={`${podeEditar ? 'cursor-pointer hover:ring-2 hover:ring-inset hover:ring-amber-400 ' : ''}px-1 py-1 text-center align-middle border-b border-slate-100 dark:border-slate-800/70 ${k === hoje ? 'bg-blue-50/60 dark:bg-blue-950/20' : ''} ${c ? 'bg-emerald-50 dark:bg-emerald-900/20' : ''}`}>

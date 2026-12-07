@@ -6,7 +6,6 @@ import { OSInsert, OSUpdate } from '@/src/models/os'
 import { createClient } from '@/utils/supabase/server'
 import { getUserFilial } from '@/utils/filial'
 import { getCurrentLocalDatetime } from '@/src/utils/dateUtils'
-import { notificarPapeis } from '@/lib/notificacoes'
 import { ehTipoManutencao } from '@/lib/tipoManutencao'
 
 const parseFormData = (formData: FormData): OSInsert => ({
@@ -147,18 +146,8 @@ export async function criarOrdemServico(formData: FormData) {
     const result = await OSService.createOS(data)
     revalidatePath('/os')
     revalidatePath('/')
+    // Notificação da nova OS: gatilho trg_notif_ordens_servico no banco (central de notificações).
     if (result.success && result.data) {
-      if (!result.data.aprovado) {
-        const papeis = new Set(['admin']);
-        if (precisaPcm) papeis.add('pcm');
-        if (precisaSupervisor) papeis.add('supervisor_manutencao');
-        await notificarPapeis(Array.from(papeis), {
-          tipo: 'os_pendente_validacao',
-          titulo: 'Nova OS pendente de validação',
-          mensagem: `${userNome} lançou a OS ${result.data.numero_os} na placa ${result.data.placa}.`,
-          link: `/os?abrir=${result.data.id}`,
-        })
-      }
       return result.data
     }
     return result
@@ -252,17 +241,7 @@ export async function atualizarOrdemServico(id: string, formData: FormData) {
       if (result.data.status === 'Fechada') {
         await closeLinkedBacklogs(result.data)
       }
-      if (precisaValidar) {
-        const papeis = new Set(['admin']);
-        if (precisaPcm) papeis.add('pcm');
-        if (precisaSupervisor) papeis.add('supervisor_manutencao');
-        await notificarPapeis(Array.from(papeis), {
-          tipo: 'os_pendente_validacao',
-          titulo: 'OS editada — pendente de validação',
-          mensagem: `${userNome} editou a OS ${result.data.numero_os} na placa ${result.data.placa}.`,
-          link: `/os?abrir=${result.data.id}`,
-        })
-      }
+      // Notificação da edição: gatilho trg_notif_ordens_servico no banco (central de notificações).
       return result.data
     }
     return result

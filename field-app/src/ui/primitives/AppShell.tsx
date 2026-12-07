@@ -4,6 +4,7 @@ import { AppBar } from "./AppBar";
 import { BottomNav } from "./BottomNav";
 import { OfflineStatusBadge } from "./OfflineSyncSheet";
 import { ThemeToggleButton } from "./ThemeControls";
+import { SinoNotificacoes } from "@/components/notificacoes/CentralNotificacoes";
 
 const ROUTE_TITLES: Record<string, string> = {
   "/menu": "EUNAMAN Campo",
@@ -28,7 +29,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-50 flex flex-col">
-      <AppBar title={title} showBack={showBack} right={<><ThemeToggleButton /><OfflineStatusBadge /></>} />
+      <AppBar title={title} showBack={showBack} right={<><span className="tema-web contents"><SinoNotificacoes className="mr-1" /></span><ThemeToggleButton /><OfflineStatusBadge /></>} />
       <main
         className="flex-1 overflow-y-auto"
         style={{ paddingBottom: "calc(var(--nav-bar-height) + var(--safe-bottom))" }}

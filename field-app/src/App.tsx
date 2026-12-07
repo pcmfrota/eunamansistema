@@ -1,5 +1,24 @@
 import { useEffect } from "react";
-import { HashRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { HashRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { NotificacoesProvider } from "@/components/notificacoes/CentralNotificacoes";
+import { CHAVE_ABRIR_OS_PENDENTE, CHAVE_ABRIR_BACKLOG } from "./ui/primitives/OfflineSyncSheet";
+
+// Links das notificações vêm no formato do site (/os?abrir=ID, /backlog?abrir=ID,
+// /preventivas?tab=...). No app, a OS reaproveita o pedido "abrir OS pendente" que o sheet
+// de sincronização já usa; o backlog abre a ficha do item; preventivas abre a tela.
+function useNavegarNotificacao() {
+  const navigate = useNavigate();
+  return (link: string) => {
+    const [rota, query = ""] = link.split("?");
+    const id = new URLSearchParams(query).get("abrir");
+    try {
+      if (rota === "/os" && id) sessionStorage.setItem(CHAVE_ABRIR_OS_PENDENTE, JSON.stringify({ numero_os: null, id }));
+      if (rota === "/backlog" && id) sessionStorage.setItem(CHAVE_ABRIR_BACKLOG, id);
+    } catch {}
+    navigate(ROTAS_RESTAURAVEIS.includes(rota) ? rota : "/menu");
+    setTimeout(() => window.dispatchEvent(new CustomEvent("eunaman:abrir-registro", { detail: link })), 300);
+  };
+}
 import { AuthProvider, useAuth } from "@/components/auth-context";
 import { OfflineProvider, useOffline } from "@/components/offline-provider";
 import { iniciarEnvioFotos } from "@/lib/fotosEnvio";
@@ -72,6 +91,7 @@ function MotorEnvioFotos() {
 function Conteudo() {
   const { user, loading } = useAuth();
   useRastrearRota();
+  const navegarNotificacao = useNavegarNotificacao();
 
   if (loading) {
     return (
@@ -84,6 +104,7 @@ function Conteudo() {
   if (!user) return <LoginScreen />;
 
   return (
+    <NotificacoesProvider classeRaiz="tema-web" navegar={navegarNotificacao}>
     <AppShell>
       <MotorEnvioFotos />
       <Routes>
@@ -104,6 +125,7 @@ function Conteudo() {
         <Route path="*" element={<Navigate to="/menu" replace />} />
       </Routes>
     </AppShell>
+    </NotificacoesProvider>
   );
 }
 

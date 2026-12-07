@@ -40,6 +40,7 @@ import { BottomSheet } from '../../ui/primitives/BottomSheet';
 import { ConfirmDialog } from '../../ui/primitives/ConfirmDialog';
 import { Fab } from '../../ui/primitives/Fab';
 import { useToast } from '../../ui/primitives/Toast';
+import { CHAVE_ABRIR_BACKLOG } from '../../ui/primitives/OfflineSyncSheet';
 import { getCurrentLocalDate } from '@/src/utils/dateUtils';
 
 type Placa = {
@@ -66,7 +67,17 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [view, setView] = useState<'Geral' | 'Dashboard' | 'Detalhamento' | 'Solicitacoes' | 'Campo'>('Dashboard');
+  // Veio de uma notificação de backlog: a aba "Campo" (BacklogCampo) é quem abre a ficha do item.
+  const [view, setView] = useState<'Geral' | 'Dashboard' | 'Detalhamento' | 'Solicitacoes' | 'Campo'>(() => {
+    try { return sessionStorage.getItem(CHAVE_ABRIR_BACKLOG) ? 'Campo' : 'Dashboard'; } catch { return 'Dashboard'; }
+  });
+  useEffect(() => {
+    const aoAbrir = (e: Event) => {
+      if (String((e as CustomEvent).detail || '').startsWith('/backlog?')) setView('Campo');
+    };
+    window.addEventListener('eunaman:abrir-registro', aoAbrir);
+    return () => window.removeEventListener('eunaman:abrir-registro', aoAbrir);
+  }, []);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
