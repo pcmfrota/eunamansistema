@@ -36,6 +36,7 @@ export const MODULOS_SISTEMA: Modulo[] = [
   { path: '/insumos',                 label: 'Controle de Insumos',       concedivel: true },
   { path: '/historico-exclusoes',     label: 'Histórico de Exclusões',    concedivel: true },
   { path: '/tentativas-acesso',       label: 'Tentativas de Acesso',      concedivel: true },
+  { path: '/sincronizacao',           label: 'Central de Sincronização',  concedivel: true },
   { path: '/admin/usuarios',          label: 'Gestão de Usuários',         concedivel: true },
 ];
 

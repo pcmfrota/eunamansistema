@@ -50,9 +50,32 @@ async function safeSyncStore(
     }
   }
 
+  // Boletim de Pneus: mesma ideia. A cópia "temp_pneu_..." só é pendente enquanto o
+  // "create" dela está na fila (inclusive com falha — aí continua aguardando reenvio). Depois
+  // de enviada, o servidor tem a inspeção com id novo e a cópia ficava aparecendo como
+  // "(Offline)" pra sempre. Creates antigos não guardavam o _temp_id: com algum deles na
+  // fila não dá pra saber qual cópia é de qual, então nada é apagado até a fila esvaziar.
+  let tempPneuNaFila: { ids: Set<string>; ambiguo: boolean } | null = null;
+  if (storeName === "pneus_inspecao") {
+    try {
+      const fila = await localDb.getAll<any>("sync_queue");
+      const creates = fila.filter((q) => q?.entity === "pneu" && q?.action === "create");
+      tempPneuNaFila = {
+        ids: new Set(creates.map((q) => q?.payload?._temp_id).filter(Boolean).map(String)),
+        ambiguo: creates.some((q) => !q?.payload?._temp_id),
+      };
+    } catch {
+      tempPneuNaFila = null;
+    }
+  }
+
   // 2. Filtra itens locais para deletar: aqueles que não estão no servidor,
   // mas que NÃO sejam rascunhos ou registros criados offline pendentes de sync.
   const toDelete = localItems.filter((item: any) => {
+    if (tempPneuNaFila && !serverIds.has(item[idField]) && String(item[idField]).startsWith("temp_pneu_")) {
+      if (tempPneuNaFila.ambiguo) return false;
+      return !tempPneuNaFila.ids.has(String(item[idField]));
+    }
     if (idsNaFila && !serverIds.has(item[idField]) && (item._isPendingSync || String(item[idField]).startsWith("temp_"))) {
       return !idsNaFila.has(String(item[idField]));
     }

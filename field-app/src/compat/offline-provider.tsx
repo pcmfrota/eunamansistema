@@ -2,6 +2,11 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { localDb, SyncItem } from "@/lib/offline-db";
+import { reativarFalhasVencidas, reportarFilaDoAparelho } from "@/lib/sync-relatorio";
+
+// Enquanto houver algo na fila, tenta de novo sozinho a cada minuto; itens recusados pelo
+// servidor voltam pra fila depois de um tempo de espera crescente (ver reativarFalhasVencidas).
+const INTERVALO_RETENTATIVA_MS = 60 * 1000;
 
 // Fase 3: este provider voltou a ser só estado/contexto — a UI fixa (pill +
 // drawer) que vivia aqui foi extraída pra field-app/src/ui/primitives/OfflineSyncSheet.tsx
@@ -222,7 +227,8 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
                   ...item,
                   failed: true,
                   errorMessage: errorMsg,
-                  failedAt: Date.now()
+                  failedAt: Date.now(),
+                  tentativas: Number((item as any).tentativas || 0) + 1
                 });
               }
               continue; // Continua com o próximo item da fila
@@ -358,6 +364,34 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     triggerSyncRef.current = triggerSync;
   }, [triggerSync]);
+
+  // Retentativa contínua: a cada minuto com internet, reativa falhas vencidas e reenvia a fila.
+  useEffect(() => {
+    const tick = async () => {
+      if (!isOnline) return;
+      await reativarFalhasVencidas();
+      const fila = await localDb.getQueue().catch(() => []);
+      if (fila.length > 0) await triggerSyncRef.current();
+    };
+    const inicial = setTimeout(tick, 5000);
+    const intervalo = setInterval(tick, INTERVALO_RETENTATIVA_MS);
+    return () => { clearTimeout(inicial); clearInterval(intervalo); };
+  }, [isOnline]);
+
+  // Publica o resumo da fila deste celular na Central de Sincronização do site.
+  useEffect(() => {
+    if (!isOnline) return;
+    const t = setTimeout(() => {
+      void reportarFilaDoAparelho({ plataforma: "app", online: true, ultimaSincronizacaoEm: lastSyncAt });
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [isOnline, pendingCount, failedItems.length, syncing, lastSyncAt]);
+  useEffect(() => {
+    const i = setInterval(() => {
+      if (isOnline) void reportarFilaDoAparelho({ plataforma: "app", online: true, ultimaSincronizacaoEm: lastSyncAt });
+    }, 5 * 60 * 1000);
+    return () => clearInterval(i);
+  }, [isOnline, lastSyncAt]);
 
   // --- 4. Registro do Callback Nativo de Rede (Android WebView) ---
   useEffect(() => {

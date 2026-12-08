@@ -20,6 +20,12 @@ import {
 } from "lucide-react";
 import { localDb, SyncItem } from "@/lib/offline-db";
 import { cn } from "@/lib/utils";
+import { reativarFalhasVencidas, reportarFilaDoAparelho } from "@/lib/sync-relatorio";
+
+// Enquanto houver algo na fila, tenta de novo sozinho a cada minuto (antes, depois de uma
+// falha "temporária" o envio só voltava a ser tentado se a conexão caísse e voltasse, e um
+// item com falha "permanente" sumia do contador e ficava travado no aparelho pra sempre).
+const INTERVALO_RETENTATIVA_MS = 60 * 1000;
 
 interface OfflineContextType {
   isOnline: boolean;
@@ -46,6 +52,10 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
   const [queueItems, setQueueItems] = useState<SyncItem[]>([]);
   const [recentlySynced, setRecentlySynced] = useState<any[]>([]);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  // Itens que o servidor recusou: ficam visíveis aqui (com o motivo) e são reenviados
+  // sozinhos de tempos em tempos — ver reativarFalhasVencidas().
+  const [failedItems, setFailedItems] = useState<any[]>([]);
+  const lastSyncAtRef = useRef<number | null>(null);
 
   // Limite de frequência entre tentativas AUTOMÁTICAS de sincronização — numa área de
   // sinal instável (comum em campo), a rede pode oscilar online/offline várias vezes por
@@ -155,6 +165,8 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       const queue = await localDb.getQueue();
       setPendingCount(queue.length);
       setQueueItems(queue);
+      const todos = await localDb.getAll<any>("sync_queue");
+      setFailedItems(todos.filter((i) => i.failed).sort((a, b) => (b.failedAt || 0) - (a.failedAt || 0)));
     } catch (err) {
       console.error("Erro ao ler fila de sync:", err);
     }
@@ -236,7 +248,9 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
                 await localDb.put("sync_queue", {
                   ...item,
                   failed: true,
-                  errorMessage: errorMsg
+                  errorMessage: errorMsg,
+                  failedAt: Date.now(),
+                  tentativas: Number((item as any).tentativas || 0) + 1
                 });
               }
               continue; // Continua com o próximo item da fila
@@ -257,6 +271,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       // Se limpou toda a fila, mostra sucesso e faz boot sync
       const finalQueue = await localDb.getQueue();
       if (finalQueue.length === 0) {
+        lastSyncAtRef.current = Date.now();
         setShowSyncSuccess(true);
         setTimeout(() => setShowSyncSuccess(false), 4000);
         
@@ -281,6 +296,38 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       triggerSync();
     }
   }, [isOnline, pendingCount]);
+
+  // Retentativa contínua: a cada minuto, se houver internet, reativa as falhas cujo tempo
+  // de espera venceu e reenvia o que está na fila. Nada fica parado esperando a conexão
+  // "cair e voltar" pra ser tentado de novo.
+  useEffect(() => {
+    const tick = async () => {
+      if (!isOnline) return;
+      await reativarFalhasVencidas();
+      const fila = await localDb.getQueue().catch(() => []);
+      if (fila.length > 0 && !syncing) await triggerSyncRef.current(false, true);
+    };
+    const inicial = setTimeout(tick, 5000);
+    const intervalo = setInterval(tick, INTERVALO_RETENTATIVA_MS);
+    return () => { clearTimeout(inicial); clearInterval(intervalo); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline, syncing]);
+
+  // Publica o resumo da fila deste aparelho na Central de Sincronização (aba /sincronizacao),
+  // pra quem acompanha ver o que está travado em cada PC/celular.
+  useEffect(() => {
+    if (!isOnline) return;
+    const t = setTimeout(() => {
+      void reportarFilaDoAparelho({ plataforma: "site", online: isOnline, ultimaSincronizacaoEm: lastSyncAtRef.current });
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [isOnline, pendingCount, failedItems.length, syncing]);
+  useEffect(() => {
+    const i = setInterval(() => {
+      if (isOnline) void reportarFilaDoAparelho({ plataforma: "site", online: true, ultimaSincronizacaoEm: lastSyncAtRef.current });
+    }, 5 * 60 * 1000);
+    return () => clearInterval(i);
+  }, [isOnline]);
 
   // Boot Sync proativo diferido ao iniciar online ou reatar conexão (1.5s de delay para não concorrer com a página atual)
   useEffect(() => {
@@ -481,6 +528,23 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
           </button>
         )}
 
+        {/* State 2b: online, mas com lançamentos ainda não enviados (ou recusados) */}
+        {isOnline && !syncing && !showSyncSuccess && (pendingCount + failedItems.length) > 0 && (
+          <button
+            onClick={() => setIsDrawerOpen(true)}
+            className={cn(
+              "flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border bg-white dark:bg-zinc-900 shadow-lg active:scale-95 transition-all",
+              failedItems.length > 0 ? "border-red-500/40 text-red-500" : "border-amber-500/40 text-amber-500"
+            )}
+            title={failedItems.length > 0 ? "Há lançamentos que não subiram — clique para ver" : "Lançamentos aguardando envio"}
+          >
+            {failedItems.length > 0 ? <AlertTriangle size={14} /> : <Clock size={14} />}
+            <span className="text-[10px] font-black">
+              {pendingCount + failedItems.length} {failedItems.length > 0 ? "com erro/pendente" : "pendente"}{pendingCount + failedItems.length > 1 ? "s" : ""}
+            </span>
+          </button>
+        )}
+
         {/* State 3: Synced Success symbol */}
         {isOnline && !syncing && showSyncSuccess && (
           <button 
@@ -594,6 +658,34 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
+          {/* Falhas: o servidor recusou — continuam no aparelho e são reenviadas sozinhas */}
+          {failedItems.length > 0 && (
+            <div className="space-y-3">
+              <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-red-500 flex items-center gap-1.5">
+                <AlertTriangle size={12} /> Não subiram ({failedItems.length})
+              </h4>
+              <p className="text-[11px] text-zinc-500 leading-snug">
+                Estes lançamentos estão guardados neste aparelho. O sistema tenta enviar de novo sozinho; se o erro persistir, avise o administrador (ele vê esta lista na aba Sincronização).
+              </p>
+              <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+                {failedItems.map((item, idx) => (
+                  <div key={item.id || idx} className="p-3 border border-red-500/20 rounded-xl bg-red-500/5 text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-extrabold truncate text-zinc-850 dark:text-zinc-150">
+                        {getEntityLabel(item.entity)} <span className="text-zinc-500 font-semibold">• {getActionLabel(item.action)}</span>
+                      </p>
+                      <span className="text-[9px] font-black text-zinc-400 font-mono shrink-0">
+                        {new Date(item.timestamp).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                    </div>
+                    {getItemDescription(item) && <p className="text-[10px] text-zinc-500 truncate font-semibold uppercase">{getItemDescription(item)}</p>}
+                    {item.errorMessage && <p className="text-[10px] text-red-600 dark:text-red-400 font-semibold break-words">{item.errorMessage}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Recently Synced Section */}
           <div className="space-y-3">
             <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">
@@ -637,10 +729,16 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
 
         {/* Drawer Footer */}
         <div className="p-5 border-t border-zinc-200 dark:border-zinc-800 shrink-0 bg-zinc-50 dark:bg-zinc-950/80 flex flex-col gap-3">
-          {isOnline && pendingCount > 0 ? (
+          {isOnline && (pendingCount > 0 || failedItems.length > 0) ? (
             <button
               onClick={async () => {
                 try {
+                  // Manual: reenvia inclusive o que falhou, sem esperar o tempo de espera.
+                  const todos = await localDb.getAll<any>("sync_queue");
+                  for (const it of todos.filter((x) => x.failed)) {
+                    await localDb.put("sync_queue", { ...it, failed: false });
+                  }
+                  await updatePendingCount();
                   await triggerSync(true, true);
                   alert("Sincronização forçada iniciada!");
                 } catch(e) {

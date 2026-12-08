@@ -38,6 +38,7 @@ import {
   ShieldAlert,
   Timer,
   Search,
+  RefreshCw,
 } from 'lucide-react';
 import { cn } from "@/lib/utils";
 import { MODULOS_SISTEMA } from "@/lib/modulos";
@@ -90,6 +91,7 @@ const ICON_POR_MODULO: Record<string, React.ElementType> = {
   '/insumos': Fuel,
   '/historico-exclusoes': History,
   '/tentativas-acesso': ShieldAlert,
+  '/sincronizacao': RefreshCw,
   '/admin/usuarios': Users,
 };
 

@@ -201,7 +201,7 @@ export default function PneusModal({
             _isPendingSync: true
           }
           await localDb.put("pneus_inspecao", newInspecao)
-          await localDb.addToQueue("pneu", "create", serialized)
+          await localDb.addToQueue("pneu", "create", { ...serialized, _temp_id: tempId })
           setSavedRecord(newInspecao)
         }
 
