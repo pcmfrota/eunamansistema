@@ -5,6 +5,7 @@ import BacklogClient from "./BacklogClient";
 import BacklogCampo from "./BacklogCampo";
 import { useAuth } from "@/components/auth-context";
 import { localDb } from "@/lib/offline-db";
+import { ehMecanicoAtivo } from "@/lib/colaboradores";
 import { useOffline } from "@/components/offline-provider";
 import { PremiumLoader } from "@/components/premium-loader";
 
@@ -55,7 +56,7 @@ export default function BacklogPage() {
         }));
 
         const col = localCol
-          .filter(c => c.tipo?.toUpperCase() === "MECÂNICO")
+          .filter(c => ehMecanicoAtivo(c))
           .map(c => ({
             id: c.id,
             nome: c.nome,
@@ -97,7 +98,7 @@ export default function BacklogPage() {
             }));
 
             const freshColData = freshCol
-              .filter(c => c.tipo?.toUpperCase() === "MECÂNICO")
+              .filter(c => ehMecanicoAtivo(c))
               .map(c => ({
                 id: c.id,
                 nome: c.nome,

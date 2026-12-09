@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { ehAtivo, ehMecanicoAtivo } from "@/lib/colaboradores";
 import {
   ChevronLeft,
   ChevronRight,
@@ -144,7 +145,12 @@ export default function LubrificacaoClient({
   useEffect(() => setFichas(fichasIniciais), [fichasIniciais]);
 
   const placasOptions = useMemo(() => equipamentos.map((eq) => ({ value: eq.placa, label: eq.placa })), [equipamentos]);
-  const colaboradoresOptions = useMemo(() => colaboradores.map((c) => ({ value: c.nome, label: c.nome })), [colaboradores]);
+  // Ajudante: qualquer colaborador ativo. Mecânico responsável: só cargos de manutenção (lib/colaboradores).
+  const colaboradoresOptions = useMemo(() => colaboradores.filter((c) => ehAtivo(c)).map((c) => ({ value: c.nome, label: c.nome })), [colaboradores]);
+  const mecanicosOptions = useMemo(() => {
+    const m = colaboradores.filter((c) => ehMecanicoAtivo(c)).map((c) => ({ value: c.nome, label: c.nome }));
+    return m.length ? m : colaboradoresOptions;
+  }, [colaboradores, colaboradoresOptions]);
 
   const listaFiltrada = useMemo(() => {
     return [...fichas]
@@ -391,7 +397,7 @@ export default function LubrificacaoClient({
 
           <div>
             <label className={labelCls}>Mecânico Responsável *</label>
-            <SearchableSelect value={form.mecanico_responsavel} onChange={(v) => setForm((p) => ({ ...p, mecanico_responsavel: v }))} options={colaboradoresOptions} placeholder="Selecione o mecânico..." />
+            <SearchableSelect value={form.mecanico_responsavel} onChange={(v) => setForm((p) => ({ ...p, mecanico_responsavel: v }))} options={mecanicosOptions} placeholder="Selecione o mecânico..." />
           </div>
 
           <div>

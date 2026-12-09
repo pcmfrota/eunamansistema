@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ehMecanicoAtivo, opcoesMecanicos, valorMecanico, resolverMecanico, rotuloColaborador, type Colaborador } from "@/lib/colaboradores";
+import { ehMecanico, ehMecanicoAtivo, opcoesMecanicos, valorMecanico, resolverMecanico, rotuloColaborador, type Colaborador } from "@/lib/colaboradores";
 
 const base: Colaborador[] = [
   { id: "a1", nome: "LUMA BARBOSA DE SOUSA", matricula: "00125", tipo: "MECÂNICO", status: "Ativo" },
@@ -60,5 +60,24 @@ describe("Mecânicos executores — cadastro central", () => {
     const ops = opcoesMecanicos(base, { atual: { id: "i1", nome: "MECÂNICO INATIVO", matricula: "00999" } });
     expect(ops[0]).toMatchObject({ value: "i1" });
     expect(ops[0].label).toContain("00999");
+  });
+});
+
+describe("ehMecanico por cargo (palavras-chave)", () => {
+  const caso = (cargo: string | null, tipo: string | null = null) => ehMecanico({ cargo, tipo });
+  it("reconhece todos os cargos de manutenção do quadro", () => {
+    for (const cargo of [
+      "MECANICO ESPECIALISTA JR", "MECÂNICO PLENO", "TEC. EM ELETROMECANICA", "AUXILIAR DE MANUTENÇÃO SR",
+      "AUX DE MANUTENÇÃO SENIOR", "AUX. MANUTENÇÃO JR", "AUX. DE MANUTENÇÃO JR", "SUP. DE MANUTENÇÃO",
+    ]) expect(caso(cargo), cargo).toBe(true);
+  });
+  it("não pega motoristas nem administrativos, mesmo com tipo MECÂNICO", () => {
+    expect(caso("MOTORISTA PIPA/MUNCK JR", "MECÂNICO")).toBe(false);
+    expect(caso("ASSISTENTE DE PLANEJAMENTO JR", "MECÂNICO")).toBe(false);
+    expect(caso("AFIADOR DE CORRENTE JR")).toBe(false);
+  });
+  it("cadastro antigo sem cargo usa o tipo", () => {
+    expect(caso(null, "MECÂNICO")).toBe(true);
+    expect(caso("", "MOTORISTA")).toBe(false);
   });
 });

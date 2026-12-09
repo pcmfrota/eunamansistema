@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth-context";
 import { useOffline } from "@/components/offline-provider";
 import { localDb } from "@/lib/offline-db";
+import { ehMecanicoAtivo } from "@/lib/colaboradores";
 import { SearchableSelect, Option } from "@/components/SearchableSelect";
 import { CheckboxMultiSelect } from "@/components/checkbox-multi-select";
 import FichaPDFModal, { FichaMaoObraItem, AtividadeJornada } from "./FichaPDFModal";
@@ -268,7 +269,7 @@ export default function MaoDeObraClient({
   );
 
   const colaboradorOptions: Option[] = useMemo(() => {
-    const mecanicos = (colaboradores || []).filter((c: any) => !c.tipo || c.tipo.toUpperCase() === "MECÂNICO");
+    const mecanicos = (colaboradores || []).filter((c: any) => ehMecanicoAtivo(c));
     const base = mecanicos.length > 0 ? mecanicos : (colaboradores || []);
     return base
       .map((c: any) => ({ value: c.nome, label: c.nome }))

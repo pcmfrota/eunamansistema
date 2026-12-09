@@ -659,6 +659,7 @@ export default function BaseFrotasPage() {
                 options={[
                   { value: "MECÂNICO", label: "Mecânicos" },
                   { value: "MOTORISTA", label: "Motoristas" },
+                  { value: "ADMINISTRATIVO", label: "Administrativos" },
                 ]}
                 placeholder="Todos"
               />
@@ -707,6 +708,7 @@ export default function BaseFrotasPage() {
                   >
                     <option value="MECÂNICO">Mecânico</option>
                     <option value="MOTORISTA">Motorista</option>
+                    <option value="ADMINISTRATIVO">Administrativo</option>
                   </select>
                   <input 
                     type="text"
@@ -880,6 +882,7 @@ export default function BaseFrotasPage() {
                 <select value={editColab.tipo} onChange={(e) => setEditColab((p: any) => ({ ...p, tipo: e.target.value }))} className="w-full px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-white">
                   <option value="MECÂNICO">Mecânico</option>
                   <option value="MOTORISTA">Motorista</option>
+                  <option value="ADMINISTRATIVO">Administrativo</option>
                 </select>
               </label>
               <label className="flex flex-col gap-1">

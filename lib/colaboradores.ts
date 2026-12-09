@@ -17,8 +17,25 @@ export type Colaborador = {
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 const norm = (s: unknown) => semAcento(String(s ?? "")).trim().toUpperCase();
 
-/** Mecânico = tipo MECÂNICO (com ou sem acento). Mesmo critério da view mecanicos_ativos. */
-export const ehMecanico = (c: Pick<Colaborador, "tipo">) => norm(c.tipo) === "MECANICO";
+/** Palavras-chave do cargo que fazem o colaborador aparecer como mecânico (OS, Backlog,
+ *  Mão de Obra, Lubrificação...). Comparação sem acento e em maiúsculas. Mesma regra da
+ *  função cargo_eh_manutencao / view mecanicos_ativos no banco. */
+export const PALAVRAS_CARGO_MECANICO = [
+  "MECANICO",
+  "TEC. EM ELETROMECANICA",
+  "AUXILIAR DE MANUTENCAO",
+  "MANUTENCAO",
+  "AUX. MANUTENCAO",
+];
+
+export const cargoEhManutencao = (cargo: unknown) => {
+  const c = norm(cargo);
+  return !!c && PALAVRAS_CARGO_MECANICO.some((p) => c.includes(p));
+};
+
+/** Mecânico = cargo com uma das palavras-chave. Cadastro sem cargo (antigos) cai no tipo MECÂNICO. */
+export const ehMecanico = (c: Pick<Colaborador, "tipo"> & { cargo?: string | null }) =>
+  norm(c.cargo) ? cargoEhManutencao(c.cargo) : norm(c.tipo) === "MECANICO";
 
 /** Só "Ativo" aparece nas buscas; sem status conta como ativo (cadastros antigos). */
 export const ehAtivo = (c: Pick<Colaborador, "status">) => !c.status || norm(c.status) === "ATIVO";
