@@ -694,6 +694,21 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
                     </div>
                     {getItemDescription(item) && <p className="text-[10px] text-zinc-500 truncate font-semibold uppercase">{getItemDescription(item)}</p>}
                     {item.errorMessage && <p className="text-[10px] text-red-600 dark:text-red-400 font-semibold break-words">{item.errorMessage}</p>}
+                    {item.id !== undefined && (
+                      <div className="flex justify-end pt-1">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!window.confirm("Descartar este lançamento? Ele será apagado deste aparelho e NÃO será enviado ao servidor.")) return;
+                            await localDb.removeFromQueue(item.id as number);
+                            window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
+                          }}
+                          className="text-[10px] font-black uppercase tracking-wide text-zinc-500 hover:text-red-600 underline underline-offset-2"
+                        >
+                          Descartar
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

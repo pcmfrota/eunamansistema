@@ -82,23 +82,29 @@ async function buscarInspecaoPorClienteId(clienteId: string) {
   return data;
 }
 
-async function resolverIdInspecao(id: string, equipamentoId: string | null, dataInspecao: string | null): Promise<string> {
+async function resolverIdInspecao(id: string, equipamentoId: string | null, dataInspecao: string | null): Promise<string | null> {
   if (!id || !id.startsWith('temp_')) return id;
   const porCliente = await buscarInspecaoPorClienteId(id);
   if (porCliente) return porCliente.id;
   // Lançamentos antigos (antes do cliente_id): identifica pela placa + dia da inspeção,
   // só quando há exatamente um registro, pra nunca editar a inspeção errada.
-  if (equipamentoId && dataInspecao) {
-    const dia = dataInspecao.split('T')[0];
-    const supabase = createClient();
-    const { data } = await supabase.from('inspecoes_pneus').select('id')
-      .eq('equipamento_id', equipamentoId)
-      .gte('data_inspecao', `${dia}T00:00:00`).lte('data_inspecao', `${dia}T23:59:59`)
-      .limit(2);
-    if (data && data.length === 1) return data[0].id;
+  if (!equipamentoId || !dataInspecao) {
+    throw new Error('Edição offline sem placa/data (registro inválido para envio).');
   }
+  const dia = dataInspecao.split('T')[0];
+  const supabase = createClient();
+  const { data } = await supabase.from('inspecoes_pneus').select('id')
+    .eq('equipamento_id', equipamentoId)
+    .gte('data_inspecao', `${dia}T00:00:00`).lte('data_inspecao', `${dia}T23:59:59`)
+    .limit(2);
+  if (data && data.length === 1) return data[0].id;
+  // Nenhuma inspeção dessa placa nesse dia no servidor: a criação original nunca chegou
+  // (ou a data foi trocada na edição). A edição traz o formulário completo, então quem
+  // chama grava como lançamento novo (idempotente pelo cliente_id).
+  if (!data || data.length === 0) return null;
+  const { data: eq } = await supabase.from('equipamentos').select('placa').eq('id', equipamentoId).maybeSingle();
   // "inválido" faz a fila tratar como recusa com espera crescente (não trava os demais itens).
-  throw new Error('Inspeção lançada offline ainda não encontrada no servidor (id temporário inválido para edição); nova tentativa automática em breve.');
+  throw new Error(`${eq?.placa || 'Equipamento'} em ${dia.split('-').reverse().join('/')}: há mais de uma inspeção no servidor e não dá pra saber qual editar (alvo inválido). Edite direto no Boletim ou descarte este item.`);
 }
 
 export async function registrarInspecaoCompleta(formData: FormData) {
@@ -166,6 +172,10 @@ export async function atualizarInspecao(id: string, formData: FormData) {
     };
 
     const idReal = await resolverIdInspecao(id, data.equipamento_id, data.data_inspecao);
+    if (idReal === null) {
+      formData.set('_temp_id', id);
+      return await registrarInspecaoCompleta(formData);
+    }
     const res = await PneusService.update(idReal, data);
     return { success: true, data: res.data };
   } catch (error: any) {
