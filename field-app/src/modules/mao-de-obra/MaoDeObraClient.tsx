@@ -260,6 +260,28 @@ export default function MaoDeObraClient({
     [equipamentosPesadosAtivos]
   );
 
+  // Ao escolher o colaborador, a matrícula vem do cadastro (Base de Frotas).
+  const matriculaDoColaborador = (nome: string): string => {
+    const alvo = String(nome || "").trim().toUpperCase();
+    if (!alvo) return "";
+    const c = (colaboradores || []).find((c: any) => String(c.nome || "").trim().toUpperCase() === alvo);
+    return c?.matricula ? String(c.matricula) : "";
+  };
+
+  const selecionarColaborador = (nome: string) => {
+    setMecanicoNome(nome);
+    setMecanicoMatricula(matriculaDoColaborador(nome));
+  };
+
+  // Nome preenchido sem passar pelo seletor (perfil logado, lista carregada depois):
+  // completa a matrícula só se ela ainda estiver vazia.
+  useEffect(() => {
+    if (mecanicoMatricula) return;
+    const m = matriculaDoColaborador(mecanicoNome);
+    if (m) setMecanicoMatricula(m);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mecanicoNome, colaboradores]);
+
   const colaboradorOptions: Option[] = useMemo(() => {
     const mecanicos = (colaboradores || []).filter((c: any) => ehMecanicoAtivo(c));
     const base = mecanicos.length > 0 ? mecanicos : (colaboradores || []);
@@ -940,7 +962,7 @@ export default function MaoDeObraClient({
                   <div className="space-y-3">
                     <div>
                       <label className={labelCls}>Nome do Colaborador *</label>
-                      <SearchableSelect options={colaboradorOptions} value={mecanicoNome} onChange={setMecanicoNome} disabled={!canEdit} placeholder="Selecione o colaborador..." />
+                      <SearchableSelect options={colaboradorOptions} value={mecanicoNome} onChange={selecionarColaborador} disabled={!canEdit} placeholder="Selecione o colaborador..." />
                     </div>
                     <div>
                       <label className={labelCls}>Matrícula</label>
