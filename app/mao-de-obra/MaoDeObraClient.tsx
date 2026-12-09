@@ -31,6 +31,7 @@ import { localDb } from "@/lib/offline-db";
 import { SearchableSelect, Option } from "@/components/SearchableSelect";
 import { CheckboxMultiSelect } from "@/components/checkbox-multi-select";
 import FichaPDFModal, { FichaMaoObraItem, AtividadeJornada } from "./FichaPDFModal";
+import { useRascunhoAutomatico, lerRascunho, apagarRascunho } from "@/hooks/use-rascunho-automatico";
 import { salvarFichaMaoObra, excluirFichaMaoObra, duplicarFichaMaoObra, reabrirJornada, salvarApontamento, excluirApontamento } from "./actions";
 import { isAtividadeProdutiva, formatMinutos } from "./tiposAtividade";
 import MaoDeObraDashboard from "./MaoDeObraDashboard";
@@ -200,6 +201,52 @@ export default function MaoDeObraClient({
   const [filtroDataFim, setFiltroDataFim] = useState("");
 
   const autoLoadedRef = useRef(false);
+
+  // ─── Rascunho automático ───
+  // Tudo o que está na tela de apontamento (cabeçalho da jornada + atividade sendo
+  // preenchida) é gravado no aparelho a cada alteração. Se o colaborador sair do app,
+  // bloquear a tela ou o app fechar sem querer, ao voltar o formulário reabre como estava.
+  const chaveRascunho = user?.id ? `mao-obra:${user.id}` : null;
+  const [rascunhoPronto, setRascunhoPronto] = useState(false);
+  const [rascunhoRecuperadoEm, setRascunhoRecuperadoEm] = useState<number | null>(null);
+  const snapshotRascunho = useMemo(() => ({
+    editingId, numeroFicha, statusFicha, mecanicoNome, mecanicoMatricula, equipe, supervisor, modulo,
+    frenteTrabalho, dataJornada, horaInicioJornada, horaFimJornada, draftAtividade, observacoes,
+    naTelaForm: activeTab === "form"
+  }), [editingId, numeroFicha, statusFicha, mecanicoNome, mecanicoMatricula, equipe, supervisor, modulo,
+    frenteTrabalho, dataJornada, horaInicioJornada, horaFimJornada, draftAtividade, observacoes, activeTab]);
+  useRascunhoAutomatico(chaveRascunho, snapshotRascunho, rascunhoPronto);
+
+  useEffect(() => {
+    if (!chaveRascunho || rascunhoPronto) return;
+    const r = lerRascunho<typeof snapshotRascunho>(chaveRascunho);
+    const d = r?.dados;
+    const temConteudo = !!d && (!!d.draftAtividade || !!d.editingId || !!d.observacoes || !!d.equipe ||
+      !!d.supervisor || !!d.modulo || !!d.frenteTrabalho || !!d.mecanicoMatricula);
+    // Jornada que já foi finalizada (neste ou em outro aparelho) não é reaberta pelo rascunho.
+    const fichaFinalizada = !!d?.editingId && fichas.some(f => f.id === d.editingId && f.status === "Finalizado");
+    if (r && d && temConteudo && (d.naTelaForm || d.draftAtividade) && !fichaFinalizada) {
+      setEditingId(d.editingId);
+      setNumeroFicha(d.numeroFicha);
+      setStatusFicha(d.statusFicha);
+      if (d.mecanicoNome) setMecanicoNome(d.mecanicoNome);
+      setMecanicoMatricula(d.mecanicoMatricula || "");
+      setEquipe(d.equipe || "");
+      setSupervisor(d.supervisor || "");
+      setModulo(d.modulo || "");
+      setFrenteTrabalho(d.frenteTrabalho || "");
+      setDataJornada(d.dataJornada || hojeStr());
+      setHoraInicioJornada(d.horaInicioJornada || "07:00");
+      setHoraFimJornada(d.horaFimJornada || "17:00");
+      setDraftAtividade(d.draftAtividade || null);
+      setObservacoes(d.observacoes || "");
+      autoLoadedRef.current = true; // não deixa a retomada automática sobrescrever o rascunho
+      setActiveTab("form");
+      setRascunhoRecuperadoEm(r.salvoEm);
+    }
+    setRascunhoPronto(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveRascunho]);
 
   // Filtro estrito para exibir apenas placas de Veículos Pesados Ativos ordenados alfabeticamente
   const equipamentosPesadosAtivos = useMemo(() => {
@@ -382,6 +429,7 @@ export default function MaoDeObraClient({
   };
 
   const resetForm = () => {
+    apagarRascunho(chaveRascunho);
     setEditingId(null);
     setNumeroFicha(gerarNumeroFicha());
     setStatusFicha("Em andamento");
@@ -858,6 +906,29 @@ export default function MaoDeObraClient({
       {/* ─── ABA 1: APONTAMENTO DO DIA (NOVO OU CONTINUAÇÃO) ─── */}
       {activeTab === "form" && (
         <div className="bg-white dark:bg-slate-900 p-4 sm:p-8 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-8">
+          {rascunhoRecuperadoEm && (
+            <div className="p-3 rounded-xl border border-sky-500/30 bg-sky-500/10 text-xs font-bold text-sky-700 dark:text-sky-300 flex items-center justify-between gap-3 flex-wrap">
+              <span>
+                Formulário restaurado de onde você parou (salvo automaticamente em{" "}
+                {new Date(rascunhoRecuperadoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}).
+                Confira e salve.
+              </span>
+              <span className="flex items-center gap-3">
+                <button type="button" onClick={() => setRascunhoRecuperadoEm(null)} className="underline underline-offset-2">OK</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!window.confirm("Descartar o que foi restaurado? O que já estava salvo na jornada continua no histórico.")) return;
+                    resetForm();
+                    setRascunhoRecuperadoEm(null);
+                  }}
+                  className="underline underline-offset-2 text-red-600 dark:text-red-400"
+                >
+                  Descartar
+                </button>
+              </span>
+            </div>
+          )}
           {/* Topo do Formulário: Ficha Número & Live Status */}
           <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4 gap-2 flex-wrap">
             <div className="flex items-center gap-3">
