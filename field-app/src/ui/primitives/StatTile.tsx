@@ -12,6 +12,7 @@ export function StatTile({
   label,
   value,
   accent = "amber",
+  hint,
 }: {
   // ElementType (não ComponentType<{size}>) de propósito: o tipo de ícone real do
   // lucide-react (LucideIcon) é incompatível por variância de `propTypes` com
@@ -22,6 +23,8 @@ export function StatTile({
   label: string;
   value: ReactNode;
   accent?: "amber" | "emerald" | "red" | "zinc";
+  /** Linha opcional de detalhe embaixo do rótulo (ex.: uma média). */
+  hint?: ReactNode;
 }) {
   return (
     // Empilhado (ícone em cima, número embaixo): cabe em grade de 3 colunas no celular sem
@@ -33,6 +36,9 @@ export function StatTile({
       <div className="min-w-0">
         <p className="text-base font-black text-zinc-50 leading-tight tabular-nums [overflow-wrap:anywhere]">{value}</p>
         <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-zinc-500 leading-tight">{label}</p>
+        {hint != null && (
+          <p className="mt-1 text-[9px] font-bold uppercase tracking-wide text-zinc-500 leading-tight">{hint}</p>
+        )}
       </div>
     </div>
   );

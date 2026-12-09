@@ -839,15 +839,21 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
       {/* ─── FILA DE CARDS DE KPI ─────────────────────────────────────────── */}
       <div className="grid grid-cols-2 gap-3 w-full">
         <StatTile icon={CheckCircle2} label="Concluídas" value={kpiConcluidas} accent="zinc" />
-        <StatTile icon={Clock} label="Pendentes" value={kpiPendentes} accent="amber" />
-        <StatTile icon={TrendingUp} label="Programado" value={kpiProgramados} accent="emerald" />
+        <StatTile
+          icon={Clock}
+          label="Pendentes"
+          value={kpiPendentes}
+          accent="amber"
+          hint={<>Média Criação &gt; Progr <span className="font-black text-zinc-300">{avgCriacaoProg}</span></>}
+        />
+        <StatTile
+          icon={TrendingUp}
+          label="Programado"
+          value={kpiProgramados}
+          accent="emerald"
+          hint={<>Média Prog &gt; Encerr <span className="font-black text-zinc-300">{avgProgEncerr}</span></>}
+        />
         <StatTile icon={Layers} label="Total" value={kpiTotal} accent="zinc" />
-      </div>
-      <div className="grid grid-cols-2 gap-3 -mt-2 px-1 text-[9px] text-zinc-500 font-bold uppercase tracking-wide">
-        <span />
-        <span>Média Criação &gt; Progr <span className="font-black text-zinc-300">{avgCriacaoProg}</span></span>
-        <span>Média Prog &gt; Encerr <span className="font-black text-zinc-300">{avgProgEncerr}</span></span>
-        <span />
       </div>
 
       {/* ─── GRÁFICOS (Criticidade, Área, Módulos, Tendência) ─── */}
