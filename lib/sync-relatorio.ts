@@ -226,3 +226,15 @@ export async function reativarFalhasVencidas(): Promise<number> {
     return 0;
   }
 }
+
+// Garante que só UMA rotina de envio da fila rode por vez neste navegador, inclusive entre
+// abas diferentes do sistema abertas ao mesmo tempo (cada aba tem seu próprio provider, mas
+// todas leem a mesma fila do IndexedDB). Sem isso, duas rotinas pegavam o mesmo lançamento
+// e ele entrava duplicado no servidor. Se outra rotina já estiver enviando, esta desiste.
+export async function comTravaDaFila(fn: () => Promise<void>): Promise<void> {
+  const locks = typeof navigator !== "undefined" ? (navigator as any).locks : undefined;
+  if (!locks?.request) return fn();
+  await locks.request("eunaman-sync-fila", { ifAvailable: true }, async (lock: unknown) => {
+    if (lock) await fn();
+  });
+}

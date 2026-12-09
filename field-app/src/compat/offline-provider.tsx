@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { localDb, SyncItem } from "@/lib/offline-db";
-import { reativarFalhasVencidas, reportarFilaDoAparelho } from "@/lib/sync-relatorio";
+import { comTravaDaFila, reativarFalhasVencidas, reportarFilaDoAparelho } from "@/lib/sync-relatorio";
 
 // Enquanto houver algo na fila, tenta de novo sozinho a cada minuto; itens recusados pelo
 // servidor voltam pra fila depois de um tempo de espera crescente (ver reativarFalhasVencidas).
@@ -200,7 +200,13 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       // portados, não o arquivo real (que importa Server Actions de todo o sistema).
       const { replaySyncItem } = await import("./offline-actions");
 
+      await comTravaDaFila(async () => {
       for (const item of queue) {
+        // Confere na hora de enviar: se outra rotina já mandou (saiu da fila) ou recusou, pula.
+        if (item.id !== undefined) {
+          const atual = await localDb.get<SyncItem>("sync_queue", item.id);
+          if (!atual || (atual as any).failed) continue;
+        }
         console.log(`[Sync Manager] Sincronizando item ID: ${item.id} (${item.entity}:${item.action})...`);
         
         try {
@@ -243,6 +249,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
           break; // Interrompe para evitar loops infinitos de erro na rede
         }
       }
+      });
 
       // Recarrega o contador e notifica as tabelas abertas
       await updatePendingCount();

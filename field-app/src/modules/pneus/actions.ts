@@ -73,8 +73,42 @@ export async function importarInspecoesPneus(rows: any[]) {
   }
 }
 
+// Lançamentos feitos offline chegam com o id temporário do aparelho (_temp_id =
+// temp_pneu_<timestamp>), gravado em cliente_id. Com ele o mesmo lançamento nunca entra
+// duas vezes e a edição feita offline sobre esse registro acha o id real no servidor.
+async function buscarInspecaoPorClienteId(clienteId: string) {
+  const supabase = createClient();
+  const { data } = await supabase.from('inspecoes_pneus').select('*').eq('cliente_id', clienteId).maybeSingle();
+  return data;
+}
+
+async function resolverIdInspecao(id: string, equipamentoId: string | null, dataInspecao: string | null): Promise<string> {
+  if (!id || !id.startsWith('temp_')) return id;
+  const porCliente = await buscarInspecaoPorClienteId(id);
+  if (porCliente) return porCliente.id;
+  // Lançamentos antigos (antes do cliente_id): identifica pela placa + dia da inspeção,
+  // só quando há exatamente um registro, pra nunca editar a inspeção errada.
+  if (equipamentoId && dataInspecao) {
+    const dia = dataInspecao.split('T')[0];
+    const supabase = createClient();
+    const { data } = await supabase.from('inspecoes_pneus').select('id')
+      .eq('equipamento_id', equipamentoId)
+      .gte('data_inspecao', `${dia}T00:00:00`).lte('data_inspecao', `${dia}T23:59:59`)
+      .limit(2);
+    if (data && data.length === 1) return data[0].id;
+  }
+  // "inválido" faz a fila tratar como recusa com espera crescente (não trava os demais itens).
+  throw new Error('Inspeção lançada offline ainda não encontrada no servidor (id temporário inválido para edição); nova tentativa automática em breve.');
+}
+
 export async function registrarInspecaoCompleta(formData: FormData) {
   try {
+    const clienteId = String(formData.get('_temp_id') || '').trim() || null;
+    if (clienteId) {
+      const existente = await buscarInspecaoPorClienteId(clienteId);
+      if (existente) return { success: true, data: existente };
+    }
+
     const posicoes = lerSulcosDoFormData(formData);
 
     const rawCondicao = formData.get('condicao') as string;
@@ -94,7 +128,18 @@ export async function registrarInspecaoCompleta(formData: FormData) {
       ...usuario
     };
 
-    const res = await PneusService.create(data);
+    let res;
+    try {
+      res = await PneusService.create((clienteId ? { ...data, cliente_id: clienteId } : data) as typeof data);
+    } catch (e: any) {
+      // Duas sincronizações simultâneas do mesmo lançamento: a segunda bate no índice único
+      // e devolve o registro que a primeira gravou, sem erro e sem duplicar.
+      if (clienteId && /duplicate key|cliente_id/i.test(String(e?.message || ''))) {
+        const existente = await buscarInspecaoPorClienteId(clienteId);
+        if (existente) return { success: true, data: existente };
+      }
+      throw e;
+    }
     return { success: true, data: res.data };
   } catch (error: any) {
     return { error: error.message };
@@ -120,7 +165,8 @@ export async function atualizarInspecao(id: string, formData: FormData) {
       ...posicoes
     };
 
-    const res = await PneusService.update(id, data);
+    const idReal = await resolverIdInspecao(id, data.equipamento_id, data.data_inspecao);
+    const res = await PneusService.update(idReal, data);
     return { success: true, data: res.data };
   } catch (error: any) {
     return { error: error.message };

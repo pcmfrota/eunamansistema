@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { localDb, SyncItem } from "@/lib/offline-db";
 import { cn } from "@/lib/utils";
-import { reativarFalhasVencidas, reportarFilaDoAparelho } from "@/lib/sync-relatorio";
+import { comTravaDaFila, reativarFalhasVencidas, reportarFilaDoAparelho } from "@/lib/sync-relatorio";
 
 // Enquanto houver algo na fila, tenta de novo sozinho a cada minuto (antes, depois de uma
 // falha "temporária" o envio só voltava a ser tentado se a conexão caísse e voltasse, e um
@@ -187,8 +187,13 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // --- 3. Motor de Sincronização (Replay Queue) ---
+  // Trava síncrona: o state "syncing" só vira true depois de um await, então duas chamadas
+  // quase simultâneas (retentativa periódica + disparo por pendingCount) liam "false" e
+  // enviavam a mesma fila em paralelo, duplicando lançamentos no servidor. O ref fecha isso
+  // nesta aba; comTravaDaFila (navigator.locks) fecha entre abas.
+  const syncingRef = useRef(false);
   const triggerSync = async (forceOnline = false, bypassCooldown = false) => {
-    if (syncing || (!isOnline && !forceOnline)) return;
+    if (syncingRef.current || syncing || (!isOnline && !forceOnline)) return;
 
     if (!bypassCooldown) {
       const agora = Date.now();
@@ -199,6 +204,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       lastAutoSyncAttemptRef.current = agora;
     }
 
+    syncingRef.current = true;
     try {
       const queue = await localDb.getQueue();
       if (queue.length === 0) {
@@ -222,9 +228,15 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       // 2. Carrega dinamicamente os replicadores de ação para evitar dependências circulares de Server Actions
       const { replaySyncItem } = await import("@/lib/offline-actions");
 
+      await comTravaDaFila(async () => {
       for (const item of queue) {
+        // Confere na hora de enviar: se outra rotina já mandou (saiu da fila) ou recusou, pula.
+        if (item.id !== undefined) {
+          const atual = await localDb.get<SyncItem>("sync_queue", item.id);
+          if (!atual || (atual as any).failed) continue;
+        }
         console.log(`[Sync Manager] Sincronizando item ID: ${item.id} (${item.entity}:${item.action})...`);
-        
+
         try {
           const res = await replaySyncItem(item);
           const success = typeof res === "boolean" ? res : res.success;
@@ -264,6 +276,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
           break; // Interrompe para evitar loops infinitos de erro na rede
         }
       }
+      });
 
       // Recarrega o contador e notifica as tabelas abertas
       await updatePendingCount();
@@ -286,6 +299,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       console.error("[Sync Manager] Erro geral na sincronização:", err);
     } finally {
+      syncingRef.current = false;
       setSyncing(false);
     }
   };
