@@ -63,6 +63,9 @@ export default function BaseFrotasPage() {
   const [colabLoading, setColabLoading] = useState(true);
   const [colabSearchTerm, setColabSearchTerm] = useState('');
   const [colabFilterTipo, setColabFilterTipo] = useState<string[]>([]);
+  const [colabFilterStatus, setColabFilterStatus] = useState<'' | 'Ativo' | 'Inativo' | 'INSS'>('');
+  const [colabFilterLocal, setColabFilterLocal] = useState<string[]>([]);
+  const [colabFilterCargo, setColabFilterCargo] = useState<string[]>([]);
   const [newColab, setNewColab] = useState({
     nome: '',
     matricula: '',
@@ -287,14 +290,53 @@ export default function BaseFrotasPage() {
     }
   };
 
-  const filteredColaboradores = React.useMemo(() => {
-    const q = colabSearchTerm.toLowerCase();
+  // Filtros da aba de colaboradores: busca (nome, matrícula, cargo, local, sem acento),
+  // status, local e cargo. O tipo fica de fora de "colabBaseFiltrada" pra que as abas
+  // de tipo mostrem a contagem já considerando os outros filtros.
+  const semAcento = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+  const statusDoColab = (c: any) => (!c.status ? 'Ativo' : c.status);
+  const colabBaseFiltrada = React.useMemo(() => {
+    const q = semAcento(colabSearchTerm);
     return colaboradores.filter(c => {
-      const matchesSearch = !q || c.nome?.toLowerCase().includes(q) || c.matricula?.toLowerCase().includes(q);
-      const matchesTipo = colabFilterTipo.length === 0 || colabFilterTipo.includes(c.tipo || 'MECÂNICO');
-      return matchesSearch && matchesTipo;
+      const matchesSearch = !q || [c.nome, c.matricula, c.cargo, c.local].some(v => semAcento(v).includes(q));
+      const matchesStatus = !colabFilterStatus || statusDoColab(c) === colabFilterStatus;
+      const matchesLocal = colabFilterLocal.length === 0 || colabFilterLocal.includes(c.local || '(SEM LOCAL)');
+      const matchesCargo = colabFilterCargo.length === 0 || colabFilterCargo.includes(c.cargo || '(SEM CARGO)');
+      return matchesSearch && matchesStatus && matchesLocal && matchesCargo;
     });
-  }, [colaboradores, colabSearchTerm, colabFilterTipo]);
+  }, [colaboradores, colabSearchTerm, colabFilterStatus, colabFilterLocal, colabFilterCargo]);
+
+  const filteredColaboradores = React.useMemo(
+    () => colabBaseFiltrada.filter(c => colabFilterTipo.length === 0 || colabFilterTipo.includes(c.tipo || 'MECÂNICO')),
+    [colabBaseFiltrada, colabFilterTipo]
+  );
+
+  const contagemTipoColab = React.useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const c of colabBaseFiltrada) { const t = c.tipo || 'MECÂNICO'; m[t] = (m[t] || 0) + 1; }
+    return m;
+  }, [colabBaseFiltrada]);
+
+  const contagemStatusColab = React.useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const c of colaboradores) { const st = statusDoColab(c); m[st] = (m[st] || 0) + 1; }
+    return m;
+  }, [colaboradores]);
+
+  const opcoesLocalColab = React.useMemo(() => {
+    const set = new Set(colaboradores.map(c => c.local || '(SEM LOCAL)'));
+    return Array.from(set).sort((a, b) => a.localeCompare(b)).map(v => ({ value: v, label: v }));
+  }, [colaboradores]);
+
+  const opcoesCargoColab = React.useMemo(() => {
+    const set = new Set(colaboradores.map(c => c.cargo || '(SEM CARGO)'));
+    return Array.from(set).sort((a, b) => a.localeCompare(b)).map(v => ({ value: v, label: v }));
+  }, [colaboradores]);
+
+  const colabFiltrosAtivos = !!colabSearchTerm || !!colabFilterStatus || colabFilterTipo.length > 0 || colabFilterLocal.length > 0 || colabFilterCargo.length > 0;
+  const limparFiltrosColab = () => {
+    setColabSearchTerm(''); setColabFilterStatus(''); setColabFilterTipo([]); setColabFilterLocal([]); setColabFilterCargo([]);
+  };
 
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
@@ -649,31 +691,81 @@ export default function BaseFrotasPage() {
         <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm flex flex-col w-full">
           <div className="p-5 border-b border-slate-100 dark:border-slate-700/50 flex flex-col md:flex-row justify-between items-center gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Colaboradores ({colaboradores.length})</h2>
+              <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                Colaboradores ({colabFiltrosAtivos ? `${filteredColaboradores.length} de ${colaboradores.length}` : colaboradores.length})
+              </h2>
             </div>
             
             <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+              <select
+                value={colabFilterStatus}
+                onChange={(e) => setColabFilterStatus(e.target.value as any)}
+                className="py-2 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-700 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                title="Filtrar por status"
+              >
+                <option value="">Status: todos</option>
+                <option value="Ativo">Ativos ({contagemStatusColab['Ativo'] || 0})</option>
+                <option value="Inativo">Inativos ({contagemStatusColab['Inativo'] || 0})</option>
+                {(contagemStatusColab['INSS'] || 0) > 0 && <option value="INSS">INSS ({contagemStatusColab['INSS']})</option>}
+              </select>
               <CheckboxMultiSelect
-                values={colabFilterTipo}
-                onChange={setColabFilterTipo}
-                options={[
-                  { value: "MECÂNICO", label: "Mecânicos" },
-                  { value: "MOTORISTA", label: "Motoristas" },
-                  { value: "ADMINISTRATIVO", label: "Administrativos" },
-                ]}
-                placeholder="Todos"
+                values={colabFilterLocal}
+                onChange={setColabFilterLocal}
+                options={opcoesLocalColab}
+                placeholder="Local: todos"
               />
-              <div className="relative w-full md:w-80">
+              <CheckboxMultiSelect
+                values={colabFilterCargo}
+                onChange={setColabFilterCargo}
+                options={opcoesCargoColab}
+                placeholder="Cargo: todos"
+              />
+              <div className="relative w-full md:w-72">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                 <input 
                   type="text"
-                  placeholder="Buscar colaborador..."
+                  placeholder="Buscar nome, matrícula, cargo, local..."
                   value={colabSearchTerm}
                   onChange={(e) => setColabSearchTerm(e.target.value)}
                   className="w-full pl-9 pr-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-zinc-900 dark:text-white placeholder:text-zinc-400 font-bold"
                 />
               </div>
             </div>
+          </div>
+
+          <div className="px-5 pt-4 flex flex-wrap items-center gap-2">
+            {[
+              { value: '', label: 'Todos', n: colabBaseFiltrada.length },
+              { value: 'MECÂNICO', label: 'Mecânicos', n: contagemTipoColab['MECÂNICO'] || 0 },
+              { value: 'MOTORISTA', label: 'Motoristas', n: contagemTipoColab['MOTORISTA'] || 0 },
+              { value: 'ADMINISTRATIVO', label: 'Administrativos', n: contagemTipoColab['ADMINISTRATIVO'] || 0 },
+            ].map(aba => {
+              const ativa = aba.value === '' ? colabFilterTipo.length === 0 : colabFilterTipo.length === 1 && colabFilterTipo[0] === aba.value;
+              return (
+                <button
+                  key={aba.value || 'todos'}
+                  type="button"
+                  onClick={() => setColabFilterTipo(aba.value ? [aba.value] : [])}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors",
+                    ativa
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "bg-white dark:bg-zinc-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-zinc-700 hover:border-blue-300 hover:text-blue-600"
+                  )}
+                >
+                  {aba.label} <span className={cn("ml-1 tabular-nums", ativa ? "text-blue-100" : "text-slate-400")}>{aba.n}</span>
+                </button>
+              );
+            })}
+            {colabFiltrosAtivos && (
+              <button
+                type="button"
+                onClick={limparFiltrosColab}
+                className="ml-auto px-3 py-1.5 rounded-full text-xs font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
+              >
+                Limpar filtros
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-6">
@@ -762,13 +854,13 @@ export default function BaseFrotasPage() {
                 <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
                   {colabLoading ? (
                     <tr>
-                      <td colSpan={3} className="py-12 text-center">
+                      <td colSpan={7} className="py-12 text-center">
                         <PremiumLoader type="squares-sequential" text="Carregando colaboradores" subtext="Acessando base central..." />
                       </td>
                     </tr>
                   ) : filteredColaboradores.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="py-12 text-center">
+                      <td colSpan={7} className="py-12 text-center">
                         <div className="flex flex-col items-center gap-2 text-zinc-400">
                           <Search size={24} className="opacity-25" />
                           <p className="text-sm font-medium">Nenhum colaborador encontrado</p>
@@ -784,7 +876,7 @@ export default function BaseFrotasPage() {
                         {colab.nome}
                       </td>
                       <td className="py-3 px-5">
-                        <span className={cn("px-2 py-1 text-[10px] font-bold rounded uppercase", (colab.tipo || 'MECÂNICO') === 'MOTORISTA' ? "bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300" : "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300")}>
+                        <span className={cn("px-2 py-1 text-[10px] font-bold rounded uppercase", (colab.tipo || 'MECÂNICO') === 'MOTORISTA' ? "bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300" : colab.tipo === 'ADMINISTRATIVO' ? "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300" : "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300")}>
                           {colab.tipo || 'MECÂNICO'}
                         </span>
                       </td>
