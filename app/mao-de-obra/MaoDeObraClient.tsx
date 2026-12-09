@@ -920,6 +920,11 @@ export default function MaoDeObraClient({
                   onClick={() => {
                     if (!window.confirm("Descartar o que foi restaurado? O que já estava salvo na jornada continua no histórico.")) return;
                     resetForm();
+                    setMecanicoMatricula("");
+                    setEquipe("");
+                    setSupervisor("");
+                    setModulo("");
+                    setFrenteTrabalho("");
                     setRascunhoRecuperadoEm(null);
                   }}
                   className="underline underline-offset-2 text-red-600 dark:text-red-400"
