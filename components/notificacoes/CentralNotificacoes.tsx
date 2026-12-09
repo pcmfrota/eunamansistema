@@ -2,8 +2,9 @@
 
 // Central de notificações — usada igual no site (Next.js) e no app de campo (Vite).
 //
-// As notificações nascem no BANCO (gatilhos em ordens_servico, backlog e
-// historico_horimetros, ver supabase/migrations/20261207000000_central_notificacoes.sql),
+// As notificações nascem no BANCO: gatilhos próprios em ordens_servico, backlog e
+// historico_horimetros (20261207000000_central_notificacoes.sql) e um gatilho genérico
+// nas demais tabelas de lançamento (20261209020000_notificacoes_todos_modulos.sql),
 // uma linha por destinatário, só depois que o registro chega ao servidor. Aqui só se
 // lê, escuta em tempo real (Supabase Realtime, com consulta periódica de reserva),
 // toca o bipe, mostra o toast e abre o registro de origem.
@@ -13,7 +14,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Bell, BellOff, Check, CheckCheck, ClipboardList, FileText, Gauge, Settings, ShieldAlert, Trash2, Volume2, VolumeX, X } from 'lucide-react'
+import { BatteryCharging, Bell, BellOff, CalendarClock, CalendarDays, Check, CheckCheck, CircleDot, ClipboardCheck, ClipboardList, DollarSign, Droplet, Droplets, FileCheck, FileText, Filter, Fuel, Gauge, HardHat, ListChecks, Settings, ShieldAlert, Trash2, Truck, Volume2, VolumeX, Wrench, X } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
 import { useAuth } from '@/components/auth-context'
 
@@ -52,6 +53,22 @@ export const MODULOS_NOTIFICACAO: { modulo: string; rotulo: string; Icone: typeo
   { modulo: '/preventivas', rotulo: 'Horímetro e KM', Icone: Gauge, cor: 'text-emerald-600 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-950/40' },
   { modulo: '/backlog', rotulo: 'Backlog', Icone: ClipboardList, cor: 'text-amber-600 bg-amber-50 dark:text-amber-400 dark:bg-amber-950/40' },
   { modulo: '/controladoria-frota', rotulo: 'Controladoria', Icone: ShieldAlert, cor: 'text-rose-600 bg-rose-50 dark:text-rose-400 dark:bg-rose-950/40' },
+  { modulo: '/pneus', rotulo: 'Boletim de Pneus', Icone: CircleDot, cor: 'text-zinc-600 bg-zinc-100 dark:text-zinc-300 dark:bg-zinc-800' },
+  { modulo: '/mao-de-obra', rotulo: 'Mão de Obra', Icone: HardHat, cor: 'text-orange-600 bg-orange-50 dark:text-orange-400 dark:bg-orange-950/40' },
+  { modulo: '/checklist-mecanicos', rotulo: 'Checklist Mecânicos', Icone: ClipboardCheck, cor: 'text-violet-600 bg-violet-50 dark:text-violet-400 dark:bg-violet-950/40' },
+  { modulo: '/programacao-mecanica', rotulo: 'Programação Mecânica', Icone: Wrench, cor: 'text-indigo-600 bg-indigo-50 dark:text-indigo-400 dark:bg-indigo-950/40' },
+  { modulo: '/programacao-preventiva', rotulo: 'Prog. Preventiva', Icone: CalendarClock, cor: 'text-indigo-600 bg-indigo-50 dark:text-indigo-400 dark:bg-indigo-950/40' },
+  { modulo: '/base-frotas', rotulo: 'Base de Frotas', Icone: Truck, cor: 'text-zinc-600 bg-zinc-100 dark:text-zinc-300 dark:bg-zinc-800' },
+  { modulo: '/calendario', rotulo: 'Calendário Suzano', Icone: CalendarDays, cor: 'text-zinc-600 bg-zinc-100 dark:text-zinc-300 dark:bg-zinc-800' },
+  { modulo: '/lavagens', rotulo: 'Lavagens', Icone: Droplets, cor: 'text-sky-600 bg-sky-50 dark:text-sky-400 dark:bg-sky-950/40' },
+  { modulo: '/lubrificacao', rotulo: 'Lubrificação', Icone: Droplet, cor: 'text-lime-700 bg-lime-50 dark:text-lime-400 dark:bg-lime-950/40' },
+  { modulo: '/captacao', rotulo: 'Captação de Água', Icone: Droplets, cor: 'text-teal-600 bg-teal-50 dark:text-teal-400 dark:bg-teal-950/40' },
+  { modulo: '/documentos', rotulo: 'Documentos', Icone: FileCheck, cor: 'text-violet-600 bg-violet-50 dark:text-violet-400 dark:bg-violet-950/40' },
+  { modulo: '/checklist-frota', rotulo: 'Checklist de Frota', Icone: ListChecks, cor: 'text-violet-600 bg-violet-50 dark:text-violet-400 dark:bg-violet-950/40' },
+  { modulo: '/controle-filtros', rotulo: 'Filtros', Icone: Filter, cor: 'text-teal-600 bg-teal-50 dark:text-teal-400 dark:bg-teal-950/40' },
+  { modulo: '/controle-baterias', rotulo: 'Baterias', Icone: BatteryCharging, cor: 'text-lime-700 bg-lime-50 dark:text-lime-400 dark:bg-lime-950/40' },
+  { modulo: '/custos', rotulo: 'Custos', Icone: DollarSign, cor: 'text-orange-600 bg-orange-50 dark:text-orange-400 dark:bg-orange-950/40' },
+  { modulo: '/insumos', rotulo: 'Insumos', Icone: Fuel, cor: 'text-sky-600 bg-sky-50 dark:text-sky-400 dark:bg-sky-950/40' },
 ]
 const metaModulo = (m: string | null) =>
   MODULOS_NOTIFICACAO.find(x => x.modulo === m) || { modulo: '', rotulo: 'Sistema', Icone: Bell, cor: 'text-zinc-600 bg-zinc-100 dark:text-zinc-300 dark:bg-zinc-800' }
@@ -457,7 +474,8 @@ export function SinoNotificacoes({ className = '' }: { className?: string }) {
               <div className="shrink-0 flex gap-1.5 px-3 py-2 overflow-x-auto border-b border-zinc-100 dark:border-zinc-800">
                 <button className={chip(filtro === 'todas')} onClick={() => setFiltro('todas')}>Todas</button>
                 <button className={chip(filtro === 'nao_lidas')} onClick={() => setFiltro('nao_lidas')}>Não lidas</button>
-                {c.modulosPermitidos.filter(m => m.modulo !== '/controladoria-frota' || c.itens.some(n => n.modulo === m.modulo)).map(m => (
+                {/* Filtros: OS, Horímetro e Backlog sempre; os demais módulos só quando há aviso dele na lista. */}
+                {c.modulosPermitidos.filter(m => ['/os', '/preventivas', '/backlog'].includes(m.modulo) || c.itens.some(n => n.modulo === m.modulo)).map(m => (
                   <button key={m.modulo} className={chip(filtro === m.modulo)} onClick={() => setFiltro(m.modulo)}>
                     {m.modulo === '/os' ? 'OS' : m.rotulo}
                   </button>
