@@ -9,7 +9,7 @@ import { getCurrentLocalDatetime } from '@/src/utils/dateUtils';
 import { revalidatePath } from 'next/cache';
 import { getUserFilial } from '@/utils/filial';
 import { registrarExclusao } from '@/lib/audit-log';
-import { registrarHistoricoBacklog, HistoricoBacklog } from '@/lib/backlog-historico';
+import { HistoricoBacklog } from '@/lib/backlog-historico';
 import { GoogleGenAI, Type, ApiError } from '@google/genai';
 import { z } from 'zod';
 
@@ -36,34 +36,10 @@ export async function getBacklogImagens(id: string) {
 
 export async function upsertBacklogItem(item: any) {
   try {
-    const { createClient } = await import('@/utils/supabase/server');
-    const supabase = createClient();
-
-    // Edição de verdade: tem id real (não "temp_..." de um registro criado offline
-    // ainda não sincronizado). Busca o snapshot "antes" pra guardar o diff completo.
-    const ehEdicao = !!(item.id && !String(item.id).startsWith('temp_'));
-    let antes: any = null;
-    if (ehEdicao) {
-      const { data } = await supabase.from('backlog').select('*').eq('id', item.id).maybeSingle();
-      antes = data;
-    }
-
+    // O histórico (CRIACAO/EDICAO, com antes e depois) é gravado pelo gatilho
+    // trg_backlog_historico no banco, para todos os caminhos de gravação.
     const { data } = await BacklogService.upsert(item);
     revalidatePath('/backlog');
-
-    const depois = Array.isArray(data) ? data[0] : data;
-    const descricao = `${depois?.frota || item.frota || 'S/ FROTA'} — ${depois?.descricao || item.descricao || ''}`;
-    // Histórico é auditoria, não faz parte do caminho crítico de salvar — não trava a
-    // resposta ao usuário esperando 3 round-trips extras (auth, perfil, insert). A
-    // função abaixo já nunca lança erro (ver lib/backlog-historico.ts).
-    registrarHistoricoBacklog({
-      supabase,
-      acao: ehEdicao ? 'EDICAO' : 'CRIACAO',
-      registroId: depois?.id || item.id,
-      descricao,
-      dadosAntes: antes,
-      dadosDepois: depois,
-    }).catch(() => {});
 
     return { success: true, data };
   } catch (error: any) {
@@ -90,6 +66,11 @@ export async function getBacklogHistorico(): Promise<HistoricoBacklog[]> {
 
 export async function deleteBacklogItems(ids: string[]) {
   try {
+    const { createClient } = await import('@/utils/supabase/server');
+    const { isAdmin } = await getUserFilial(createClient());
+    if (!isAdmin) {
+      return { error: 'Apenas o administrador pode excluir itens do backlog. Use "Solicitar Exclusão".' };
+    }
     await BacklogService.deleteBulk(ids);
     revalidatePath('/backlog');
     return { success: true };
@@ -543,7 +524,6 @@ export async function responderSolicitacaoExclusao(requestId: string, aprovado: 
     if (updateError) throw new Error(updateError.message);
 
     if (aprovado && request.backlog_id) {
-      const { data: rowAntes } = await supabase.from('backlog').select('*').eq('id', request.backlog_id).maybeSingle();
 
       const { error: deleteError } = await supabase.from('backlog').delete().eq('id', request.backlog_id);
       if (deleteError) throw new Error(deleteError.message);
@@ -558,13 +538,7 @@ export async function responderSolicitacaoExclusao(requestId: string, aprovado: 
         dados: request,
         origem: 'SOLICITACAO_APROVADA',
       });
-      await registrarHistoricoBacklog({
-        supabase,
-        acao: 'EXCLUSAO',
-        registroId: request.backlog_id,
-        descricao,
-        dadosAntes: rowAntes || request,
-      });
+      // Histórico EXCLUSAO: gravado pelo gatilho trg_backlog_historico.
     }
 
     revalidatePath('/backlog');

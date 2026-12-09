@@ -31,6 +31,18 @@ function fmtData(v?: string | null): string {
   return hora ? `${d}/${m}/${y} ${hora.slice(0, 5)}` : `${d}/${m}/${y}`
 }
 
+// Cores do selo de status, iguais às da lista (PENDENTE amarelo, PROGRAMADO verde, ENCERRADO cinza).
+function corStatus(item: any): { fundo: string; texto: string; borda: string } {
+  const st = String(item?.status || '').toLowerCase().trim()
+  if (['encerrado', 'encerrada', 'concluido', 'concluído', 'concluida', 'concluída'].includes(st)) {
+    return { fundo: '#e2e8f0', texto: '#475569', borda: '#cbd5e1' }
+  }
+  if (['programado', 'programada'].includes(st) || String(item?.status_programacao || '').toLowerCase() === 'programado') {
+    return { fundo: '#dcfce7', texto: '#16a34a', borda: '#bbf7d0' }
+  }
+  return { fundo: '#fef9c3', texto: '#ca8a04', borda: '#fef08a' }
+}
+
 function calcularDias(item: any): { dias: number; encerrado: boolean } | null {
   if (!item?.data_evidencia) return null
   const statusLower = String(item.status || '').toLowerCase()
@@ -116,7 +128,7 @@ export default function BacklogFichaModal({ item, onClose }: { item: any; onClos
           <div style="min-width:120px;text-align:right;">
             <p style="font-size:9px;color:#6b7280;text-transform:uppercase;font-weight:600;">Frota</p>
             <p style="font-size:14px;font-weight:900;font-family:monospace;">${item.frota || '-'}</p>
-            <span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:10px;font-weight:800;margin-top:4px;background:#fef9c3;color:#ca8a04;border:1px solid #fef08a;">${item.status || 'PENDENTE'}</span>
+            <span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:10px;font-weight:800;margin-top:4px;background:${corStatus(item).fundo};color:${corStatus(item).texto};border:1px solid ${corStatus(item).borda};">${item.status || 'PENDENTE'}</span>
           </div>
         </div>
 
@@ -260,7 +272,7 @@ export default function BacklogFichaModal({ item, onClose }: { item: any; onClos
                 <div className="min-w-[110px] text-right">
                   <p className="text-[9px] text-gray-500 uppercase font-semibold">Frota</p>
                   <p className="text-sm font-black font-mono">{item.frota || '-'}</p>
-                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold mt-1 bg-yellow-100 text-yellow-700 border border-yellow-200">{item.status || 'PENDENTE'}</span>
+                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold mt-1 border" style={{ background: corStatus(item).fundo, color: corStatus(item).texto, borderColor: corStatus(item).borda }}>{item.status || 'PENDENTE'}</span>
                 </div>
               </div>
 

@@ -522,7 +522,9 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
 
     setFechandoSelecao(true);
     try {
-      const hoje = new Date().toISOString().slice(0, 10);
+      // Data local (Brasília), não UTC: depois das 21h o UTC já é o dia seguinte.
+      const agora = new Date();
+      const hoje = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
       const res: any = await encerrarBacklogsEmMassa(Array.from(selectedIds), hoje);
       if (res?.error) {
         alert(res.error);
@@ -1248,6 +1250,7 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
         item={quickViewItem}
         onClose={() => setQuickViewItem(null)}
         onEdit={handleEdit}
+        podeEditar={!isVisitante}
       />
 
       <BacklogModal

@@ -38,6 +38,11 @@ export async function upsertBacklogItem(item: any) {
 
 export async function deleteBacklogItems(ids: string[]) {
   try {
+    const { createClient } = await import('@/utils/supabase/client');
+    const { isAdmin } = await getUserFilial(createClient() as any);
+    if (!isAdmin) {
+      return { error: 'Apenas o administrador pode excluir itens do backlog. Use "Solicitar Exclusão".' };
+    }
     await BacklogService.deleteBulk(ids);
     return { success: true };
   } catch (error: any) {

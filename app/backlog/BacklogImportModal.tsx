@@ -39,6 +39,40 @@ export default function BacklogImportModal({ isOpen, onClose }: { isOpen: boolea
 
   if (!isOpen) return null
 
+  // Modelo com os cabeçalhos que a importação reconhece (ver importarBacklog) + 1 linha de exemplo.
+  const baixarModelo = () => {
+    if (!XLSX) { alert("Biblioteca de planilha ainda carregando. Aguarde alguns segundos e tente novamente."); return }
+    const exemplo = {
+      "Frota": "ABC1D23",
+      "Data Evidência": "2026-12-09",
+      "Módulo": "MÓDULO 02",
+      "Descrição": "VAZAMENTO DE ÓLEO NO CILINDRO DA GRUA",
+      "Criticidade": "B",
+      "Status": "PENDENTE",
+      "Origem": "IS",
+      "Colaborador": "NOME DO MECÂNICO",
+      "TAG": "",
+      "Tipo": "",
+      "Tempo Exec.": "2h",
+      "Campo/Base": "CAMPO",
+      "Região x Prog.": "OFICINA",
+      "OS": "",
+      "Material": "",
+      "Nº RC": "",
+      "Nº Ordem": "",
+      "Fornecedor": "",
+      "Data Programação": "",
+      "Status Programação": "Não Programado",
+      "Data Conclusão": "",
+      "Observação": "",
+    }
+    const ws = XLSX.utils.json_to_sheet([exemplo])
+    ws["!cols"] = Object.keys(exemplo).map(k => ({ wch: Math.max(14, k.length + 2) }))
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, "Backlog")
+    XLSX.writeFile(wb, "Modelo_Importacao_Backlog.xlsx")
+  }
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file || !XLSX) return
@@ -118,7 +152,7 @@ export default function BacklogImportModal({ isOpen, onClose }: { isOpen: boolea
           {rows.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 gap-8">
                <div className="w-full max-w-lg grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <button className="flex flex-col items-center gap-4 p-8 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-3xl hover:border-emerald-500 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 transition-all group">
+                  <button type="button" onClick={baixarModelo} className="flex flex-col items-center gap-4 p-8 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-3xl hover:border-emerald-500 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 transition-all group">
                      <Download size={32} className="text-zinc-300 group-hover:text-emerald-500" />
                      <div className="text-center">
                         <span className="block text-xs font-black uppercase text-zinc-400">Step 1</span>

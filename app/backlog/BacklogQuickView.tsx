@@ -23,10 +23,12 @@ export default function BacklogQuickView({
   item,
   onClose,
   onEdit,
+  podeEditar = true,
 }: {
   item: any | null
   onClose: () => void
   onEdit: (item: any) => void
+  podeEditar?: boolean
 }) {
   const [fotoExpandida, setFotoExpandida] = useState<string | null>(null)
   const [mostrarFicha, setMostrarFicha] = useState(false)
@@ -170,12 +172,12 @@ export default function BacklogQuickView({
           >
             <Printer size={14} /> Ver Ficha
           </button>
-          <button
+          {podeEditar && <button
             onClick={() => onEdit(item)}
             className="flex items-center gap-1.5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black uppercase tracking-widest transition-colors shadow-sm"
           >
             <Edit3 size={14} /> Editar
-          </button>
+          </button>}
         </div>
       </div>
 

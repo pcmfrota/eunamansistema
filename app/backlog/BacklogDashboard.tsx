@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useMemo, useEffect, useRef } from 'react'
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -74,12 +74,25 @@ function parseHours(val: any): number {
 // "tempo médio por semana" — mesmo conceito da coluna SEMANA da planilha original, só que
 // calculado ao vivo a partir de data_evidencia em vez de confiar numa coluna gravada que
 // poderia ficar dessincronizada.
-function getSemanaISO(dataStr: string): number {
-  const d = new Date(dataStr.split('T')[0])
+function getSemanaISO(dataStr: string): { ano: number; semana: number } {
+  const [y, m, dd] = dataStr.split('T')[0].split('-').map(Number)
+  const d = new Date(y, (m || 1) - 1, dd || 1)
   d.setHours(0, 0, 0, 0)
   d.setDate(d.getDate() + 4 - (d.getDay() || 7))
   const yearStart = new Date(d.getFullYear(), 0, 1)
-  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
+  return { ano: d.getFullYear(), semana: Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7) }
+}
+
+// Agrupa médias por semana ISO separando os anos (S05 de 2026 ≠ S05 de 2027).
+// O rótulo só leva o ano quando há mais de um ano no gráfico.
+function mediaPorSemana(acc: Record<string, { ano: number; semana: number; soma: number; qtd: number }>) {
+  const lista = Object.values(acc).sort((a, b) => a.ano - b.ano || a.semana - b.semana)
+  const variosAnos = new Set(lista.map(v => v.ano)).size > 1
+  return lista.map(v => ({
+    name: variosAnos ? `S${v.semana}/${String(v.ano).slice(-2)}` : `S${v.semana}`,
+    semana: v.semana,
+    value: Number((v.soma / v.qtd).toFixed(1)),
+  }))
 }
 
 // Diferença em dias entre duas datas (string YYYY-MM-DD ou ISO) — null se alguma faltar.
@@ -444,8 +457,10 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
   }, [mappedItems])
 
   // Apply all filters except Mechanic
-  const filteredWithoutMechanic = useMemo(() => {
-    return mappedItems.filter(item => {
+  // Todos os filtros, exceto Mecânico. ignorarMes=true é usado pela Tendência Mensal,
+  // que precisa mostrar o ano inteiro e só destacar o mês escolhido.
+  const passaFiltros = useCallback((item: any, ignorarMes = false): boolean => {
+    {
       // 1. Status Multi-select
       if (filterStatuses.length > 0 && !filterStatuses.includes(item.mappedStatus)) return false
 
@@ -462,13 +477,13 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
       if (filterModulo.length > 0 && !filterModulo.includes(item.modulo)) return false
 
       // 5b. Detalhamento do Pedido
-      if (filterDetalhamento.length > 0 && !filterDetalhamento.includes(item.detalhamento)) return false
+      if (filterDetalhamento.length > 0 && !filterDetalhamento.includes(item.detalhamento || 'NÃO INFORMADO')) return false
 
       // 6. Ano (Data)
       if (filterAno && item.mappedYear !== filterAno) return false
 
       // 6c. Mês (Data)
-      if (filterMes && item.mappedMonth !== filterMes) return false
+      if (!ignorarMes && filterMes && item.mappedMonth !== filterMes) return false
 
       // 6d. Origem (multi-select)
       if (filterOrigens.length > 0 && !filterOrigens.includes(String(item.origem || '').toUpperCase().trim())) return false
@@ -494,8 +509,10 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
       }
 
       return true
-    })
-  }, [mappedItems, filterStatuses, filterCriticidade, filterFornecedor, filterArea, filterModulo, filterDetalhamento, filterAno, filterMes, filterOrigens, filterTipos, filterDataInicio, filterDataFim, search])
+    }
+  }, [filterStatuses, filterCriticidade, filterFornecedor, filterArea, filterModulo, filterDetalhamento, filterAno, filterMes, filterOrigens, filterTipos, filterDataInicio, filterDataFim, search])
+
+  const filteredWithoutMechanic = useMemo(() => mappedItems.filter(item => passaFiltros(item)), [mappedItems, passaFiltros])
 
   // Quantos filtros estão ativos além do padrão — mostrado como selo no botão
   // quando o painel de filtros está fechado, pra não esconder que algo está filtrando.
@@ -541,7 +558,7 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
   // Calculate Average process times
   const avgCriacaoProg = useMemo(() => {
     const validItems = filtered.filter(i => i.data_evidencia && i.data_programacao && i.mappedStatus !== 'ENCERRADO')
-    if (validItems.length === 0) return '20,70' // fallback from image if no data
+    if (validItems.length === 0) return '—'
     const sum = validItems.reduce((acc, i) => {
       const start = new Date(i.data_evidencia.split('T')[0])
       const end = new Date(i.data_programacao.split('T')[0])
@@ -553,7 +570,7 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
 
   const avgProgEncerr = useMemo(() => {
     const validItems = filtered.filter(i => i.data_programacao && i.data_conclusao && i.mappedStatus === 'ENCERRADO')
-    if (validItems.length === 0) return '63,49' // fallback from image if no data
+    if (validItems.length === 0) return '—'
     const sum = validItems.reduce((acc, i) => {
       const start = new Date(i.data_programacao.split('T')[0])
       const end = new Date(i.data_conclusao.split('T')[0])
@@ -615,14 +632,17 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
   const trendStatusData = useMemo(() => {
     const map: Record<string, { name: string; encerrado: number; pendente: number }> = {}
     MONTHS_PT.forEach(m => { map[m] = { name: m, encerrado: 0, pendente: 0 } })
-    filtered.forEach(i => {
+    const base = mappedItems.filter(i =>
+      passaFiltros(i, true) && (filterMecanico.length === 0 || filterMecanico.includes(i.colaborador || 'Sem Mecânico'))
+    )
+    base.forEach(i => {
       if (map[i.mappedMonth] !== undefined) {
         if (i.mappedStatus === 'ENCERRADO') map[i.mappedMonth].encerrado++
         else map[i.mappedMonth].pendente++
       }
     })
     return MONTHS_PT.map(name => map[name])
-  }, [filtered])
+  }, [mappedItems, passaFiltros, filterMecanico])
 
   // Aggregate statistics per mechanic/colaborador
   const mechanicStats = useMemo(() => {
@@ -733,34 +753,32 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
 
   // Tempo médio (dias) entre a evidência e a data de programação, por semana da evidência.
   const tempoMedioProgPorSemana = useMemo(() => {
-    const acc: Record<number, { soma: number; qtd: number }> = {}
+    const acc: Record<string, { ano: number; semana: number; soma: number; qtd: number }> = {}
     filtered.forEach(i => {
       const dias = diasEntreDatas(i.data_evidencia, i.data_programacao)
       if (dias === null || dias < 0) return
-      const semana = getSemanaISO(i.data_evidencia)
-      if (!acc[semana]) acc[semana] = { soma: 0, qtd: 0 }
-      acc[semana].soma += dias
-      acc[semana].qtd++
+      const { ano, semana } = getSemanaISO(i.data_evidencia)
+      const chave = `${ano}-${semana}`
+      if (!acc[chave]) acc[chave] = { ano, semana, soma: 0, qtd: 0 }
+      acc[chave].soma += dias
+      acc[chave].qtd++
     })
-    return Object.entries(acc)
-      .map(([semana, v]) => ({ name: `S${semana}`, semana: Number(semana), value: Number((v.soma / v.qtd).toFixed(1)) }))
-      .sort((a, b) => a.semana - b.semana)
+    return mediaPorSemana(acc)
   }, [filtered])
 
   // Tempo médio (dias) entre a evidência e a conclusão, por semana da evidência.
   const tempoMedioResolucaoPorSemana = useMemo(() => {
-    const acc: Record<number, { soma: number; qtd: number }> = {}
+    const acc: Record<string, { ano: number; semana: number; soma: number; qtd: number }> = {}
     filtered.forEach(i => {
       const dias = diasEntreDatas(i.data_evidencia, i.data_conclusao)
       if (dias === null || dias < 0) return
-      const semana = getSemanaISO(i.data_evidencia)
-      if (!acc[semana]) acc[semana] = { soma: 0, qtd: 0 }
-      acc[semana].soma += dias
-      acc[semana].qtd++
+      const { ano, semana } = getSemanaISO(i.data_evidencia)
+      const chave = `${ano}-${semana}`
+      if (!acc[chave]) acc[chave] = { ano, semana, soma: 0, qtd: 0 }
+      acc[chave].soma += dias
+      acc[chave].qtd++
     })
-    return Object.entries(acc)
-      .map(([semana, v]) => ({ name: `S${semana}`, semana: Number(semana), value: Number((v.soma / v.qtd).toFixed(1)) }))
-      .sort((a, b) => a.semana - b.semana)
+    return mediaPorSemana(acc)
   }, [filtered])
 
   // Tipo de Pedido (URGENTE/NORMAL/PROGRAMADO) — mesmo cálculo já usado no formulário,
@@ -781,7 +799,7 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
     const acc: Record<string, { soma: number; qtd: number }> = {}
     filtered.forEach(i => {
       const dias = diasEntreDatas(i.data_evidencia, i.data_rc)
-      if (dias === null) return
+      if (dias === null || dias < 0) return
       const key = i.mappedTipo
       if (!acc[key]) acc[key] = { soma: 0, qtd: 0 }
       acc[key].soma += dias
@@ -822,8 +840,8 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
     const yVal = Number(filterAno);
     
     if (mIdx > 0 && yVal > 0) {
-      const cal = calendario.find(p => p && p.mes === mIdx && p.ano === yVal);
-      if (cal) return cal;
+      const cal = calendario.find(p => p && Number(p.mes) === mIdx && Number(p.ano) === yVal);
+      if (cal) return { ...cal, mes: Number(cal.mes), ano: Number(cal.ano) };
     }
     
     const today = new Date();

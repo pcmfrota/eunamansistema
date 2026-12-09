@@ -330,7 +330,7 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
   // Calculate Average process times
   const avgCriacaoProg = useMemo(() => {
     const validItems = filtered.filter(i => i.data_evidencia && i.data_programacao && i.mappedStatus !== 'ENCERRADO')
-    if (validItems.length === 0) return '20,70' // fallback from image if no data
+    if (validItems.length === 0) return '—'
     const sum = validItems.reduce((acc, i) => {
       const start = new Date(i.data_evidencia.split('T')[0])
       const end = new Date(i.data_programacao.split('T')[0])
@@ -342,7 +342,7 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
 
   const avgProgEncerr = useMemo(() => {
     const validItems = filtered.filter(i => i.data_programacao && i.data_conclusao && i.mappedStatus === 'ENCERRADO')
-    if (validItems.length === 0) return '63,49' // fallback from image if no data
+    if (validItems.length === 0) return '—'
     const sum = validItems.reduce((acc, i) => {
       const start = new Date(i.data_programacao.split('T')[0])
       const end = new Date(i.data_conclusao.split('T')[0])
@@ -519,8 +519,8 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
     const yVal = Number(filterAno);
 
     if (mIdx > 0 && yVal > 0) {
-      const cal = calendario.find(p => p && p.mes === mIdx && p.ano === yVal);
-      if (cal) return cal;
+      const cal = calendario.find(p => p && Number(p.mes) === mIdx && Number(p.ano) === yVal);
+      if (cal) return { ...cal, mes: Number(cal.mes), ano: Number(cal.ano) };
     }
 
     const today = new Date();

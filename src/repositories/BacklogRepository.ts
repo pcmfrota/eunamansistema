@@ -4,7 +4,6 @@
 import { createClient } from '@/utils/supabase/server';
 import { BacklogItemInsert, BacklogItemUpdate } from '../models/backlog';
 import { registrarExclusoesEmLote } from '@/lib/audit-log';
-import { registrarHistoricoBacklog } from '@/lib/backlog-historico';
 
 // Colunas "leves" do backlog — tudo, menos as fotos de evidência em base64. A listagem
 // em massa (`list`, até 5000 linhas) nunca deve trazer as fotos: isso foi a causa principal
@@ -72,13 +71,7 @@ export class BacklogRepository {
           dados: r,
         }))
       );
-      await Promise.all(rows.map(r => registrarHistoricoBacklog({
-        supabase,
-        acao: 'EXCLUSAO',
-        registroId: r.id,
-        descricao: `${r.frota || 'S/ FROTA'} — ${r.descricao || ''}`,
-        dadosAntes: r,
-      })));
+      // O histórico (backlog_historico) é gravado pelo gatilho trg_backlog_historico.
     }
 
     return result;
