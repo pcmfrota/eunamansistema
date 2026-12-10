@@ -1385,63 +1385,6 @@ export default function MaoDeObraClient({
               </div>
             )}
 
-            {/* Atividades já registradas (histórico do dia) */}
-            <div className="space-y-2">
-              {apontamentosDaJornada
-                .filter(atv => atv.id !== draftAtividade?.id)
-                .map(atv => (
-                  <div
-                    key={atv.id}
-                    className={cn(
-                      "p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4",
-                      (atv.produtivo ?? isAtividadeProdutiva(atv.tipo_atividade))
-                        ? "bg-indigo-50/40 dark:bg-indigo-950/10 border-indigo-200 dark:border-indigo-900/40"
-                        : "bg-orange-50/40 dark:bg-orange-950/10 border-orange-200 dark:border-orange-900/40"
-                    )}
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {atv.apontamento_codigo && <span className="text-[9px] font-mono font-black text-slate-400">#{atv.apontamento_codigo}</span>}
-                        <span className="text-xs font-black text-slate-800 dark:text-slate-100">{atv.tipo_atividade}</span>
-                        {atv.tipo_manutencao && <span className="text-[9px] font-bold text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded uppercase">{atv.tipo_manutencao}</span>}
-                        {atv.placa && <span className="text-[10px] font-mono font-bold text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">{atv.placa}</span>}
-                        <span className="text-[10px] font-bold text-slate-500">{atv.hora_inicio || "—"} → {atv.hora_fim || "—"} ({formatMinutos(atv.tempo_gasto_minutos)})</span>
-                      </div>
-                      {atv.descricao && <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{atv.descricao}</p>}
-                      <p className="text-[9px] text-slate-400 mt-1">
-                        {(atv as any)._isPendingSync
-                          ? "Aguardando sincronização..."
-                          : atv.criado_em
-                            ? `Registrado em ${new Date(atv.criado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${atv.registrado_por_nome ? ` por ${atv.registrado_por_nome}` : ""}`
-                            : null}
-                      </p>
-                    </div>
-                    {canEdit && (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleEditarAtividade(atv)}
-                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30 rounded-lg"
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleExcluirAtividade(atv.id)}
-                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-
-              {apontamentosDaJornada.length === 0 && !draftAtividade && (
-                <p className="text-xs text-slate-400 italic">Nenhuma atividade apontada ainda.</p>
-              )}
-            </div>
-
             {/* Rascunho da atividade sendo apontada agora */}
             {draftAtividade && canEdit && (
               <div id="apontar-atividade" className="scroll-mt-24 p-3 rounded-xl border-2 border-emerald-400 dark:border-emerald-600 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-2">
@@ -1594,6 +1537,63 @@ export default function MaoDeObraClient({
             )}
 
 
+
+            {/* Atividades já registradas (histórico do dia) */}
+            <div className="space-y-2">
+              {apontamentosDaJornada
+                .filter(atv => atv.id !== draftAtividade?.id)
+                .map(atv => (
+                  <div
+                    key={atv.id}
+                    className={cn(
+                      "p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4",
+                      (atv.produtivo ?? isAtividadeProdutiva(atv.tipo_atividade))
+                        ? "bg-indigo-50/40 dark:bg-indigo-950/10 border-indigo-200 dark:border-indigo-900/40"
+                        : "bg-orange-50/40 dark:bg-orange-950/10 border-orange-200 dark:border-orange-900/40"
+                    )}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {atv.apontamento_codigo && <span className="text-[9px] font-mono font-black text-slate-400">#{atv.apontamento_codigo}</span>}
+                        <span className="text-xs font-black text-slate-800 dark:text-slate-100">{atv.tipo_atividade}</span>
+                        {atv.tipo_manutencao && <span className="text-[9px] font-bold text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded uppercase">{atv.tipo_manutencao}</span>}
+                        {atv.placa && <span className="text-[10px] font-mono font-bold text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">{atv.placa}</span>}
+                        <span className="text-[10px] font-bold text-slate-500">{atv.hora_inicio || "—"} → {atv.hora_fim || "—"} ({formatMinutos(atv.tempo_gasto_minutos)})</span>
+                      </div>
+                      {atv.descricao && <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{atv.descricao}</p>}
+                      <p className="text-[9px] text-slate-400 mt-1">
+                        {(atv as any)._isPendingSync
+                          ? "Aguardando sincronização..."
+                          : atv.criado_em
+                            ? `Registrado em ${new Date(atv.criado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${atv.registrado_por_nome ? ` por ${atv.registrado_por_nome}` : ""}`
+                            : null}
+                      </p>
+                    </div>
+                    {canEdit && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleEditarAtividade(atv)}
+                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30 rounded-lg"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExcluirAtividade(atv.id)}
+                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+
+              {apontamentosDaJornada.length === 0 && !draftAtividade && (
+                <p className="text-xs text-slate-400 italic">Nenhuma atividade apontada ainda.</p>
+              )}
+            </div>
           </div>
 
           {/* Seção 3: Observações */}
