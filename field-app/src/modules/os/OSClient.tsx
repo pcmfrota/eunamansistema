@@ -5,7 +5,7 @@ import { ArrowUp, ArrowDown, FileClock, Smartphone, Cloud } from "lucide-react";
 import { useAutoSalvar, melhorRascunho, listarRascunhosLocais, lerRascunhosNuvem, descartarRascunho, concluirRascunho, limparMarcadoresFoto, contemFotoDeOutroAparelho, type Rascunho } from "@/lib/rascunhos";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
 import { CARGOS_ASSINATURA } from "@/lib/fichaAssinaturas";
-import { pendenciasFechamentoOS, mensagemPendencias, fechandoOS } from "@/lib/osObrigatorios";
+import { pendenciasFechamentoOS, mensagemPendencias, fechandoOS, errosDatasOS, mensagemErrosDatas } from "@/lib/osObrigatorios";
 import { Wrench, Plus, Trash2, Eye, Search, Pencil, CheckCircle2, Camera, FolderOpen, CalendarClock, CheckCheck, ShieldCheck, PlayCircle, Lock, ArrowLeft, X, CloudOff } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { SyncStatusCard } from "../../ui/primitives/SyncStatusCard";
@@ -1173,6 +1173,11 @@ export default function OSClient({
     }
     if (!form.equipamento_id || !form.horario_parada || !form.data_abertura || !temDescricaoPreenchida) {
       toast.show("Preencha Placa, Horário da Parada, Início da Manutenção e ao menos uma Descrição.", "error");
+      return;
+    }
+    const errosDatas = errosDatasOS(form);
+    if (errosDatas.length) {
+      toast.show(mensagemErrosDatas(errosDatas), "error");
       return;
     }
     // OS fechada: horímetro, KM, local, motivo e, em cada atividade, início/término, mecânico

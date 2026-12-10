@@ -62,6 +62,49 @@ export function pendenciasFechamentoOS(d: DadosFechamentoOS): string[] {
   return faltas;
 }
 
+/** "2026-12-08T20:42" (datetime-local, hora local) -> Date; vazio/inválido -> null. */
+function lerDataHora(v: string | null | undefined): Date | null {
+  if (vazio(v)) return null;
+  const d = new Date(String(v).slice(0, 16));
+  return isNaN(d.getTime()) ? null : d;
+}
+
+const fmtBR = (d: Date) =>
+  `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+/**
+ * Coerência das datas da OS (app e site). Sem isso o tempo total da ficha sai 00:00:
+ * fechamento antes do início, ano digitado errado (0026), etc. [] = datas ok.
+ */
+export function errosDatasOS(d: {
+  horario_parada?: string | null;
+  data_abertura?: string | null;
+  data_fechamento?: string | null;
+}): string[] {
+  const erros: string[] = [];
+  const campos: [string, Date | null][] = [
+    ["Horário real da parada", lerDataHora(d.horario_parada)],
+    ["Início da manutenção", lerDataHora(d.data_abertura)],
+    ["Fechamento", lerDataHora(d.data_fechamento)],
+  ];
+  const anoMax = new Date().getFullYear() + 1;
+  for (const [nome, dt] of campos) {
+    if (dt && (dt.getFullYear() < 2020 || dt.getFullYear() > anoMax)) erros.push(`${nome} com ano inválido (${dt.getFullYear()})`);
+  }
+  if (erros.length) return erros;
+  const [, parada] = campos[0];
+  const [, inicio] = campos[1];
+  const [, fim] = campos[2];
+  if (parada && inicio && inicio < parada)
+    erros.push(`Início da manutenção (${fmtBR(inicio)}) está antes do horário da parada (${fmtBR(parada)})`);
+  if (fim && inicio && fim <= inicio)
+    erros.push(`Fechamento (${fmtBR(fim)}) precisa ser depois do início da manutenção (${fmtBR(inicio)})`);
+  if (fim && Date.now() + 60 * 60000 < fim.getTime()) erros.push(`Fechamento (${fmtBR(fim)}) está no futuro`);
+  return erros;
+}
+
+export const mensagemErrosDatas = (erros: string[]) => `Confira as datas da OS: ${erros.join("; ")}.`;
+
 /** Mensagem única para o aviso. */
 export const mensagemPendencias = (faltas: string[]) =>
   `Para fechar a OS, preencha: ${faltas.join("; ")}.`;

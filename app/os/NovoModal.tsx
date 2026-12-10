@@ -158,7 +158,7 @@ import { useOffline } from "@/components/offline-provider";
 import { useAuth } from "@/components/auth-context";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
 import { CARGOS_ASSINATURA } from "@/lib/fichaAssinaturas";
-import { pendenciasFechamentoOS, mensagemPendencias, fechandoOS } from "@/lib/osObrigatorios";
+import { pendenciasFechamentoOS, mensagemPendencias, fechandoOS, errosDatasOS, mensagemErrosDatas } from "@/lib/osObrigatorios";
 import { salvarRascunho, melhorRascunho, descartarRascunho, concluirRascunho, useProtecaoRascunho, estadoDaSync, idDispositivo, listarRascunhosLocais, lerRascunhosNuvem, limparMarcadoresFoto, type EstadoSalvamento, type Rascunho } from "@/lib/rascunhos";
 import EtapasAtividade, { etapasIniciais, resumoEtapas, type EtapaAtividade } from "./EtapasAtividade";
 import { localDb, serializeFormData } from "@/lib/offline-db";
@@ -973,6 +973,15 @@ export default function OSFormModal({
     // executor com assinatura (lib/osObrigatorios.ts — mesma regra do app). Aberta salva sem eles.
     {
       const fdv = new FormData(e.currentTarget);
+      const errosDatas = errosDatasOS({
+        horario_parada: fdv.get("horario_parada") as string,
+        data_abertura: dataAbertura,
+        data_fechamento: dataFechamento,
+      });
+      if (errosDatas.length) {
+        alert(mensagemErrosDatas(errosDatas));
+        return;
+      }
       const faltas = pendenciasFechamentoOS({
         status,
         data_fechamento: dataFechamento,
