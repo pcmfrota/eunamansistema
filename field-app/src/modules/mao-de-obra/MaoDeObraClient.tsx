@@ -62,6 +62,25 @@ const hojeStr = () => getCurrentLocalDate();
 const atividadeTemConteudo = (a: any) =>
   !!a && !!(a.apontamento_codigo || a.placa || a.descricao || a.hora_inicio || a.hora_fim || a.tipo_manutencao);
 
+// Supervisor e turno ficam fixados no aparelho: a última escolha do usuário já vem
+// preenchida nas próximas jornadas; se for outro supervisor/turno, é só escolher de novo.
+const CHAVE_PADRAO_JORNADA = "mao_obra:padrao_supervisor_turno";
+type PadraoJornada = { supervisor?: string; equipe?: string };
+const lerPadraoJornada = (): PadraoJornada => {
+  try {
+    return JSON.parse(localStorage.getItem(CHAVE_PADRAO_JORNADA) || "{}") || {};
+  } catch {
+    return {};
+  }
+};
+const gravarPadraoJornada = (p: PadraoJornada) => {
+  try {
+    localStorage.setItem(CHAVE_PADRAO_JORNADA, JSON.stringify({ ...lerPadraoJornada(), ...p }));
+  } catch {
+    /* armazenamento indisponível: só não fixa */
+  }
+};
+
 const gerarId = () =>
   typeof crypto !== "undefined" && crypto.randomUUID
     ? crypto.randomUUID()
@@ -212,6 +231,23 @@ export default function MaoDeObraClient({
   }), [editingId, numeroFicha, statusFicha, mecanicoNome, mecanicoMatricula, equipe, supervisor, modulo,
     frenteTrabalho, dataJornada, horaInicioJornada, horaFimJornada, draftAtividade, observacoes, activeTab]);
   useRascunhoAutomatico(chaveRascunho, snapshotRascunho, rascunhoPronto);
+
+  // Formulário novo (sem jornada aberta): já vem com o supervisor e o turno fixados.
+  useEffect(() => {
+    if (!rascunhoPronto || editingId) return;
+    const p = lerPadraoJornada();
+    if (p.supervisor) setSupervisor(s => s || p.supervisor!);
+    if (p.equipe) setEquipe(e => e || p.equipe!);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rascunhoPronto, editingId]);
+  const escolherSupervisor = (v: string) => {
+    setSupervisor(v);
+    if (v) gravarPadraoJornada({ supervisor: v });
+  };
+  const escolherEquipe = (v: string) => {
+    setEquipe(v);
+    if (v) gravarPadraoJornada({ equipe: v });
+  };
 
   useEffect(() => {
     if (!chaveRascunho || rascunhoPronto) return;
@@ -966,8 +1002,8 @@ export default function MaoDeObraClient({
                           if (!window.confirm("Descartar o que foi restaurado? O que já estava salvo na jornada continua no histórico.")) return;
                           resetForm();
                           setMecanicoMatricula("");
-                          setEquipe("");
-                          setSupervisor("");
+                          setEquipe(lerPadraoJornada().equipe || "");
+                          setSupervisor(lerPadraoJornada().supervisor || "");
                           setModulo("");
                           setFrenteTrabalho("");
                           setRascunhoRecuperadoEm(null);
@@ -1018,11 +1054,11 @@ export default function MaoDeObraClient({
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className={labelCls}>Equipe / Turno</label>
-                        <SearchableSelect options={equipeOptions} value={equipe} onChange={setEquipe} disabled={!canEdit} placeholder="Turno..." />
+                        <SearchableSelect options={equipeOptions} value={equipe} onChange={escolherEquipe} disabled={!canEdit} placeholder="Turno..." />
                       </div>
                       <div>
                         <label className={labelCls}>Supervisor</label>
-                        <SearchableSelect options={supervisorOptions} value={supervisor} onChange={setSupervisor} disabled={!canEdit} placeholder="Supervisor..." />
+                        <SearchableSelect options={supervisorOptions} value={supervisor} onChange={escolherSupervisor} disabled={!canEdit} placeholder="Supervisor..." />
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
