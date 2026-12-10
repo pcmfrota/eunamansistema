@@ -631,7 +631,13 @@ export default function MaoDeObraClient({
 
   // Produtivo / Improdutivo: o colaborador escolhe o grupo e aí aparecem as descrições dele.
   const [grupoApontamento, setGrupoApontamento] = useState<"PRODUTIVO" | "IMPRODUTIVO" | null>(null);
-  useEffect(() => { setGrupoApontamento(null); }, [draftAtividade?.id]);
+  // Depois de escolher a descrição, a lista recolhe e fica só o card do que foi escolhido.
+  const [listaApontamentoAberta, setListaApontamentoAberta] = useState(true);
+  useEffect(() => {
+    setGrupoApontamento(null);
+    setListaApontamentoAberta(!draftAtividade?.apontamento_codigo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftAtividade?.id]);
   const grupoAtivo: "PRODUTIVO" | "IMPRODUTIVO" | null = grupoApontamento
     ?? (draftAtividade?.apontamento_codigo ? (draftAtividade.produtivo ? "PRODUTIVO" : "IMPRODUTIVO") : null);
   const apontamentosDoGrupo = useMemo(() => {
@@ -643,6 +649,7 @@ export default function MaoDeObraClient({
   }, [apontamentosCatalogo, grupoAtivo]);
   const escolherGrupoApontamento = (g: "PRODUTIVO" | "IMPRODUTIVO") => {
     setGrupoApontamento(g);
+    setListaApontamentoAberta(true);
     setDraftAtividade(prev => {
       if (!prev || !prev.apontamento_codigo || !!prev.produtivo === (g === "PRODUTIVO")) return prev;
       return { ...prev, apontamento_codigo: "", tipo_atividade: "", produtivo: g === "PRODUTIVO" };
@@ -709,6 +716,7 @@ export default function MaoDeObraClient({
         produtivo: item?.produtivo ?? false
       };
     });
+    setListaApontamentoAberta(false);
   };
 
   // Confirma e grava UMA atividade imediatamente (não espera o "Salvar" geral da jornada) —
@@ -1174,6 +1182,28 @@ export default function MaoDeObraClient({
 
                         <div>
                           <label className={labelCls}>Apontamento *</label>
+                          {draftAtividade.apontamento_codigo && !listaApontamentoAberta ? (
+                            <button
+                              type="button"
+                              onClick={() => setListaApontamentoAberta(true)}
+                              className={cn(
+                                "w-full text-left px-3 py-3 rounded-xl border flex items-center gap-3",
+                                draftAtividade.produtivo ? "border-emerald-500 bg-emerald-500/15" : "border-amber-500 bg-amber-500/15"
+                              )}
+                            >
+                              <CheckCircle2 size={18} className={cn("shrink-0", draftAtividade.produtivo ? "text-emerald-400" : "text-amber-400")} />
+                              <span className="flex-1 min-w-0">
+                                <span className={cn("block text-[10px] font-black uppercase", draftAtividade.produtivo ? "text-emerald-400" : "text-amber-400")}>
+                                  {draftAtividade.produtivo ? "Produtivo" : "Improdutivo"}
+                                </span>
+                                <span className="block text-sm font-bold text-zinc-100">
+                                  <span className="font-mono text-[11px] text-zinc-400 mr-1.5">{draftAtividade.apontamento_codigo}</span>
+                                  {draftAtividade.tipo_atividade}
+                                </span>
+                              </span>
+                              <span className="text-[11px] font-bold text-amber-500 flex items-center gap-1 shrink-0"><Pencil size={12} /> Trocar</span>
+                            </button>
+                          ) : (<>
                           <div className="grid grid-cols-2 gap-2">
                             {(["PRODUTIVO", "IMPRODUTIVO"] as const).map(g => (
                               <button
@@ -1222,6 +1252,7 @@ export default function MaoDeObraClient({
                               )}
                             </div>
                           )}
+                          </>)}
                         </div>
 
                         <div>
