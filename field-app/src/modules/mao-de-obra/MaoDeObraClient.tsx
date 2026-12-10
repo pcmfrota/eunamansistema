@@ -41,7 +41,6 @@ import { ActionSheet, ActionSheetItem } from "../../ui/primitives/ActionSheet";
 import { ConfirmDialog } from "../../ui/primitives/ConfirmDialog";
 import { StatTile } from "../../ui/primitives/StatTile";
 import { EmptyState } from "../../ui/primitives/EmptyState";
-import { Fab } from "../../ui/primitives/Fab";
 import { useToast } from "../../ui/primitives/Toast";
 import { useVoltarFecha } from "../../lib/backStack";
 
@@ -58,6 +57,10 @@ interface MaoDeObraClientProps {
 
 const gerarNumeroFicha = () => `MO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 const hojeStr = () => getCurrentLocalDate();
+
+// Atividade em branco (aberta automaticamente no formulário) não conta como rascunho.
+const atividadeTemConteudo = (a: any) =>
+  !!a && !!(a.apontamento_codigo || a.placa || a.descricao || a.hora_inicio || a.hora_fim || a.tipo_manutencao);
 
 const gerarId = () =>
   typeof crypto !== "undefined" && crypto.randomUUID
@@ -214,11 +217,11 @@ export default function MaoDeObraClient({
     if (!chaveRascunho || rascunhoPronto) return;
     const r = lerRascunho<typeof snapshotRascunho>(chaveRascunho);
     const d = r?.dados;
-    const temConteudo = !!d && (!!d.draftAtividade || !!d.editingId || !!d.observacoes || !!d.equipe ||
+    const temConteudo = !!d && (atividadeTemConteudo(d.draftAtividade) || !!d.editingId || !!d.observacoes || !!d.equipe ||
       !!d.supervisor || !!d.modulo || !!d.frenteTrabalho || !!d.mecanicoMatricula);
     // Jornada que já foi finalizada (neste ou em outro aparelho) não é reaberta pelo rascunho.
     const fichaFinalizada = !!d?.editingId && fichas.some(f => f.id === d.editingId && f.status === "Finalizado");
-    if (r && d && temConteudo && (d.naTelaForm || d.draftAtividade) && !fichaFinalizada) {
+    if (r && d && temConteudo && (d.naTelaForm || atividadeTemConteudo(d.draftAtividade)) && !fichaFinalizada) {
       setEditingId(d.editingId);
       setNumeroFicha(d.numeroFicha);
       setStatusFicha(d.statusFicha);
@@ -553,6 +556,49 @@ export default function MaoDeObraClient({
     autoLoadedRef.current = true;
   }, [fichas, mecanicoNome]);
 
+  // ─── Apontar atividade dentro do próprio formulário (rolagem única) ───
+  // Sem atividade em edição, já fica uma em branco aberta, pronta pra preencher.
+  const atividadeEmBranco = (): AtividadeJornada => ({
+    id: gerarId(),
+    tipo_atividade: "",
+    tipo_manutencao: "",
+    apontamento_codigo: "",
+    produtivo: false,
+    placa: "",
+    descricao: "",
+    hora_inicio: "",
+    hora_fim: "",
+    tempo_gasto: ""
+  });
+  useEffect(() => {
+    if (activeTab === "form" && rascunhoPronto && mecanicoNome.trim() && canEdit && !draftAtividade) {
+      setDraftAtividade(atividadeEmBranco());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, rascunhoPronto, mecanicoNome, canEdit, draftAtividade]);
+
+  const editandoAtividadeExistente = !!draftAtividade && apontamentos.some(a => a.id === draftAtividade.id);
+
+  // Produtivo / Improdutivo: o colaborador escolhe o grupo e aí aparecem as descrições dele.
+  const [grupoApontamento, setGrupoApontamento] = useState<"PRODUTIVO" | "IMPRODUTIVO" | null>(null);
+  useEffect(() => { setGrupoApontamento(null); }, [draftAtividade?.id]);
+  const grupoAtivo: "PRODUTIVO" | "IMPRODUTIVO" | null = grupoApontamento
+    ?? (draftAtividade?.apontamento_codigo ? (draftAtividade.produtivo ? "PRODUTIVO" : "IMPRODUTIVO") : null);
+  const apontamentosDoGrupo = useMemo(() => {
+    if (!grupoAtivo) return [];
+    return (apontamentosCatalogo || [])
+      .filter((c: any) => !!c.produtivo === (grupoAtivo === "PRODUTIVO"))
+      .slice()
+      .sort((a: any, b: any) => String(a.codigo).localeCompare(String(b.codigo)));
+  }, [apontamentosCatalogo, grupoAtivo]);
+  const escolherGrupoApontamento = (g: "PRODUTIVO" | "IMPRODUTIVO") => {
+    setGrupoApontamento(g);
+    setDraftAtividade(prev => {
+      if (!prev || !prev.apontamento_codigo || !!prev.produtivo === (g === "PRODUTIVO")) return prev;
+      return { ...prev, apontamento_codigo: "", tipo_atividade: "", produtivo: g === "PRODUTIVO" };
+    });
+  };
+
   // ─── Atividades: apontar, editar, remover (cada uma é sua própria linha no banco) ───
 
   const handleNovaAtividade = () => {
@@ -576,6 +622,7 @@ export default function MaoDeObraClient({
 
   const handleEditarAtividade = (atv: AtividadeJornada) => {
     setDraftAtividade({ ...atv });
+    setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   };
 
   const handleCancelarDraft = () => setDraftAtividade(null);
@@ -1025,6 +1072,116 @@ export default function MaoDeObraClient({
                       </div>
                     )}
 
+                    {canEdit && draftAtividade && (
+                      <Card className="p-4 space-y-3 scroll-mt-20" >
+                        <div id="apontar-atividade" className="flex items-center justify-between gap-2">
+                          <h3 className="text-xs font-extrabold uppercase text-zinc-300">
+                            {editandoAtividadeExistente ? "Editando atividade" : "Apontar atividade"}
+                          </h3>
+                          {editandoAtividadeExistente && (
+                            <button type="button" onClick={handleCancelarDraft} className="text-[11px] font-bold text-zinc-400 underline underline-offset-2">
+                              Cancelar edição
+                            </button>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className={labelCls}>Apontamento *</label>
+                          <div className="grid grid-cols-2 gap-2">
+                            {(["PRODUTIVO", "IMPRODUTIVO"] as const).map(g => (
+                              <button
+                                key={g}
+                                type="button"
+                                onClick={() => escolherGrupoApontamento(g)}
+                                className={cn(
+                                  "rounded-xl text-xs font-black uppercase border transition-colors",
+                                  grupoAtivo === g
+                                    ? (g === "PRODUTIVO" ? "bg-emerald-600 border-emerald-600 text-white" : "bg-amber-600 border-amber-600 text-white")
+                                    : "bg-zinc-900 border-zinc-700 text-zinc-300 active:bg-zinc-800"
+                                )}
+                                style={{ minHeight: "var(--tap-min)" }}
+                              >
+                                {g === "PRODUTIVO" ? "Produtivo" : "Improdutivo"}
+                              </button>
+                            ))}
+                          </div>
+                          {!grupoAtivo && (
+                            <p className="mt-1.5 text-[11px] text-zinc-500">Toque em Produtivo ou Improdutivo para ver as descrições.</p>
+                          )}
+                          {grupoAtivo && (
+                            <div className="mt-2 max-h-72 overflow-y-auto space-y-1.5 pr-0.5">
+                              {apontamentosDoGrupo.map((c: any) => {
+                                const sel = draftAtividade.apontamento_codigo === c.codigo;
+                                return (
+                                  <button
+                                    key={c.codigo}
+                                    type="button"
+                                    onClick={() => handleSelecionarApontamento(c.codigo)}
+                                    className={cn(
+                                      "w-full text-left px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2",
+                                      sel
+                                        ? (grupoAtivo === "PRODUTIVO" ? "border-emerald-500 bg-emerald-500/15 text-emerald-300" : "border-amber-500 bg-amber-500/15 text-amber-300")
+                                        : "border-zinc-800 bg-zinc-900 text-zinc-200 active:bg-zinc-800"
+                                    )}
+                                  >
+                                    <span className="font-mono text-[10px] text-zinc-500 shrink-0">{c.codigo}</span>
+                                    <span className="flex-1">{c.descricao}</span>
+                                    {sel && <CheckCircle2 size={14} className="shrink-0" />}
+                                  </button>
+                                );
+                              })}
+                              {apontamentosDoGrupo.length === 0 && (
+                                <p className="text-[11px] text-zinc-500">Nenhuma descrição cadastrada neste grupo.</p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className={labelCls}>Categoria (Tipo de Manutenção)</label>
+                          <SearchableSelect options={tipoManutencaoOptions} value={draftAtividade.tipo_manutencao || ""} onChange={v => updateDraftCampo("tipo_manutencao", v)} placeholder="— Não aplicável —" />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Placa (opcional)</label>
+                          <SearchableSelect options={placaOptions} value={draftAtividade.placa || ""} onChange={v => updateDraftCampo("placa", v)} placeholder="— Nenhuma —" />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Observação (opcional)</label>
+                          <input type="text" value={draftAtividade.descricao} onChange={e => updateDraftCampo("descricao", e.target.value)} placeholder="Detalhe extra sobre a atividade..." className={inputCls} />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className={labelCls}>Início</label>
+                            <input type="time" value={draftAtividade.hora_inicio || ""} onChange={e => updateDraftCampo("hora_inicio", e.target.value)} className={inputCls} />
+                          </div>
+                          <div>
+                            <label className={labelCls}>Término</label>
+                            <input type="time" value={draftAtividade.hora_fim || ""} onChange={e => updateDraftCampo("hora_fim", e.target.value)} className={inputCls} />
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-amber-500/10 font-black text-sm text-amber-400 text-center">
+                          Duração: {draftAtividade.tempo_gasto || "00:00"}
+                        </div>
+
+                        {conflitoDraft && (
+                          <div className="p-3 bg-red-950/30 border border-red-900/40 rounded-xl text-[11px] font-bold text-red-400 flex items-center gap-2">
+                            <AlertCircle size={14} className="shrink-0" />
+                            Esse horário sobrepõe "{conflitoDraft.tipo_atividade}" ({conflitoDraft.hora_inicio} → {conflitoDraft.hora_fim}).
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={savingAtividade || !!conflitoDraft}
+                          onClick={handleRegistrarAtividade}
+                          className="w-full rounded-xl text-sm font-black text-white bg-emerald-600 active:bg-emerald-700 disabled:opacity-60 flex items-center justify-center gap-2"
+                          style={{ minHeight: "var(--tap-min)" }}
+                        >
+                          {savingAtividade ? "Salvando..." : editandoAtividadeExistente ? "Salvar Atividade" : "Registrar Atividade"}
+                        </button>
+                      </Card>
+                    )}
+
                     <div className="space-y-2">
                       <h3 className="text-xs font-extrabold uppercase text-zinc-400">Atividades do Dia</h3>
                       {apontamentosDaJornada.length === 0 && (
@@ -1163,64 +1320,6 @@ export default function MaoDeObraClient({
         </>
       )}
 
-      {/* FAB — apontar nova atividade (só na aba do formulário, com colaborador identificado) */}
-      {activeTab === "form" && mecanicoNome.trim() && canEdit && (
-        <Fab onClick={handleNovaAtividade} icon={<Plus size={20} />} label="Apontar" />
-      )}
-
-      {/* BOTTOM SHEET — rascunho da atividade sendo apontada */}
-      <BottomSheet open={!!draftAtividade} onClose={handleCancelarDraft} title="Apontar Atividade">
-        {draftAtividade && (
-          <div className="space-y-3 pb-2">
-            <div>
-              <label className={labelCls}>Categoria (Tipo de Manutenção)</label>
-              <SearchableSelect options={tipoManutencaoOptions} value={draftAtividade.tipo_manutencao || ""} onChange={v => updateDraftCampo("tipo_manutencao", v)} placeholder="— Não aplicável —" />
-            </div>
-            <div>
-              <label className={labelCls}>Apontamento (Produtivo / Improdutivo) *</label>
-              <SearchableSelect options={apontamentoOptions} value={draftAtividade.apontamento_codigo || ""} onChange={handleSelecionarApontamento} placeholder="Selecione o que está sendo feito..." />
-            </div>
-            <div>
-              <label className={labelCls}>Placa (opcional)</label>
-              <SearchableSelect options={placaOptions} value={draftAtividade.placa || ""} onChange={v => updateDraftCampo("placa", v)} placeholder="— Nenhuma —" />
-            </div>
-            <div>
-              <label className={labelCls}>Observação (opcional)</label>
-              <input type="text" value={draftAtividade.descricao} onChange={e => updateDraftCampo("descricao", e.target.value)} placeholder="Detalhe extra sobre a atividade..." className={inputCls} />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={labelCls}>Início</label>
-                <input type="time" value={draftAtividade.hora_inicio || ""} onChange={e => updateDraftCampo("hora_inicio", e.target.value)} className={inputCls} />
-              </div>
-              <div>
-                <label className={labelCls}>Término</label>
-                <input type="time" value={draftAtividade.hora_fim || ""} onChange={e => updateDraftCampo("hora_fim", e.target.value)} className={inputCls} />
-              </div>
-            </div>
-            <div className="p-2.5 rounded-xl bg-amber-500/10 font-black text-sm text-amber-400 text-center">
-              Duração: {draftAtividade.tempo_gasto || "00:00"}
-            </div>
-
-            {conflitoDraft && (
-              <div className="p-3 bg-red-950/30 border border-red-900/40 rounded-xl text-[11px] font-bold text-red-400 flex items-center gap-2">
-                <AlertCircle size={14} className="shrink-0" />
-                Esse horário sobrepõe "{conflitoDraft.tipo_atividade}" ({conflitoDraft.hora_inicio} → {conflitoDraft.hora_fim}).
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={savingAtividade || !!conflitoDraft}
-              onClick={handleRegistrarAtividade}
-              className="w-full rounded-xl text-sm font-black text-white bg-emerald-600 active:bg-emerald-700 disabled:opacity-60 flex items-center justify-center gap-2"
-              style={{ minHeight: "var(--tap-min)" }}
-            >
-              {savingAtividade ? "Salvando..." : "Registrar Atividade"}
-            </button>
-          </div>
-        )}
-      </BottomSheet>
 
       {/* BOTTOM SHEET — filtros do histórico */}
       <BottomSheet open={filtrosOpen} onClose={() => setFiltrosOpen(false)} title="Filtros">

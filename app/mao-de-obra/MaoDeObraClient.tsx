@@ -52,6 +52,10 @@ interface MaoDeObraClientProps {
 const gerarNumeroFicha = () => `MO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 const hojeStr = () => new Date().toISOString().split("T")[0];
 
+// Atividade em branco (aberta automaticamente no formulário) não conta como rascunho.
+const atividadeTemConteudo = (a: any) =>
+  !!a && !!(a.apontamento_codigo || a.placa || a.descricao || a.hora_inicio || a.hora_fim || a.tipo_manutencao);
+
 const gerarId = () =>
   typeof crypto !== "undefined" && crypto.randomUUID
     ? crypto.randomUUID()
@@ -222,11 +226,11 @@ export default function MaoDeObraClient({
     if (!chaveRascunho || rascunhoPronto) return;
     const r = lerRascunho<typeof snapshotRascunho>(chaveRascunho);
     const d = r?.dados;
-    const temConteudo = !!d && (!!d.draftAtividade || !!d.editingId || !!d.observacoes || !!d.equipe ||
+    const temConteudo = !!d && (atividadeTemConteudo(d.draftAtividade) || !!d.editingId || !!d.observacoes || !!d.equipe ||
       !!d.supervisor || !!d.modulo || !!d.frenteTrabalho || !!d.mecanicoMatricula);
     // Jornada que já foi finalizada (neste ou em outro aparelho) não é reaberta pelo rascunho.
     const fichaFinalizada = !!d?.editingId && fichas.some(f => f.id === d.editingId && f.status === "Finalizado");
-    if (r && d && temConteudo && (d.naTelaForm || d.draftAtividade) && !fichaFinalizada) {
+    if (r && d && temConteudo && (d.naTelaForm || atividadeTemConteudo(d.draftAtividade)) && !fichaFinalizada) {
       setEditingId(d.editingId);
       setNumeroFicha(d.numeroFicha);
       setStatusFicha(d.statusFicha);
@@ -576,6 +580,49 @@ export default function MaoDeObraClient({
     autoLoadedRef.current = true;
   }, [fichas, mecanicoNome]);
 
+  // ─── Apontar atividade dentro do próprio formulário (rolagem única) ───
+  // Sem atividade em edição, já fica uma em branco aberta, pronta pra preencher.
+  const atividadeEmBranco = (): AtividadeJornada => ({
+    id: gerarId(),
+    tipo_atividade: "",
+    tipo_manutencao: "",
+    apontamento_codigo: "",
+    produtivo: false,
+    placa: "",
+    descricao: "",
+    hora_inicio: "",
+    hora_fim: "",
+    tempo_gasto: ""
+  });
+  useEffect(() => {
+    if (activeTab === "form" && rascunhoPronto && mecanicoNome.trim() && canEdit && !draftAtividade) {
+      setDraftAtividade(atividadeEmBranco());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, rascunhoPronto, mecanicoNome, canEdit, draftAtividade]);
+
+  const editandoAtividadeExistente = !!draftAtividade && apontamentos.some(a => a.id === draftAtividade.id);
+
+  // Produtivo / Improdutivo: o colaborador escolhe o grupo e aí aparecem as descrições dele.
+  const [grupoApontamento, setGrupoApontamento] = useState<"PRODUTIVO" | "IMPRODUTIVO" | null>(null);
+  useEffect(() => { setGrupoApontamento(null); }, [draftAtividade?.id]);
+  const grupoAtivo: "PRODUTIVO" | "IMPRODUTIVO" | null = grupoApontamento
+    ?? (draftAtividade?.apontamento_codigo ? (draftAtividade.produtivo ? "PRODUTIVO" : "IMPRODUTIVO") : null);
+  const apontamentosDoGrupo = useMemo(() => {
+    if (!grupoAtivo) return [];
+    return (apontamentosCatalogo || [])
+      .filter((c: any) => !!c.produtivo === (grupoAtivo === "PRODUTIVO"))
+      .slice()
+      .sort((a: any, b: any) => String(a.codigo).localeCompare(String(b.codigo)));
+  }, [apontamentosCatalogo, grupoAtivo]);
+  const escolherGrupoApontamento = (g: "PRODUTIVO" | "IMPRODUTIVO") => {
+    setGrupoApontamento(g);
+    setDraftAtividade(prev => {
+      if (!prev || !prev.apontamento_codigo || !!prev.produtivo === (g === "PRODUTIVO")) return prev;
+      return { ...prev, apontamento_codigo: "", tipo_atividade: "", produtivo: g === "PRODUTIVO" };
+    });
+  };
+
   // ─── Atividades: apontar, editar, remover (cada uma é sua própria linha no banco) ───
 
   const handleNovaAtividade = () => {
@@ -599,6 +646,7 @@ export default function MaoDeObraClient({
 
   const handleEditarAtividade = (atv: AtividadeJornada) => {
     setDraftAtividade({ ...atv });
+    setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   };
 
   const handleCancelarDraft = () => setDraftAtividade(null);
@@ -1156,7 +1204,7 @@ export default function MaoDeObraClient({
 
             {/* Rascunho da atividade sendo apontada agora */}
             {draftAtividade && canEdit && (
-              <div className="p-3 rounded-xl border-2 border-emerald-400 dark:border-emerald-600 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-2">
+              <div id="apontar-atividade" className="scroll-mt-24 p-3 rounded-xl border-2 border-emerald-400 dark:border-emerald-600 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-2">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div>
                     <span className="block text-[9px] font-bold text-slate-500 uppercase mb-1">Categoria (Tipo de Manutenção)</span>
@@ -1168,15 +1216,59 @@ export default function MaoDeObraClient({
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <span className="block text-[9px] font-bold text-slate-500 uppercase mb-1">Apontamento (Produtivo / Improdutivo) <span className="text-red-500">*</span></span>
-                    <SearchableSelect
-                      options={apontamentoOptions}
-                      value={draftAtividade.apontamento_codigo || ""}
-                      onChange={handleSelecionarApontamento}
-                      placeholder="Selecione o que está sendo feito..."
-                    />
+                    <span className="block text-[9px] font-bold text-slate-500 uppercase mb-1">Apontamento <span className="text-red-500">*</span></span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(["PRODUTIVO", "IMPRODUTIVO"] as const).map(g => (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => escolherGrupoApontamento(g)}
+                          className={cn(
+                            "py-2 rounded-lg text-xs font-black uppercase border transition-colors",
+                            grupoAtivo === g
+                              ? (g === "PRODUTIVO" ? "bg-emerald-600 border-emerald-600 text-white" : "bg-amber-500 border-amber-500 text-white")
+                              : "bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-slate-400"
+                          )}
+                        >
+                          {g === "PRODUTIVO" ? "Produtivo" : "Improdutivo"}
+                        </button>
+                      ))}
+                    </div>
+                    {!grupoAtivo && (
+                      <p className="mt-1 text-[10px] text-slate-500">Clique em Produtivo ou Improdutivo para ver as descrições.</p>
+                    )}
                   </div>
                 </div>
+
+                {grupoAtivo && (
+                  <div className="max-h-64 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-0.5">
+                    {apontamentosDoGrupo.map((c: any) => {
+                      const sel = draftAtividade.apontamento_codigo === c.codigo;
+                      return (
+                        <button
+                          key={c.codigo}
+                          type="button"
+                          onClick={() => handleSelecionarApontamento(c.codigo)}
+                          className={cn(
+                            "text-left px-3 py-2 rounded-lg border text-xs font-bold flex items-center gap-2 transition-colors",
+                            sel
+                              ? (grupoAtivo === "PRODUTIVO"
+                                  ? "border-emerald-500 bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"
+                                  : "border-amber-500 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200")
+                              : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-slate-400"
+                          )}
+                        >
+                          <span className="font-mono text-[10px] text-slate-400 shrink-0">{c.codigo}</span>
+                          <span className="flex-1">{c.descricao}</span>
+                          {sel && <CheckCircle2 size={14} className="shrink-0" />}
+                        </button>
+                      );
+                    })}
+                    {apontamentosDoGrupo.length === 0 && (
+                      <p className="text-[11px] text-slate-500">Nenhuma descrição cadastrada neste grupo.</p>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
@@ -1310,15 +1402,6 @@ export default function MaoDeObraClient({
               )}
             </div>
 
-            {canEdit && !draftAtividade && (
-              <button
-                type="button"
-                onClick={handleNovaAtividade}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow"
-              >
-                <Plus size={14} /> Apontar Atividade
-              </button>
-            )}
           </div>
 
           {/* Seção 3: Observações */}
