@@ -1205,17 +1205,8 @@ export default function MaoDeObraClient({
             {/* Rascunho da atividade sendo apontada agora */}
             {draftAtividade && canEdit && (
               <div id="apontar-atividade" className="scroll-mt-24 p-3 rounded-xl border-2 border-emerald-400 dark:border-emerald-600 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-2">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div>
                   <div>
-                    <span className="block text-[9px] font-bold text-slate-500 uppercase mb-1">Categoria (Tipo de Manutenção)</span>
-                    <SearchableSelect
-                      options={tipoManutencaoOptions}
-                      value={draftAtividade.tipo_manutencao || ""}
-                      onChange={v => updateDraftCampo("tipo_manutencao", v)}
-                      placeholder="— Não aplicável —"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
                     <span className="block text-[9px] font-bold text-slate-500 uppercase mb-1">Apontamento <span className="text-red-500">*</span></span>
                     <div className="grid grid-cols-2 gap-2">
                       {(["PRODUTIVO", "IMPRODUTIVO"] as const).map(g => (
@@ -1270,16 +1261,7 @@ export default function MaoDeObraClient({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <span className="block text-[9px] font-bold text-slate-500 uppercase mb-1">Placa (opcional)</span>
-                    <SearchableSelect
-                      options={placaOptions}
-                      value={draftAtividade.placa || ""}
-                      onChange={v => updateDraftCampo("placa", v)}
-                      placeholder="— Nenhuma —"
-                    />
-                  </div>
+                <div className="grid grid-cols-1 gap-2">
                   <div>
                     <span className="block text-[9px] font-bold text-slate-500 uppercase mb-1">Observação (opcional)</span>
                     <input

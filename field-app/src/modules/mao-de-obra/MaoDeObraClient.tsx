@@ -1138,14 +1138,6 @@ export default function MaoDeObraClient({
                         </div>
 
                         <div>
-                          <label className={labelCls}>Categoria (Tipo de Manutenção)</label>
-                          <SearchableSelect options={tipoManutencaoOptions} value={draftAtividade.tipo_manutencao || ""} onChange={v => updateDraftCampo("tipo_manutencao", v)} placeholder="— Não aplicável —" />
-                        </div>
-                        <div>
-                          <label className={labelCls}>Placa (opcional)</label>
-                          <SearchableSelect options={placaOptions} value={draftAtividade.placa || ""} onChange={v => updateDraftCampo("placa", v)} placeholder="— Nenhuma —" />
-                        </div>
-                        <div>
                           <label className={labelCls}>Observação (opcional)</label>
                           <input type="text" value={draftAtividade.descricao} onChange={e => updateDraftCampo("descricao", e.target.value)} placeholder="Detalhe extra sobre a atividade..." className={inputCls} />
                         </div>
