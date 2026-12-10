@@ -634,7 +634,11 @@ export default function MaoDeObraClient({
   const [dadosAbertos, setDadosAbertos] = useState(true);
   const dadosCompletosAntes = useRef(false);
   useEffect(() => {
-    if (dadosCompletos && !dadosCompletosAntes.current) setDadosAbertos(false);
+    if (dadosCompletos && !dadosCompletosAntes.current) {
+      setDadosAbertos(false);
+      // Dados completos: recolhe e já leva o colaborador para a etapa 2 (apontar atividade).
+      setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    }
     if (!dadosCompletos) setDadosAbertos(true);
     dadosCompletosAntes.current = dadosCompletos;
   }, [dadosCompletos]);
@@ -820,6 +824,8 @@ export default function MaoDeObraClient({
 
       setDraftAtividade(null);
       toast.show("Atividade registrada!", "success");
+      // A atividade vira card na parte de cima e o formulário volta limpo para a próxima.
+      setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
     } finally {
       setSavingAtividade(false);
     }
@@ -1245,6 +1251,50 @@ export default function MaoDeObraClient({
                       </div>
                     )}
 
+                    <div className="space-y-2">
+                      {(apontamentosDaJornada.length > 0 || !(canEdit && draftAtividade)) && (
+                        <h3 className="text-xs font-extrabold uppercase text-zinc-400">Atividades do Dia ({apontamentosDaJornada.length})</h3>
+                      )}
+                      {apontamentosDaJornada.length === 0 && !(canEdit && draftAtividade) && (
+                        <EmptyState icon={Clock} title="Nenhuma atividade apontada ainda" />
+                      )}
+                      {apontamentosDaJornada.map(atv => (
+                        <div
+                          key={atv.id}
+                          className={cn(
+                            "p-3 rounded-2xl border flex items-start gap-3",
+                            (atv.produtivo ?? isAtividadeProdutiva(atv.tipo_atividade))
+                              ? "bg-emerald-950/20 border-emerald-900/40"
+                              : "bg-amber-950/20 border-amber-900/40"
+                          )}
+                        >
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {atv.apontamento_codigo && <span className="text-[9px] font-mono font-black text-zinc-500">#{atv.apontamento_codigo}</span>}
+                              <span className="text-xs font-black text-zinc-100">{atv.tipo_atividade}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                              {atv.tipo_manutencao && <span className="text-[9px] font-bold text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded uppercase">{atv.tipo_manutencao}</span>}
+                              {atv.placa && <span className="text-[10px] font-mono font-bold text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded">{atv.placa}</span>}
+                              {atv.numero_os && <span className="text-[10px] font-mono font-bold text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-1.5 py-0.5 rounded">{atv.numero_os}</span>}
+                              <span className="text-[10px] font-bold text-zinc-500">{atv.hora_inicio || "—"} → {atv.hora_fim || "em andamento"} ({formatMinutos(atv.tempo_gasto_minutos)})</span>
+                            </div>
+                            {atv.descricao && <p className="text-[11px] text-zinc-400 mt-1">{atv.descricao}</p>}
+                          </div>
+                          {canEdit && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button type="button" onClick={() => handleEditarAtividade(atv)} className="p-2 text-zinc-400 active:bg-zinc-800 rounded-lg" style={{ minWidth: "var(--tap-min)", minHeight: "var(--tap-min)" }}>
+                                <Pencil size={15} />
+                              </button>
+                              <button type="button" onClick={() => setPendingConfirm({ kind: "excluir-atividade", id: atv.id })} className="p-2 text-zinc-400 active:bg-red-950/40 active:text-red-400 rounded-lg" style={{ minWidth: "var(--tap-min)", minHeight: "var(--tap-min)" }}>
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
                     {canEdit && draftAtividade && (
                       <Card className="p-4 space-y-3 scroll-mt-20" >
                         <div id="apontar-atividade" className="flex items-center justify-between gap-2">
@@ -1369,48 +1419,6 @@ export default function MaoDeObraClient({
                         </button>
                       </Card>
                     )}
-
-                    <div className="space-y-2">
-                      <h3 className="text-xs font-extrabold uppercase text-zinc-400">Atividades do Dia</h3>
-                      {apontamentosDaJornada.length === 0 && (
-                        <EmptyState icon={Clock} title="Nenhuma atividade apontada ainda" />
-                      )}
-                      {apontamentosDaJornada.map(atv => (
-                        <div
-                          key={atv.id}
-                          className={cn(
-                            "p-3 rounded-2xl border flex items-start gap-3",
-                            (atv.produtivo ?? isAtividadeProdutiva(atv.tipo_atividade))
-                              ? "bg-emerald-950/20 border-emerald-900/40"
-                              : "bg-amber-950/20 border-amber-900/40"
-                          )}
-                        >
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {atv.apontamento_codigo && <span className="text-[9px] font-mono font-black text-zinc-500">#{atv.apontamento_codigo}</span>}
-                              <span className="text-xs font-black text-zinc-100">{atv.tipo_atividade}</span>
-                            </div>
-                            <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                              {atv.tipo_manutencao && <span className="text-[9px] font-bold text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded uppercase">{atv.tipo_manutencao}</span>}
-                              {atv.placa && <span className="text-[10px] font-mono font-bold text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded">{atv.placa}</span>}
-                              {atv.numero_os && <span className="text-[10px] font-mono font-bold text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-1.5 py-0.5 rounded">{atv.numero_os}</span>}
-                              <span className="text-[10px] font-bold text-zinc-500">{atv.hora_inicio || "—"} → {atv.hora_fim || "em andamento"} ({formatMinutos(atv.tempo_gasto_minutos)})</span>
-                            </div>
-                            {atv.descricao && <p className="text-[11px] text-zinc-400 mt-1">{atv.descricao}</p>}
-                          </div>
-                          {canEdit && (
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button type="button" onClick={() => handleEditarAtividade(atv)} className="p-2 text-zinc-400 active:bg-zinc-800 rounded-lg" style={{ minWidth: "var(--tap-min)", minHeight: "var(--tap-min)" }}>
-                                <Pencil size={15} />
-                              </button>
-                              <button type="button" onClick={() => setPendingConfirm({ kind: "excluir-atividade", id: atv.id })} className="p-2 text-zinc-400 active:bg-red-950/40 active:text-red-400 rounded-lg" style={{ minWidth: "var(--tap-min)", minHeight: "var(--tap-min)" }}>
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
 
                     <div>
                       <label className={labelCls}>Observações Gerais</label>
