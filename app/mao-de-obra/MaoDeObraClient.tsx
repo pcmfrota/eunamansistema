@@ -151,6 +151,10 @@ export default function MaoDeObraClient({
   const { profile, user } = useAuth();
   const { isOnline } = useOffline();
   const isAdmin = profile?.role === "admin" || userRole === "admin";
+  // Gestão vê e acompanha os apontamentos de todos; os demais (mecânicos) só os próprios.
+  // A mesma regra está no banco (RLS de fichas_mao_obra / apontamentos_mao_obra).
+  const papel = String(profile?.role || userRole || "");
+  const veTodos = isAdmin || papel === "pcm" || papel === "supervisor_manutencao";
 
   const [activeTab, setActiveTab] = useState<"menu" | "form" | "historico" | "dashboard" | "catalogos">("menu");
   const [openMenuFichaId, setOpenMenuFichaId] = useState<string | null>(null);
@@ -228,6 +232,8 @@ export default function MaoDeObraClient({
   const [filtroSupervisor, setFiltroSupervisor] = useState("");
   const [filtroDataInicio, setFiltroDataInicio] = useState("");
   const [filtroDataFim, setFiltroDataFim] = useState("");
+  // Meus apontamentos: Em aberto (ainda lançando) x Fechados
+  const [listaStatus, setListaStatus] = useState<"aberto" | "fechado">("aberto");
 
   const autoLoadedRef = useRef(false);
 
@@ -471,8 +477,9 @@ export default function MaoDeObraClient({
       observacoes,
       status: "Em andamento",
       created_at: createdAt,
-      updated_at: createdAt
-    };
+      updated_at: createdAt,
+      created_by: user?.id
+    } as FichaMaoObraItem;
 
     const localRecord = { ...novaFicha, _isPendingSync: true };
     await localDb.put("fichas_mao_obra", localRecord);
@@ -540,8 +547,10 @@ export default function MaoDeObraClient({
       observacoes,
       status: nextStatus,
       created_at,
-      updated_at: new Date().toISOString()
-    };
+      updated_at: new Date().toISOString(),
+      // Mantém quem lançou (editar/fechar não troca o dono da jornada).
+      created_by: (fichas.find(f => f.id === jornadaId) as any)?.created_by || user?.id
+    } as FichaMaoObraItem;
 
     try {
       if (!editingId) setEditingId(jornadaId);
@@ -569,7 +578,7 @@ export default function MaoDeObraClient({
       }
 
       setStatusFicha(nextStatus);
-      alert(finalizar ? "✅ Jornada Finalizada com sucesso!" : "💾 Rascunho salvo!");
+      alert(finalizar ? "✅ Apontamento fechado com sucesso!" : "💾 Rascunho salvo!");
 
       if (finalizar) {
         setSelectedFichaForPDF(updatedFicha);
@@ -601,6 +610,25 @@ export default function MaoDeObraClient({
     if (options?.navigate !== false) setActiveTab("form");
   };
 
+  // Segurança de exibição: mecânicos e motoristas só veem as próprias fichas no histórico
+  // — só o admin acompanha o que todo mundo lançou. Prioriza created_by (id do usuário
+  // autenticado) por ser confiável; cai pro nome só em fichas antigas sem esse campo
+  // preenchido. Calculado à parte dos filtros de busca (placa/categoria/data) pra também
+  // poder alimentar o contador do card de menu sem herdar um filtro de busca esquecido.
+  const meuNomeNormalizado = (profile?.full_name || "").trim().toLowerCase();
+  const fichasVisiveis = useMemo(() => {
+    if (veTodos) return fichas;
+    return fichas.filter(f => {
+      const donoId = (f as any).created_by;
+      return donoId
+        ? donoId === user?.id
+        : (f.mecanico_nome || "").trim().toLowerCase() === meuNomeNormalizado;
+    });
+  }, [fichas, veTodos, user?.id, meuNomeNormalizado]);
+
+  const qtdAbertos = useMemo(() => fichasVisiveis.filter(f => f.status !== "Finalizado").length, [fichasVisiveis]);
+  const qtdFechados = fichasVisiveis.length - qtdAbertos;
+
   // Retoma automaticamente a jornada de hoje já aberta pelo colaborador (mesmo nome + mesma
   // data), caso exista — permite dar continuidade aos apontamentos do dia em outra sessão/
   // aparelho sem duplicar a jornada. Só carrega os dados em segundo plano: quem decide
@@ -610,7 +638,7 @@ export default function MaoDeObraClient({
     if (autoLoadedRef.current) return;
     if (!mecanicoNome || fichas.length === 0) return;
     const todayStr = hojeStr();
-    const aberta = fichas.find(f =>
+    const aberta = fichasVisiveis.find(f =>
       f.status === "Em andamento" &&
       f.mecanico_nome === mecanicoNome &&
       (f.data_jornada || f.created_at?.split("T")[0]) === todayStr
@@ -619,7 +647,7 @@ export default function MaoDeObraClient({
       handleEditFicha(aberta, { navigate: false });
     }
     autoLoadedRef.current = true;
-  }, [fichas, mecanicoNome]);
+  }, [fichasVisiveis, mecanicoNome]);
 
   // ─── Seção 1 (dados da jornada): recolhe sozinha quando tudo foi preenchido ───
   const dadosCompletos = [mecanicoNome, mecanicoMatricula, equipe, supervisor, modulo, frenteTrabalho, dataJornada, horaInicioJornada, horaFimJornada]
@@ -879,6 +907,52 @@ export default function MaoDeObraClient({
     }
   };
 
+  // Fecha (finaliza) uma jornada direto da lista "Meus apontamentos". Mesma gravação do
+  // botão do formulário: aparelho primeiro, fila de sincronização e, se online, servidor.
+  const handleFecharFicha = async (id: string) => {
+    const alvo = fichas.find(f => f.id === id);
+    if (!alvo) return;
+    const atividades = apontamentos.filter(a => a.jornada_id === id);
+    if (atividades.length === 0) {
+      alert("Adicione ao menos uma atividade antes de fechar o apontamento.");
+      return;
+    }
+    if (!confirm(`Você deseja realmente fechar ${`o apontamento ${alvo.numero_ficha}`}?\n\nAo fechar, você está finalizando o seu apontamento do dia e ele não poderá mais ser alterado.`)) return;
+    if (editingId === id) { await handleSaveFicha(true); return; }
+    const minutos = (a: any) => (typeof a.tempo_gasto_minutos === "number" ? a.tempo_gasto_minutos : tempoGastoParaMinutos(a.tempo_gasto));
+    const totalMin = atividades.reduce((acc, a) => acc + minutos(a), 0);
+    const prodMin = atividades.filter(a => a.produtivo ?? isAtividadeProdutiva(a.tipo_atividade)).reduce((acc, a) => acc + minutos(a), 0);
+    const { _isPendingSync, ...semMarca } = alvo as any;
+    const fechada: FichaMaoObraItem = {
+      ...semMarca,
+      status: "Finalizado",
+      tempo_total_horas: Number((totalMin / 60).toFixed(2)),
+      tempo_produtivo_horas: Number((prodMin / 60).toFixed(2)),
+      tempo_ocioso_horas: Number(((totalMin - prodMin) / 60).toFixed(2)),
+      updated_at: new Date().toISOString(),
+    };
+    try {
+      const localRecord = { ...fechada, _isPendingSync: true };
+      await localDb.put("fichas_mao_obra", localRecord);
+      setFichas(prev => prev.map(f => (f.id === id ? localRecord : f)));
+      await localDb.addToQueue("ficha_mao_obra", "update", fechada);
+      window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
+      if (isOnline) {
+        try {
+          const res = await salvarFichaMaoObra(fechada);
+          if (res?.data) {
+            await localDb.put("fichas_mao_obra", res.data);
+            setFichas(prev => prev.map(f => (f.id === id ? res.data : f)));
+          }
+        } catch (err) {
+          console.warn("[Mão de Obra] Falha ao fechar online (mantido em fila offline):", err);
+        }
+      }
+    } catch (err: any) {
+      alert(`Erro ao gravar no aparelho: ${err?.message || String(err)}`);
+    }
+  };
+
   // Reabrir Jornada finalizada (admin)
   const handleReabrirJornada = async (id: string) => {
     if (!isOnline) {
@@ -900,25 +974,11 @@ export default function MaoDeObraClient({
     }
   };
 
-  // Segurança de exibição: mecânicos e motoristas só veem as próprias fichas no histórico
-  // — só o admin acompanha o que todo mundo lançou. Prioriza created_by (id do usuário
-  // autenticado) por ser confiável; cai pro nome só em fichas antigas sem esse campo
-  // preenchido. Calculado à parte dos filtros de busca (placa/categoria/data) pra também
-  // poder alimentar o contador do card de menu sem herdar um filtro de busca esquecido.
-  const meuNomeNormalizado = (profile?.full_name || "").trim().toLowerCase();
-  const fichasVisiveis = useMemo(() => {
-    if (isAdmin) return fichas;
-    return fichas.filter(f => {
-      const donoId = (f as any).created_by;
-      return donoId
-        ? donoId === user?.id
-        : (f.mecanico_nome || "").trim().toLowerCase() === meuNomeNormalizado;
-    });
-  }, [fichas, isAdmin, user?.id, meuNomeNormalizado]);
 
   // Lista Filtrada do Histórico
   const fichasFiltradas = useMemo(() => {
     return fichasVisiveis.filter(f => {
+      if ((listaStatus === "aberto") !== (f.status !== "Finalizado")) return false;
       if (filtroMecanico && !f.mecanico_nome?.toLowerCase().includes(filtroMecanico.toLowerCase())) return false;
       if (filtroPlaca) {
         const atividadesDaFicha = apontamentos.filter(a => a.jornada_id === f.id);
@@ -938,7 +998,7 @@ export default function MaoDeObraClient({
       if (filtroDataFim && dataRef > filtroDataFim) return false;
       return true;
     });
-  }, [fichasVisiveis, apontamentos, filtroMecanico, filtroPlaca, filtroCategoria, filtroSupervisor, filtroDataInicio, filtroDataFim]);
+  }, [fichasVisiveis, apontamentos, listaStatus, filtroMecanico, filtroPlaca, filtroCategoria, filtroSupervisor, filtroDataInicio, filtroDataFim]);
 
   const inputCls = "w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed";
 
@@ -1004,11 +1064,12 @@ export default function MaoDeObraClient({
               <FileText size={22} />
             </div>
             <div>
-              <h3 className="text-sm font-black uppercase tracking-tight">Histórico ({fichasVisiveis.length})</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Ver e editar jornadas lançadas</p>
+              <h3 className="text-sm font-black uppercase tracking-tight">Meus apontamentos ({fichasVisiveis.length})</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{qtdAbertos} em aberto · {qtdFechados} fechados{veTodos ? " · todos os colaboradores" : ""}</p>
             </div>
           </button>
 
+          {veTodos && (
           <button
             onClick={() => setActiveTab("dashboard")}
             className="flex flex-col items-start gap-3 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm hover:shadow-md hover:border-emerald-300 dark:hover:border-emerald-800 transition-all text-left"
@@ -1021,6 +1082,7 @@ export default function MaoDeObraClient({
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Gráficos e indicadores</p>
             </div>
           </button>
+          )}
 
           {isAdmin && (
             <button
@@ -1551,10 +1613,17 @@ export default function MaoDeObraClient({
 
                 <button
                   type="button"
-                  onClick={() => handleSaveFicha(true)}
+                  onClick={() => {
+                    if (apontamentosDaJornada.length === 0) {
+                      alert("Adicione ao menos uma atividade antes de fechar o apontamento.");
+                      return;
+                    }
+                    if (!confirm(`Você deseja realmente fechar ${"este apontamento"}?\n\nAo fechar, você está finalizando o seu apontamento do dia e ele não poderá mais ser alterado.`)) return;
+                    handleSaveFicha(true);
+                  }}
                   className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl shadow-lg transition active:scale-95 flex items-center gap-1.5"
                 >
-                  <CheckCircle2 size={16} /> Finalizar Jornada
+                  <CheckCircle2 size={16} /> Fechar apontamento
                 </button>
               </div>
             </div>
@@ -1567,6 +1636,26 @@ export default function MaoDeObraClient({
       {/* ─── ABA 2: HISTÓRICO DE JORNADAS ─── */}
       {activeTab === "historico" && (
         <div className="space-y-4">
+          <div className="flex items-center gap-2 flex-wrap">
+            {([["aberto", `Em aberto (${qtdAbertos})`], ["fechado", `Fechados (${qtdFechados})`]] as const).map(([k, rot]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setListaStatus(k)}
+                className={cn(
+                  "px-4 py-2 rounded-xl text-xs font-black uppercase border transition-colors",
+                  listaStatus === k
+                    ? (k === "aberto" ? "bg-amber-500 border-amber-500 text-white" : "bg-emerald-600 border-emerald-600 text-white")
+                    : "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400"
+                )}
+              >
+                {rot}
+              </button>
+            ))}
+            <span className="text-[11px] text-slate-500">
+              {veTodos ? "Apontamentos de todos os colaboradores." : "Somente os apontamentos lançados por você."}
+            </span>
+          </div>
           {/* Barra de Filtros Avançados — discreta, só expande ao clicar */}
           <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
             <button
@@ -1665,14 +1754,14 @@ export default function MaoDeObraClient({
                           <td className="p-3 font-bold">{f.mecanico_nome}</td>
                           <td className="p-3 text-center font-bold text-slate-600 dark:text-slate-300">{qtdAtividades}</td>
                           <td className="p-3 text-center font-black">{formatHorasHM(f.tempo_total_horas)}</td>
-                          <td className="p-3 text-center font-bold text-indigo-600 dark:text-indigo-400">{f.tempo_produtivo_horas || 0}h</td>
-                          <td className="p-3 text-center font-bold text-orange-600 dark:text-orange-400">{f.tempo_ocioso_horas || 0}h</td>
+                          <td className="p-3 text-center font-bold text-indigo-600 dark:text-indigo-400">{formatHorasHM(f.tempo_produtivo_horas)}</td>
+                          <td className="p-3 text-center font-bold text-orange-600 dark:text-orange-400">{formatHorasHM(f.tempo_ocioso_horas)}</td>
                           <td className="p-3 text-center">
                             <span className={cn(
                               "px-2.5 py-1 rounded-full text-[10px] font-black uppercase",
                               f.status === "Finalizado" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
                             )}>
-                              {f.status}
+                              {f.status === "Finalizado" ? "Fechado" : "Em aberto"}
                             </span>
                           </td>
                           <td className="p-3 text-right">
@@ -1687,7 +1776,7 @@ export default function MaoDeObraClient({
             ) : (
               <div className="p-12 text-center text-slate-400 space-y-2">
                 <FileText size={32} className="mx-auto text-slate-300" />
-                <p className="font-semibold text-xs">Nenhum apontamento de mão de obra encontrado.</p>
+                <p className="font-semibold text-xs">{listaStatus === "aberto" ? "Nenhum apontamento em aberto." : "Nenhum apontamento fechado."}</p>
               </div>
             )}
           </div>
@@ -1695,7 +1784,7 @@ export default function MaoDeObraClient({
       )}
 
       {/* ─── ABA 3: DASHBOARD DE PRODUTIVIDADE ─── */}
-      {activeTab === "dashboard" && (
+      {activeTab === "dashboard" && veTodos && (
         <MaoDeObraDashboard fichas={fichas} apontamentos={apontamentos} colaboradores={colaboradores} calendario={calendario} />
       )}
 
@@ -1748,8 +1837,16 @@ export default function MaoDeObraClient({
                 onClick={() => { handleEditFicha(f); fecharMenuFicha(); }}
                 className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
               >
-                <Pencil size={14} /> Editar
+                <Pencil size={14} /> {f.status === "Finalizado" ? (isAdmin ? "Editar" : "Abrir") : "Continuar apontamento"}
               </button>
+              {f.status !== "Finalizado" && (
+                <button
+                  onClick={() => { fecharMenuFicha(); handleFecharFicha(f.id); }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition"
+                >
+                  <Lock size={14} /> Fechar apontamento
+                </button>
+              )}
               <button
                 onClick={() => { handleDuplicateFicha(f.id); fecharMenuFicha(); }}
                 className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"

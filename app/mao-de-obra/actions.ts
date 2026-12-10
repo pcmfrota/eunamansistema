@@ -28,7 +28,8 @@ export async function salvarFichaMaoObra(ficha: any) {
     const payload = {
       ...ficha,
       updated_at: new Date().toISOString(),
-      created_by: user?.id || ficha.created_by || null,
+      // Dono = quem lançou; editar/fechar não troca (o banco também garante via gatilho).
+      created_by: ficha.created_by || user?.id || null,
     };
 
     // Se id começar com temp_, removemos o id para que o Supabase gere um UUID válido
