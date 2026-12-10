@@ -19,6 +19,8 @@ import {
   Lock,
   Layers,
   ChevronLeft,
+  ChevronDown,
+  ChevronUp,
   MoreVertical,
   X
 } from "lucide-react";
@@ -592,6 +594,18 @@ export default function MaoDeObraClient({
     autoLoadedRef.current = true;
   }, [fichas, mecanicoNome]);
 
+  // ─── Etapa 1 (dados da jornada): recolhe sozinha quando tudo foi preenchido ───
+  const dadosCompletos = [mecanicoNome, mecanicoMatricula, equipe, supervisor, modulo, frenteTrabalho, dataJornada, horaInicioJornada, horaFimJornada]
+    .every(v => String(v || "").trim() !== "");
+  const [dadosAbertos, setDadosAbertos] = useState(true);
+  const dadosCompletosAntes = useRef(false);
+  useEffect(() => {
+    if (dadosCompletos && !dadosCompletosAntes.current) setDadosAbertos(false);
+    if (!dadosCompletos) setDadosAbertos(true);
+    dadosCompletosAntes.current = dadosCompletos;
+  }, [dadosCompletos]);
+  const dataJornadaBR = dataJornada ? dataJornada.split("-").reverse().join("/") : "";
+
   // ─── Apontar atividade dentro do próprio formulário (rolagem única) ───
   // Sem atividade em edição, já fica uma em branco aberta, pronta pra preencher.
   const atividadeEmBranco = (): AtividadeJornada => ({
@@ -1042,6 +1056,42 @@ export default function MaoDeObraClient({
                     </div>
                   )}
 
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-extrabold uppercase text-zinc-300">1. Dados da jornada</h3>
+                    {dadosCompletos && (
+                      <button
+                        type="button"
+                        onClick={() => setDadosAbertos(v => !v)}
+                        className="text-[11px] font-bold text-amber-500 flex items-center gap-1"
+                        style={{ minHeight: "var(--tap-min)" }}
+                      >
+                        {dadosAbertos ? <><ChevronUp size={14} /> Recolher</> : <><Pencil size={13} /> {canEdit ? "Editar" : "Ver"}</>}
+                      </button>
+                    )}
+                  </div>
+
+                  {!dadosAbertos && (
+                    <button type="button" onClick={() => setDadosAbertos(true)} className="w-full text-left grid grid-cols-2 gap-x-3 gap-y-2">
+                      {([
+                        ["Colaborador", mecanicoNome, true],
+                        ["Matrícula", mecanicoMatricula],
+                        ["Turno", equipe],
+                        ["Supervisor", supervisor],
+                        ["Módulo", modulo],
+                        ["Frente", frenteTrabalho],
+                        ["Data", dataJornadaBR],
+                        ["Jornada", `${horaInicioJornada} às ${horaFimJornada}`],
+                      ] as [string, string, boolean?][]).map(([rot, val, cheio]) => (
+                        <div key={rot} className={cn("min-w-0", cheio && "col-span-2")}>
+                          <span className="block text-[10px] font-bold uppercase text-zinc-500">{rot}</span>
+                          <span className="block text-sm font-bold text-zinc-100 truncate">{val}</span>
+                        </div>
+                      ))}
+                      <span className="col-span-2 flex items-center gap-1 text-[10px] font-semibold text-zinc-500"><ChevronDown size={12} /> Toque para ver ou alterar os dados</span>
+                    </button>
+                  )}
+
+                  {dadosAbertos && (
                   <div className="space-y-3">
                     <div>
                       <label className={labelCls}>Nome do Colaborador *</label>
@@ -1086,6 +1136,7 @@ export default function MaoDeObraClient({
                       </div>
                     </div>
                   </div>
+                  )}
                   {editingId && (
                     <p className="text-[10px] text-zinc-500 font-semibold flex items-center gap-1.5">
                       <RefreshCcw size={11} /> Jornada em aberto — pode ser retomada de qualquer celular com o mesmo nome, na mesma data.
@@ -1112,7 +1163,7 @@ export default function MaoDeObraClient({
                       <Card className="p-4 space-y-3 scroll-mt-20" >
                         <div id="apontar-atividade" className="flex items-center justify-between gap-2">
                           <h3 className="text-xs font-extrabold uppercase text-zinc-300">
-                            {editandoAtividadeExistente ? "Editando atividade" : "Apontar atividade"}
+                            {editandoAtividadeExistente ? "2. Editando atividade" : "2. Apontar atividade"}
                           </h3>
                           {editandoAtividadeExistente && (
                             <button type="button" onClick={handleCancelarDraft} className="text-[11px] font-bold text-zinc-400 underline underline-offset-2">
