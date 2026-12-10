@@ -118,8 +118,11 @@ function intervalosSeSobrepoem(inicio1?: string, fim1?: string, inicio2?: string
   let s2 = paraMinutosAbsolutos(inicio2);
   let e2 = paraMinutosAbsolutos(fim2);
   if ([s1, e1, s2, e2].some(v => isNaN(v))) return false;
-  if (e1 <= s1) e1 += 24 * 60;
-  if (e2 <= s2) e2 += 24 * 60;
+  // Início igual ao término = atividade sem duração: não ocupa horário nenhum. (Antes isso
+  // era tratado como virada de dia, virava 24h e "sobrepunha" qualquer outra atividade.)
+  if (e1 === s1 || e2 === s2) return false;
+  if (e1 < s1) e1 += 24 * 60;
+  if (e2 < s2) e2 += 24 * 60;
   return s1 < e2 && s2 < e1;
 }
 
@@ -728,6 +731,10 @@ export default function MaoDeObraClient({
     if (!draftAtividade) return;
     if (!draftAtividade.apontamento_codigo) {
       alert("Selecione o apontamento (o que está sendo feito).");
+      return;
+    }
+    if (draftAtividade.hora_fim && draftAtividade.hora_fim === draftAtividade.hora_inicio) {
+      alert("O término está igual ao início. Ajuste o horário de término (ou deixe em branco se a atividade ainda está em andamento).");
       return;
     }
     if (!draftAtividade.hora_inicio) {
