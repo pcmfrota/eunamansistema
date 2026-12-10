@@ -34,7 +34,7 @@ import { CheckboxMultiSelect } from "@/components/checkbox-multi-select";
 import FichaPDFModal, { FichaMaoObraItem, AtividadeJornada } from "./FichaPDFModal";
 import { useRascunhoAutomatico, lerRascunho, apagarRascunho } from "@/hooks/use-rascunho-automatico";
 import { salvarFichaMaoObra, excluirFichaMaoObra, duplicarFichaMaoObra, reabrirJornada, salvarApontamento, excluirApontamento } from "./actions";
-import { isAtividadeProdutiva, formatMinutos } from "./tiposAtividade";
+import { isAtividadeProdutiva, formatMinutos, formatHorasHM } from "./tiposAtividade";
 import MaoDeObraDashboard from "./MaoDeObraDashboard";
 import MaoDeObraCatalogos from "./MaoDeObraCatalogos";
 
@@ -1227,13 +1227,13 @@ export default function MaoDeObraClient({
               </h3>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 rounded-xl font-black text-xs">
-                  Total: {tempoTotalHorasCalculado}h
+                  Total: {formatHorasHM(tempoTotalHorasCalculado)}
                 </span>
                 <span className="px-3 py-1 bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 rounded-xl font-black text-xs">
-                  Produtivo: {tempoProdutivoCalculado}h
+                  Produtivo: {formatHorasHM(tempoProdutivoCalculado)}
                 </span>
                 <span className="px-3 py-1 bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300 rounded-xl font-black text-xs">
-                  Ocioso: {tempoOciosoCalculado}h
+                  Ocioso: {formatHorasHM(tempoOciosoCalculado)}
                 </span>
               </div>
             </div>
@@ -1241,7 +1241,7 @@ export default function MaoDeObraClient({
             {tempoNaoApontadoCalculado > 0 && (
               <div className="p-2.5 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-xl text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-2">
                 <AlertCircle size={14} />
-                {tempoNaoApontadoCalculado}h da jornada ainda sem nenhuma atividade apontada.
+                {formatHorasHM(tempoNaoApontadoCalculado)} da jornada ainda sem nenhuma atividade apontada.
               </div>
             )}
 
@@ -1579,7 +1579,7 @@ export default function MaoDeObraClient({
                           </td>
                           <td className="p-3 font-bold">{f.mecanico_nome}</td>
                           <td className="p-3 text-center font-bold text-slate-600 dark:text-slate-300">{qtdAtividades}</td>
-                          <td className="p-3 text-center font-black">{f.tempo_total_horas || 0}h</td>
+                          <td className="p-3 text-center font-black">{formatHorasHM(f.tempo_total_horas)}</td>
                           <td className="p-3 text-center font-bold text-indigo-600 dark:text-indigo-400">{f.tempo_produtivo_horas || 0}h</td>
                           <td className="p-3 text-center font-bold text-orange-600 dark:text-orange-400">{f.tempo_ocioso_horas || 0}h</td>
                           <td className="p-3 text-center">

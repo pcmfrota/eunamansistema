@@ -23,6 +23,11 @@ export function isAtividadeProdutiva(tipo: string | undefined | null): boolean {
  * é a fonte de verdade — "tempo_gasto" (string "HH:MM") não existe no banco, é só
  * conveniência de exibição enquanto o rascunho está sendo editado no cliente.
  */
+/** Horas decimais (como ficam gravadas, ex. 1.42) mostradas em horas:minutos (01:25h). */
+export function formatHorasHM(horas?: number | null): string {
+  return `${formatMinutos(Math.round(Number(horas || 0) * 60))}h`;
+}
+
 export function formatMinutos(minutos?: number | null): string {
   const total = Math.max(0, Math.round(minutos || 0));
   const h = Math.floor(total / 60);

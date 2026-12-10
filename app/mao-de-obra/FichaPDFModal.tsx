@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Printer, Share2, Send, Mail, Clock, FileDown, Loader2 } from "lucide-react";
-import { isAtividadeProdutiva, formatMinutos } from "./tiposAtividade";
+import { isAtividadeProdutiva, formatMinutos, formatHorasHM } from "./tiposAtividade";
 import { baixarOuCompartilharPdf, preCarregarHtml2Pdf } from "@/lib/pdf-share";
 
 export type AtividadeJornada = {
@@ -56,7 +56,7 @@ interface FichaPDFModalProps {
 }
 
 function formatHoras(h?: number): string {
-  return `${(h || 0).toFixed(2)}h`;
+  return formatHorasHM(h);
 }
 
 export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDFModalProps) {

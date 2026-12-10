@@ -33,7 +33,7 @@ import { SearchableSelect, Option } from "@/components/SearchableSelect";
 import FichaPDFModal, { FichaMaoObraItem, AtividadeJornada } from "./FichaPDFModal";
 import { useRascunhoAutomatico, lerRascunho, apagarRascunho } from "@/hooks/use-rascunho-automatico";
 import { salvarFichaMaoObra, excluirFichaMaoObra, duplicarFichaMaoObra, reabrirJornada, salvarApontamento, excluirApontamento } from "./actions";
-import { isAtividadeProdutiva, formatMinutos } from "./tiposAtividade";
+import { isAtividadeProdutiva, formatMinutos, formatHorasHM } from "./tiposAtividade";
 import { getCurrentLocalDate, getCurrentLocalDatetime } from "@/src/utils/dateUtils";
 import MaoDeObraDashboard from "./MaoDeObraDashboard";
 import MaoDeObraCatalogos from "./MaoDeObraCatalogos";
@@ -1162,15 +1162,15 @@ export default function MaoDeObraClient({
                 {mecanicoNome.trim() && (
                   <>
                     <div className="grid grid-cols-3 gap-2">
-                      <StatTile icon={Clock} label="Total" value={`${tempoTotalHorasCalculado}h`} accent="zinc" />
-                      <StatTile icon={CheckCircle2} label="Produtivo" value={`${tempoProdutivoCalculado}h`} accent="emerald" />
-                      <StatTile icon={AlertCircle} label="Ocioso" value={`${tempoOciosoCalculado}h`} accent="amber" />
+                      <StatTile icon={Clock} label="Total" value={formatHorasHM(tempoTotalHorasCalculado)} accent="zinc" />
+                      <StatTile icon={CheckCircle2} label="Produtivo" value={formatHorasHM(tempoProdutivoCalculado)} accent="emerald" />
+                      <StatTile icon={AlertCircle} label="Ocioso" value={formatHorasHM(tempoOciosoCalculado)} accent="amber" />
                     </div>
 
                     {tempoNaoApontadoCalculado > 0 && (
                       <div className="p-3 bg-red-950/30 border border-red-900/40 rounded-xl text-xs font-bold text-red-400 flex items-center gap-2">
                         <AlertCircle size={14} className="shrink-0" />
-                        {tempoNaoApontadoCalculado}h da jornada ainda sem nenhuma atividade apontada.
+                        {formatHorasHM(tempoNaoApontadoCalculado)} da jornada ainda sem nenhuma atividade apontada.
                       </div>
                     )}
 
@@ -1400,7 +1400,7 @@ export default function MaoDeObraClient({
                     <ListRow
                       key={f.id}
                       title={`${f.numero_ficha} · ${f.mecanico_nome}`}
-                      subtitle={`${(f.data_jornada || f.created_at?.split("T")[0] || "").split("-").reverse().join("/")} · ${qtdAtividades} ativ. · Total ${f.tempo_total_horas || 0}h`}
+                      subtitle={`${(f.data_jornada || f.created_at?.split("T")[0] || "").split("-").reverse().join("/")} · ${qtdAtividades} ativ. · Total ${formatHorasHM(f.tempo_total_horas)}`}
                       badge={
                         <span className={cn(
                           "px-2 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0",
