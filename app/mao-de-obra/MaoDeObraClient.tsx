@@ -658,11 +658,24 @@ export default function MaoDeObraClient({
     if (dadosCompletos && !dadosCompletosAntes.current) {
       setDadosAbertos(false);
       // Dados completos: recolhe e já leva o colaborador para a etapa 2 (apontar atividade).
-      setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+      rolarParaEtapa2.current = true;
     }
     if (!dadosCompletos) setDadosAbertos(true);
     dadosCompletosAntes.current = dadosCompletos;
   }, [dadosCompletos]);
+  // A etapa 2 pode ainda não estar na tela no instante em que os dados recolhem
+  // (o formulário de atividade é criado logo depois); rola assim que ela existir.
+  const rolarParaEtapa2 = useRef(false);
+  useEffect(() => {
+    if (!rolarParaEtapa2.current || dadosAbertos) return;
+    const t = setTimeout(() => {
+      const alvo = document.getElementById("apontar-atividade");
+      if (!alvo) return;
+      rolarParaEtapa2.current = false;
+      alvo.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+    return () => clearTimeout(t);
+  }, [dadosAbertos, draftAtividade?.id]);
   const dataJornadaBR = dataJornada ? dataJornada.split("-").reverse().join("/") : "";
 
   // ─── Apontar atividade dentro do próprio formulário (rolagem única) ───

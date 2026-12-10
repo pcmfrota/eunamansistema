@@ -637,11 +637,24 @@ export default function MaoDeObraClient({
     if (dadosCompletos && !dadosCompletosAntes.current) {
       setDadosAbertos(false);
       // Dados completos: recolhe e já leva o colaborador para a etapa 2 (apontar atividade).
-      setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+      rolarParaEtapa2.current = true;
     }
     if (!dadosCompletos) setDadosAbertos(true);
     dadosCompletosAntes.current = dadosCompletos;
   }, [dadosCompletos]);
+  // A etapa 2 pode ainda não estar na tela no instante em que os dados recolhem
+  // (o formulário de atividade é criado logo depois); rola assim que ela existir.
+  const rolarParaEtapa2 = useRef(false);
+  useEffect(() => {
+    if (!rolarParaEtapa2.current || dadosAbertos) return;
+    const t = setTimeout(() => {
+      const alvo = document.getElementById("apontar-atividade");
+      if (!alvo) return;
+      rolarParaEtapa2.current = false;
+      alvo.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+    return () => clearTimeout(t);
+  }, [dadosAbertos, draftAtividade?.id]);
   const dataJornadaBR = dataJornada ? dataJornada.split("-").reverse().join("/") : "";
 
   // ─── Apontar atividade dentro do próprio formulário (rolagem única) ───
@@ -1163,23 +1176,13 @@ export default function MaoDeObraClient({
                   </div>
 
                   {!dadosAbertos && (
-                    <button type="button" onClick={() => setDadosAbertos(true)} className="w-full text-left grid grid-cols-2 gap-x-3 gap-y-2">
-                      {([
-                        ["Colaborador", mecanicoNome, true],
-                        ["Matrícula", mecanicoMatricula],
-                        ["Turno", equipe],
-                        ["Supervisor", supervisor],
-                        ["Módulo", modulo],
-                        ["Frente", frenteTrabalho],
-                        ["Data", dataJornadaBR],
-                        ["Jornada", `${horaInicioJornada} às ${horaFimJornada}`],
-                      ] as [string, string, boolean?][]).map(([rot, val, cheio]) => (
-                        <div key={rot} className={cn("min-w-0", cheio && "col-span-2")}>
-                          <span className="block text-[10px] font-bold uppercase text-zinc-500">{rot}</span>
-                          <span className="block text-sm font-bold text-zinc-100 truncate">{val}</span>
-                        </div>
-                      ))}
-                      <span className="col-span-2 flex items-center gap-1 text-[10px] font-semibold text-zinc-500"><ChevronDown size={12} /> Toque para ver ou alterar os dados</span>
+                    <button type="button" onClick={() => setDadosAbertos(true)} className="w-full text-left flex items-center gap-3">
+                      <span className="flex-1 min-w-0 space-y-0.5">
+                        <span className="block text-sm font-black text-zinc-100 truncate">{mecanicoNome} · {mecanicoMatricula}</span>
+                        <span className="block text-[11px] font-semibold text-zinc-400 truncate">{dataJornadaBR} · {horaInicioJornada} às {horaFimJornada} · {equipe}</span>
+                        <span className="block text-[11px] font-semibold text-zinc-400 truncate">{modulo} · {frenteTrabalho} · Sup. {supervisor}</span>
+                      </span>
+                      <ChevronDown size={16} className="text-zinc-500 shrink-0" />
                     </button>
                   )}
 
