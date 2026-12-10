@@ -16,6 +16,8 @@ import {
   PenTool,
   Copy,
   Pencil,
+  ChevronDown,
+  ChevronUp,
   RefreshCcw,
   Lock,
   X,
@@ -619,6 +621,18 @@ export default function MaoDeObraClient({
     autoLoadedRef.current = true;
   }, [fichas, mecanicoNome]);
 
+  // ─── Seção 1 (dados da jornada): recolhe sozinha quando tudo foi preenchido ───
+  const dadosCompletos = [mecanicoNome, mecanicoMatricula, equipe, supervisor, modulo, frenteTrabalho, dataJornada, horaInicioJornada, horaFimJornada]
+    .every(v => String(v || "").trim() !== "");
+  const [dadosAbertos, setDadosAbertos] = useState(true);
+  const dadosCompletosAntes = useRef(false);
+  useEffect(() => {
+    if (dadosCompletos && !dadosCompletosAntes.current) setDadosAbertos(false);
+    if (!dadosCompletos) setDadosAbertos(true);
+    dadosCompletosAntes.current = dadosCompletos;
+  }, [dadosCompletos]);
+  const dataJornadaBR = dataJornada ? dataJornada.split("-").reverse().join("/") : "";
+
   // ─── Apontar atividade dentro do próprio formulário (rolagem única) ───
   // Sem atividade em edição, já fica uma em branco aberta, pronta pra preencher.
   const atividadeEmBranco = (): AtividadeJornada => ({
@@ -644,7 +658,13 @@ export default function MaoDeObraClient({
 
   // Produtivo / Improdutivo: o colaborador escolhe o grupo e aí aparecem as descrições dele.
   const [grupoApontamento, setGrupoApontamento] = useState<"PRODUTIVO" | "IMPRODUTIVO" | null>(null);
-  useEffect(() => { setGrupoApontamento(null); }, [draftAtividade?.id]);
+  // Depois de escolher a descrição, a lista recolhe e fica só o card do que foi escolhido.
+  const [listaApontamentoAberta, setListaApontamentoAberta] = useState(true);
+  useEffect(() => {
+    setGrupoApontamento(null);
+    setListaApontamentoAberta(!draftAtividade?.apontamento_codigo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftAtividade?.id]);
   const grupoAtivo: "PRODUTIVO" | "IMPRODUTIVO" | null = grupoApontamento
     ?? (draftAtividade?.apontamento_codigo ? (draftAtividade.produtivo ? "PRODUTIVO" : "IMPRODUTIVO") : null);
   const apontamentosDoGrupo = useMemo(() => {
@@ -656,6 +676,7 @@ export default function MaoDeObraClient({
   }, [apontamentosCatalogo, grupoAtivo]);
   const escolherGrupoApontamento = (g: "PRODUTIVO" | "IMPRODUTIVO") => {
     setGrupoApontamento(g);
+    setListaApontamentoAberta(true);
     setDraftAtividade(prev => {
       if (!prev || !prev.apontamento_codigo || !!prev.produtivo === (g === "PRODUTIVO")) return prev;
       return { ...prev, apontamento_codigo: "", tipo_atividade: "", produtivo: g === "PRODUTIVO" };
@@ -722,6 +743,7 @@ export default function MaoDeObraClient({
         produtivo: item?.produtivo ?? false
       };
     });
+    setListaApontamentoAberta(false);
   };
 
   // Confirma e grava UMA atividade imediatamente (não espera o "Salvar" geral da jornada) —
@@ -1086,9 +1108,45 @@ export default function MaoDeObraClient({
 
           {/* Seção 1: Dados do Colaborador */}
           <div className="space-y-4">
-            <h3 className="text-sm font-extrabold uppercase text-slate-800 dark:text-slate-200 border-l-4 border-emerald-500 pl-3">
-              👨‍🔧 1. Dados do Colaborador e da Jornada
-            </h3>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h3 className="text-sm font-extrabold uppercase text-slate-800 dark:text-slate-200 border-l-4 border-emerald-500 pl-3">
+                👨‍🔧 1. Dados do Colaborador e da Jornada
+              </h3>
+              {dadosCompletos && (
+                <button
+                  type="button"
+                  onClick={() => setDadosAbertos(v => !v)}
+                  className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1 hover:underline"
+                >
+                  {dadosAbertos ? <><ChevronUp size={14} /> Recolher</> : <><Pencil size={13} /> {canEdit ? "Editar dados" : "Ver dados"}</>}
+                </button>
+              )}
+            </div>
+            {!dadosAbertos && (
+              <button
+                type="button"
+                onClick={() => setDadosAbertos(true)}
+                className="w-full text-left p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-emerald-400 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2"
+              >
+                {([
+                  ["Colaborador", mecanicoNome],
+                  ["Matrícula", mecanicoMatricula],
+                  ["Turno", equipe],
+                  ["Supervisor", supervisor],
+                  ["Módulo", modulo],
+                  ["Frente", frenteTrabalho],
+                  ["Data", dataJornadaBR],
+                  ["Jornada", `${horaInicioJornada} às ${horaFimJornada}`],
+                ] as [string, string][]).map(([rot, val]) => (
+                  <div key={rot} className="min-w-0">
+                    <span className="block text-[9px] font-bold uppercase text-slate-500">{rot}</span>
+                    <span className="block text-xs font-bold text-slate-800 dark:text-slate-100 truncate" title={val}>{val}</span>
+                  </div>
+                ))}
+                <span className="col-span-2 sm:col-span-4 flex items-center gap-1 text-[10px] font-semibold text-slate-500"><ChevronDown size={12} /> Clique para ver ou alterar os dados</span>
+              </button>
+            )}
+            {dadosAbertos && (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -1208,6 +1266,7 @@ export default function MaoDeObraClient({
                 />
               </div>
             </div>
+            )}
             {editingId && (
               <p className="text-[10px] text-slate-400 font-semibold flex items-center gap-1.5">
                 <RefreshCcw size={11} /> Jornada em aberto — pode ser retomada de qualquer celular com o mesmo nome, na mesma data.
@@ -1248,6 +1307,31 @@ export default function MaoDeObraClient({
             {/* Rascunho da atividade sendo apontada agora */}
             {draftAtividade && canEdit && (
               <div id="apontar-atividade" className="scroll-mt-24 p-3 rounded-xl border-2 border-emerald-400 dark:border-emerald-600 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-2">
+                {draftAtividade.apontamento_codigo && !listaApontamentoAberta ? (
+                  <div>
+                    <span className="block text-[9px] font-bold text-slate-500 uppercase mb-1">Apontamento <span className="text-red-500">*</span></span>
+                    <button
+                      type="button"
+                      onClick={() => setListaApontamentoAberta(true)}
+                      className={cn(
+                        "w-full text-left px-3 py-2.5 rounded-lg border flex items-center gap-3",
+                        draftAtividade.produtivo
+                          ? "border-emerald-500 bg-emerald-100 dark:bg-emerald-900/40"
+                          : "border-amber-500 bg-amber-100 dark:bg-amber-900/40"
+                      )}
+                    >
+                      <CheckCircle2 size={16} className={cn("shrink-0", draftAtividade.produtivo ? "text-emerald-600" : "text-amber-600")} />
+                      <span className={cn("text-[10px] font-black uppercase shrink-0", draftAtividade.produtivo ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300")}>
+                        {draftAtividade.produtivo ? "Produtivo" : "Improdutivo"}
+                      </span>
+                      <span className="flex-1 min-w-0 text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                        <span className="font-mono text-[10px] text-slate-500 mr-1.5">{draftAtividade.apontamento_codigo}</span>
+                        {draftAtividade.tipo_atividade}
+                      </span>
+                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1 shrink-0"><Pencil size={12} /> Trocar</span>
+                    </button>
+                  </div>
+                ) : (<>
                 <div>
                   <div>
                     <span className="block text-[9px] font-bold text-slate-500 uppercase mb-1">Apontamento <span className="text-red-500">*</span></span>
@@ -1303,6 +1387,7 @@ export default function MaoDeObraClient({
                     )}
                   </div>
                 )}
+                </>)}
 
                 <div className="grid grid-cols-1 gap-2">
                   <div>
