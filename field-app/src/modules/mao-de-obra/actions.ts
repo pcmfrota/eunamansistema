@@ -137,7 +137,9 @@ export async function reabrirJornada(id: string) {
     const supabase = createClient();
     const { error } = await supabase
       .from('fichas_mao_obra')
-      .update({ status: 'Em andamento', updated_at: getCurrentLocalDatetime() })
+      // Reaberta = volta a ser editável: a assinatura da finalização deixa de valer (a versão
+      // assinada continua no histórico de alterações do banco).
+      .update({ status: 'Em andamento', assinatura_mecanico: null, updated_at: getCurrentLocalDatetime() })
       .eq('id', id);
 
     if (error) throw new Error(error.message);
@@ -165,6 +167,13 @@ export async function duplicarFichaMaoObra(id: string) {
       id: undefined,
       numero_ficha: newNum,
       status: 'Em andamento',
+      // Cópia é uma jornada nova e vazia: sem as horas e sem a assinatura da original.
+      tempo_total_horas: 0,
+      tempo_produtivo_horas: 0,
+      tempo_ocioso_horas: 0,
+      atividades: [],
+      assinatura_mecanico: null,
+      assinatura_supervisor: null,
       data_jornada: getCurrentLocalDate(),
       created_at: getCurrentLocalDatetime(),
       updated_at: getCurrentLocalDatetime(),

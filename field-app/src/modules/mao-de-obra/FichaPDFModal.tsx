@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Printer, Share2, Send, Mail, Clock, FileDown, Loader2 } from "lucide-react";
 import { isAtividadeProdutiva, formatMinutos, formatHorasHM } from "./tiposAtividade";
 import { baixarOuCompartilharPdf, preCarregarHtml2Pdf } from "@/lib/pdf-share";
+import { lerAssinaturaJornada } from "@/lib/maoObraJornada";
 import { BottomSheet } from "../../ui/primitives/BottomSheet";
 
 export type AtividadeJornada = {
@@ -21,6 +22,7 @@ export type AtividadeJornada = {
   produtivo?: boolean;
   registrado_por_nome?: string;
   criado_em?: string;
+  atualizado_em?: string;
   os_id?: string | null;
   numero_os?: string | null;
 };
@@ -42,6 +44,8 @@ export type FichaMaoObraItem = {
   tempo_produtivo_horas?: number;
   tempo_ocioso_horas?: number;
   observacoes?: string;
+  /** JSON da assinatura da finalização (lib/maoObraJornada.ts). */
+  assinatura_mecanico?: string | null;
   status: string;
   created_at: string;
   updated_at?: string;
@@ -367,6 +371,33 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
               </p>
             </div>
           )}
+
+          {/* Assinatura da finalização (conferência no app/site) */}
+          {(() => {
+            const assin = lerAssinaturaJornada(ficha.assinatura_mecanico);
+            if (!assin) return null;
+            return (
+              <div className="p-3 rounded-xl border border-slate-200 grid grid-cols-[1fr_auto] gap-3 items-end">
+                <div className="space-y-1">
+                  <span className="text-[9px] font-bold uppercase text-slate-500 block">Assinatura do mecânico</span>
+                  <p className="text-[10px] text-slate-800 font-semibold">
+                    {assin.nome || ficha.mecanico_nome}{assin.matricula ? ` · Matrícula ${assin.matricula}` : ""}
+                  </p>
+                  {assin.assinado_em && (
+                    <p className="text-[9px] text-slate-500">
+                      Assinado em {new Date(assin.assinado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                    </p>
+                  )}
+                  {assin.justificativa_lacunas && (
+                    <p className="text-[9px] text-slate-600">
+                      <b>Períodos sem apontamento{assin.lacunas?.length ? ` (${assin.lacunas.map(l => `${l.inicio}–${l.fim}`).join(", ")})` : ""}:</b> {assin.justificativa_lacunas}
+                    </p>
+                  )}
+                </div>
+                {assin.assinatura && <img src={assin.assinatura} alt="Assinatura do mecânico" className="h-14 max-w-[180px] object-contain border-b border-slate-400" />}
+              </div>
+            );
+          })()}
 
           {/* Rodapé Oficial do Documento */}
           <div className="text-center text-[8px] text-slate-400 border-t border-slate-100 pt-2 font-medium">

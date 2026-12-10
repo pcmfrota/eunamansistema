@@ -22,7 +22,11 @@ import {
   ChevronDown,
   ChevronUp,
   MoreVertical,
-  X
+  X,
+  Cloud,
+  CloudOff,
+  ShieldCheck,
+  Timer
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth-context";
@@ -45,6 +49,19 @@ import { StatTile } from "../../ui/primitives/StatTile";
 import { EmptyState } from "../../ui/primitives/EmptyState";
 import { useToast } from "../../ui/primitives/Toast";
 import { useVoltarFecha } from "../../lib/backStack";
+import { SignaturePad } from "@/components/SignaturePad";
+import {
+  calcularLacunas,
+  validarHorarioAtividade,
+  sugerirProximoInicio,
+  intervaloNaJornada,
+  janelaJornada,
+  duracaoAtividadeMin,
+  formatDuracaoMin,
+  lerAssinaturaJornada,
+  gravarAssinaturaJornada,
+  type Lacuna
+} from "@/lib/maoObraJornada";
 
 interface MaoDeObraClientProps {
   initialFichas: FichaMaoObraItem[];
@@ -61,8 +78,10 @@ const gerarNumeroFicha = () => `MO-${new Date().getFullYear()}-${Math.floor(1000
 const hojeStr = () => getCurrentLocalDate();
 
 // Atividade em branco (aberta automaticamente no formulário) não conta como rascunho.
+// O horário inicial sugerido automaticamente também não conta (não foi o usuário que digitou).
 const atividadeTemConteudo = (a: any) =>
-  !!a && !!(a.apontamento_codigo || a.placa || a.descricao || a.hora_inicio || a.hora_fim || a.tipo_manutencao);
+  !!a && !!(a.apontamento_codigo || a.placa || a.descricao || a.hora_fim || a.tipo_manutencao ||
+    (a.hora_inicio && a.hora_inicio !== a._inicioSugerido));
 
 // Supervisor e turno ficam fixados no aparelho: a última escolha do usuário já vem
 // preenchida nas próximas jornadas; se for outro supervisor/turno, é só escolher de novo.
@@ -110,28 +129,18 @@ function tempoGastoParaMinutos(tempoGasto?: string): number {
   return h * 60 + m;
 }
 
-function paraMinutosAbsolutos(hora?: string): number {
-  if (!hora) return NaN;
-  const [h, m] = hora.split(":").map(Number);
-  if (isNaN(h) || isNaN(m)) return NaN;
-  return h * 60 + m;
-}
-
 // Duas atividades não podem ocupar o mesmo intervalo de horário — o colaborador só pode
-// estar fazendo uma coisa por vez. Trata virada de dia (ex: 23:00 -> 01:00) como o cálculo
-// de duração já faz.
-function intervalosSeSobrepoem(inicio1?: string, fim1?: string, inicio2?: string, fim2?: string): boolean {
-  let s1 = paraMinutosAbsolutos(inicio1);
-  let e1 = paraMinutosAbsolutos(fim1);
-  let s2 = paraMinutosAbsolutos(inicio2);
-  let e2 = paraMinutosAbsolutos(fim2);
-  if ([s1, e1, s2, e2].some(v => isNaN(v))) return false;
-  // Início igual ao término = atividade sem duração: não ocupa horário nenhum. (Antes isso
-  // era tratado como virada de dia, virava 24h e "sobrepunha" qualquer outra atividade.)
-  if (e1 === s1 || e2 === s2) return false;
-  if (e1 < s1) e1 += 24 * 60;
-  if (e2 < s2) e2 += 24 * 60;
-  return s1 < e2 && s2 < e1;
+// estar fazendo uma coisa por vez. Compara na linha do tempo da jornada (lib/maoObraJornada),
+// que trata a virada de dia da jornada noturna. Atividade sem término (em andamento) ocupa
+// do início em diante; início igual ao término não ocupa horário nenhum.
+function atividadesSeSobrepoem(a: AtividadeJornada, b: AtividadeJornada, jIni: string, jFim: string): boolean {
+  const x = intervaloNaJornada(a, jIni, jFim);
+  const y = intervaloNaJornada(b, jIni, jFim);
+  if (!x || !y) return false;
+  const xe = x.e ?? Infinity;
+  const ye = y.e ?? Infinity;
+  if (xe === x.s || ye === y.s) return false;
+  return x.s < ye && y.s < xe;
 }
 
 // tempo_gasto_minutos é a coluna real (fonte de verdade); tempo_gasto (string "HH:MM")
@@ -386,12 +395,19 @@ export default function MaoDeObraClient({
   // registro enquanto existir, já que o colaborador não pode estar em duas atividades ao
   // mesmo tempo.
   const conflitoDraft = useMemo(() => {
-    if (!draftAtividade?.hora_inicio || !draftAtividade?.hora_fim) return null;
+    if (!draftAtividade?.hora_inicio) return null;
     return apontamentosDaJornada.find(a =>
-      a.id !== draftAtividade.id &&
-      intervalosSeSobrepoem(draftAtividade.hora_inicio, draftAtividade.hora_fim, a.hora_inicio, a.hora_fim)
+      a.id !== draftAtividade.id && atividadesSeSobrepoem(draftAtividade, a, horaInicioJornada, horaFimJornada)
     ) || null;
-  }, [draftAtividade, apontamentosDaJornada]);
+  }, [draftAtividade, apontamentosDaJornada, horaInicioJornada, horaFimJornada]);
+  // Validação dos horários do rascunho (erro bloqueia; aviso só alerta, ex.: hora extra).
+  const validacaoDraft = useMemo(
+    () => draftAtividade
+      ? validarHorarioAtividade({ inicio: draftAtividade.hora_inicio, fim: draftAtividade.hora_fim, jornadaInicio: horaInicioJornada, jornadaFim: horaFimJornada })
+      : {},
+    [draftAtividade?.hora_inicio, draftAtividade?.hora_fim, horaInicioJornada, horaFimJornada]
+  ) as { erro?: string; aviso?: string };
+  const duracaoDraftMin = draftAtividade ? duracaoAtividadeMin(draftAtividade.hora_inicio, draftAtividade.hora_fim) : null;
 
   const tempoTotalHorasCalculado = useMemo(() => somarMinutos(apontamentosDaJornada), [apontamentosDaJornada]);
   const tempoProdutivoCalculado = useMemo(
@@ -403,14 +419,27 @@ export default function MaoDeObraClient({
     [tempoTotalHorasCalculado, tempoProdutivoCalculado]
   );
 
-  // Tempo da jornada sem NENHUMA atividade apontada (nem produtivo, nem ocioso logado)
-  const tempoNaoApontadoCalculado = useMemo(() => {
-    const duracao = calcTempoGasto(horaInicioJornada, horaFimJornada);
-    if (!duracao) return 0;
-    const [h, m] = duracao.split(":").map(Number);
-    const duracaoHoras = h + m / 60;
-    return Math.max(0, Number((duracaoHoras - tempoTotalHorasCalculado).toFixed(2)));
-  }, [horaInicioJornada, horaFimJornada, tempoTotalHorasCalculado]);
+  // Relógio da tela (1 min): o alerta de período sem apontamento acompanha a hora atual.
+  const [agoraTick, setAgoraTick] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setAgoraTick(Date.now()), 60000);
+    return () => clearInterval(t);
+  }, []);
+  // Períodos da jornada sem atividade, só até agora (quem está no meio do turno não recebe
+  // alerta de horário que ainda não chegou). Usado no resumo do topo.
+  const lacunasAteAgora: Lacuna[] = useMemo(
+    () => calcularLacunas({ jornadaInicio: horaInicioJornada, jornadaFim: horaFimJornada, dataJornada, atividades: apontamentosDaJornada, agora: new Date(agoraTick) }),
+    [horaInicioJornada, horaFimJornada, dataJornada, apontamentosDaJornada, agoraTick]
+  );
+  // Na finalização vale a jornada inteira (quem fecha antes do fim precisa justificar o resto).
+  const lacunasJornadaInteira: Lacuna[] = useMemo(
+    () => calcularLacunas({ jornadaInicio: horaInicioJornada, jornadaFim: horaFimJornada, dataJornada: null, atividades: apontamentosDaJornada }),
+    [horaInicioJornada, horaFimJornada, apontamentosDaJornada]
+  );
+  const minutosSemApontamento = lacunasAteAgora.reduce((acc, l) => acc + l.minutos, 0);
+  const atividadesEmAndamento = useMemo(() => apontamentosDaJornada.filter(a => !a.hora_fim), [apontamentosDaJornada]);
+  const janelaPrevista = janelaJornada(horaInicioJornada, horaFimJornada);
+  const jornadaPrevistaMin = janelaPrevista ? janelaPrevista.fim - janelaPrevista.ini : 0;
 
   // Uma jornada finalizada só pode ser editada por admin (reabrir explicitamente)
   const canEdit = !editingId || statusFicha !== "Finalizado" || isAdmin;
@@ -495,14 +524,16 @@ export default function MaoDeObraClient({
   };
 
   // Salvar cabeçalho da Jornada (Offline-First)
-  const handleSaveFicha = async (finalizar = false) => {
+  const salvandoFichaRef = useRef(false);
+  const handleSaveFicha = async (finalizar = false, extras: Partial<FichaMaoObraItem> = {}): Promise<boolean> => {
+    if (salvandoFichaRef.current) return false;
     if (!mecanicoNome.trim()) {
       toast.show("Preencha o Nome do Colaborador.", "error");
-      return;
+      return false;
     }
     if (finalizar && apontamentosDaJornada.length === 0) {
       toast.show("Adicione ao menos uma atividade antes de finalizar a jornada.", "error");
-      return;
+      return false;
     }
 
     const { id: jornadaId, created_at } = allocateJornadaId();
@@ -528,9 +559,11 @@ export default function MaoDeObraClient({
       created_at,
       updated_at: getCurrentLocalDatetime(),
       // Mantém quem lançou (editar/fechar não troca o dono da jornada).
-      created_by: (fichas.find(f => f.id === jornadaId) as any)?.created_by || user?.id
+      created_by: (fichas.find(f => f.id === jornadaId) as any)?.created_by || user?.id,
+      ...extras
     } as FichaMaoObraItem;
 
+    salvandoFichaRef.current = true;
     try {
       if (!editingId) setEditingId(jornadaId);
 
@@ -563,9 +596,13 @@ export default function MaoDeObraClient({
         setSelectedFichaForPDF(updatedFicha);
         resetForm();
       }
+      return true;
     } catch (err: any) {
       console.error("Erro no armazenamento local da ficha:", err);
       toast.show(`Erro ao gravar dados no dispositivo: ${err?.message || String(err)}`, "error");
+      return false;
+    } finally {
+      salvandoFichaRef.current = false;
     }
   };
 
@@ -659,18 +696,23 @@ export default function MaoDeObraClient({
 
   // ─── Apontar atividade dentro do próprio formulário (rolagem única) ───
   // Sem atividade em edição, já fica uma em branco aberta, pronta pra preencher.
-  const atividadeEmBranco = (): AtividadeJornada => ({
-    id: gerarId(),
-    tipo_atividade: "",
-    tipo_manutencao: "",
-    apontamento_codigo: "",
-    produtivo: false,
-    placa: "",
-    descricao: "",
-    hora_inicio: "",
-    hora_fim: "",
-    tempo_gasto: ""
-  });
+  // O horário inicial já vem sugerido: término da última atividade (ou início da jornada).
+  const atividadeEmBranco = (): AtividadeJornada => {
+    const sugerido = sugerirProximoInicio(apontamentosDaJornada, horaInicioJornada, horaFimJornada);
+    return {
+      id: gerarId(),
+      tipo_atividade: "",
+      tipo_manutencao: "",
+      apontamento_codigo: "",
+      produtivo: false,
+      placa: "",
+      descricao: "",
+      hora_inicio: sugerido,
+      hora_fim: "",
+      tempo_gasto: "",
+      _inicioSugerido: sugerido
+    } as AtividadeJornada;
+  };
   useEffect(() => {
     if (activeTab === "form" && rascunhoPronto && mecanicoNome.trim() && canEdit && !draftAtividade) {
       setDraftAtividade(atividadeEmBranco());
@@ -773,25 +815,38 @@ export default function MaoDeObraClient({
   // Confirma e grava UMA atividade imediatamente (não espera o "Salvar" geral da jornada) —
   // é isso que torna seguro vários colaboradores apontando ao mesmo tempo em celulares
   // diferentes: cada apontamento é sua própria gravação, nunca sobrescreve a lista inteira.
+  // Trava síncrona contra duplo toque (o estado "salvando" só vale no próximo render).
+  const registrandoRef = useRef(false);
   const handleRegistrarAtividade = async () => {
-    if (!draftAtividade) return;
+    if (!draftAtividade || registrandoRef.current) return;
     if (!draftAtividade.apontamento_codigo) {
-      toast.show("Selecione o apontamento (o que está sendo feito).", "error");
+      toast.show("Escolha o tipo (Produtivo ou Improdutivo) e a descrição da atividade.", "error");
       return;
     }
-    if (draftAtividade.hora_fim && draftAtividade.hora_fim === draftAtividade.hora_inicio) {
-      toast.show("O término está igual ao início. Ajuste o horário de término (ou deixe em branco se a atividade ainda está em andamento).", "error");
-      return;
-    }
-    if (!draftAtividade.hora_inicio) {
-      toast.show("Informe pelo menos o horário de início da atividade.", "error");
+    const validacao = validarHorarioAtividade({
+      inicio: draftAtividade.hora_inicio, fim: draftAtividade.hora_fim,
+      jornadaInicio: horaInicioJornada, jornadaFim: horaFimJornada
+    });
+    if (validacao.erro) {
+      toast.show(validacao.erro, "error");
       return;
     }
     if (conflitoDraft) {
-      toast.show(`Esse horário sobrepõe "${conflitoDraft.tipo_atividade}" (${conflitoDraft.hora_inicio} → ${conflitoDraft.hora_fim}).`, "error");
+      toast.show(`Esse horário sobrepõe "${conflitoDraft.tipo_atividade}" (${conflitoDraft.hora_inicio} → ${conflitoDraft.hora_fim || "em andamento"}).`, "error");
+      return;
+    }
+    const duplicada = apontamentosDaJornada.find(a =>
+      a.id !== draftAtividade.id &&
+      a.apontamento_codigo === draftAtividade.apontamento_codigo &&
+      (a.hora_inicio || "") === (draftAtividade.hora_inicio || "") &&
+      (a.hora_fim || "") === (draftAtividade.hora_fim || "")
+    );
+    if (duplicada) {
+      toast.show("Essa atividade já está registrada com os mesmos horários.", "error");
       return;
     }
 
+    registrandoRef.current = true;
     setSavingAtividade(true);
     try {
       const { id: jornadaId } = await ensureJornadaPersisted();
@@ -835,12 +890,97 @@ export default function MaoDeObraClient({
         }
       }
 
+      // Formulário volta limpo; o próximo início já vem com o término desta atividade.
       setDraftAtividade(null);
-      toast.show("Atividade registrada!", "success");
-      // A atividade vira card na parte de cima e o formulário volta limpo para a próxima.
+      toast.show(isUpdate ? "Atividade atualizada!" : "Atividade registrada!", "success");
       setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    } catch (err: any) {
+      toast.show(`Erro ao gravar a atividade no aparelho: ${err?.message || String(err)}`, "error");
     } finally {
+      registrandoRef.current = false;
       setSavingAtividade(false);
+    }
+  };
+
+  // ─── Finalização: conferência + identificação + assinatura ───
+  const [finalizacaoEtapa, setFinalizacaoEtapa] = useState<0 | 1 | 2>(0);
+  const [justificativaLacunas, setJustificativaLacunas] = useState("");
+  const [matriculaAssinatura, setMatriculaAssinatura] = useState("");
+  const [confirmaVeracidade, setConfirmaVeracidade] = useState(false);
+  const [assinaturaImg, setAssinaturaImg] = useState("");
+  const [finalizando, setFinalizando] = useState(false);
+  const finalizarAoCarregar = useRef<string | null>(null);
+
+  const abrirFinalizacao = () => {
+    if (!dadosCompletos) {
+      toast.show("Preencha todos os dados da jornada antes de finalizar.", "error");
+      setDadosAbertos(true);
+      return;
+    }
+    if (apontamentosDaJornada.length === 0) {
+      toast.show("Registre ao menos uma atividade antes de finalizar o apontamento.", "error");
+      return;
+    }
+    if (atividadesEmAndamento.length > 0) {
+      toast.show("Informe o horário final de todas as atividades antes de finalizar.", "error");
+      return;
+    }
+    if (draftAtividade && atividadeTemConteudo(draftAtividade)) {
+      toast.show("Há uma atividade preenchida e ainda não registrada. Registre ou limpe antes de finalizar.", "error");
+      document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    setJustificativaLacunas("");
+    setMatriculaAssinatura(mecanicoMatricula);
+    setConfirmaVeracidade(false);
+    setAssinaturaImg("");
+    setFinalizacaoEtapa(1);
+  };
+
+  // "Fechar apontamento" pela lista: abre a jornada e, assim que ela carrega, a conferência.
+  useEffect(() => {
+    if (!finalizarAoCarregar.current || finalizarAoCarregar.current !== editingId) return;
+    finalizarAoCarregar.current = null;
+    const t = setTimeout(() => abrirFinalizacao(), 200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingId, apontamentosDaJornada.length]);
+
+  const confirmarFinalizacao = async () => {
+    if (finalizando) return;
+    if (lacunasJornadaInteira.length > 0 && justificativaLacunas.trim().length < 10) {
+      toast.show("Justifique os períodos sem apontamento (mínimo 10 caracteres).", "error");
+      setFinalizacaoEtapa(1);
+      return;
+    }
+    if (!matriculaAssinatura.trim()) {
+      toast.show("Informe a matrícula.", "error");
+      return;
+    }
+    if (!confirmaVeracidade) {
+      toast.show("Confirme que as informações estão corretas.", "error");
+      return;
+    }
+    if (!assinaturaImg) {
+      toast.show("Assine no quadro para finalizar.", "error");
+      return;
+    }
+    setFinalizando(true);
+    try {
+      const assinatura = gravarAssinaturaJornada({
+        nome: mecanicoNome,
+        matricula: matriculaAssinatura.trim(),
+        assinatura: assinaturaImg,
+        assinado_em: new Date().toISOString(),
+        ...(lacunasJornadaInteira.length > 0
+          ? { justificativa_lacunas: justificativaLacunas.trim(), lacunas: lacunasJornadaInteira }
+          : {})
+      });
+      setMecanicoMatricula(matriculaAssinatura.trim());
+      const ok = await handleSaveFicha(true, { assinatura_mecanico: assinatura, mecanico_matricula: matriculaAssinatura.trim() } as Partial<FichaMaoObraItem>);
+      if (ok) setFinalizacaoEtapa(0);
+    } finally {
+      setFinalizando(false);
     }
   };
 
@@ -895,8 +1035,12 @@ export default function MaoDeObraClient({
             numero_ficha: gerarNumeroFicha(),
             data_jornada: hojeStr(),
             status: "Em andamento",
-            created_at: getCurrentLocalDatetime()
-          };
+            created_at: getCurrentLocalDatetime(),
+            tempo_total_horas: 0,
+            tempo_produtivo_horas: 0,
+            tempo_ocioso_horas: 0,
+            assinatura_mecanico: null
+          } as FichaMaoObraItem;
           await localDb.put("fichas_mao_obra", dup);
           setFichas(prev => [dup, ...prev]);
           toast.show("Jornada duplicada offline com sucesso!", "success");
@@ -907,54 +1051,7 @@ export default function MaoDeObraClient({
     }
   };
 
-  // Reabrir Jornada finalizada (admin)
-  // Fecha (finaliza) uma jornada direto da lista "Meus apontamentos". Mesma gravação do
-  // botão do formulário: aparelho primeiro, fila de sincronização e, se online, servidor.
-  const handleFecharFicha = async (id: string) => {
-    if (editingId === id) { await handleSaveFicha(true); return; }
-    const alvo = fichas.find(f => f.id === id);
-    if (!alvo) return;
-    const atividades = apontamentos.filter(a => a.jornada_id === id);
-    if (atividades.length === 0) {
-      toast.show("Adicione ao menos uma atividade antes de fechar o apontamento.", "error");
-      return;
-    }
-    const totalMin = atividades.reduce((acc, a) => acc + (typeof a.tempo_gasto_minutos === "number" ? a.tempo_gasto_minutos : tempoGastoParaMinutos(a.tempo_gasto)), 0);
-    const prodMin = atividades
-      .filter(a => a.produtivo ?? isAtividadeProdutiva(a.tipo_atividade))
-      .reduce((acc, a) => acc + (typeof a.tempo_gasto_minutos === "number" ? a.tempo_gasto_minutos : tempoGastoParaMinutos(a.tempo_gasto)), 0);
-    const { _isPendingSync, ...semMarca } = alvo as any;
-    const fechada: FichaMaoObraItem = {
-      ...semMarca,
-      status: "Finalizado",
-      tempo_total_horas: Number((totalMin / 60).toFixed(2)),
-      tempo_produtivo_horas: Number((prodMin / 60).toFixed(2)),
-      tempo_ocioso_horas: Number(((totalMin - prodMin) / 60).toFixed(2)),
-      updated_at: getCurrentLocalDatetime(),
-    };
-    try {
-      const localRecord = { ...fechada, _isPendingSync: true };
-      await localDb.put("fichas_mao_obra", localRecord);
-      setFichas(prev => prev.map(f => (f.id === id ? localRecord : f)));
-      await localDb.addToQueue("ficha_mao_obra", "update", fechada);
-      window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
-      if (isOnline) {
-        try {
-          const res = await salvarFichaMaoObra(fechada);
-          if (res?.data) {
-            await localDb.put("fichas_mao_obra", res.data);
-            setFichas(prev => prev.map(f => (f.id === id ? res.data : f)));
-          }
-        } catch (err) {
-          console.warn("[Mão de Obra] Falha ao fechar online (mantido em fila offline):", err);
-        }
-      }
-      toast.show(`Apontamento ${alvo.numero_ficha} fechado.`, "success");
-    } catch (err: any) {
-      toast.show(`Erro ao gravar no aparelho: ${err?.message || String(err)}`, "error");
-    }
-  };
-
+  // Reabrir Jornada finalizada (admin / gestão)
   const handleReabrirJornada = async (id: string) => {
     if (!isOnline) {
       toast.show("Reabrir uma jornada requer conexão com a internet.", "error");
@@ -1014,7 +1111,7 @@ export default function MaoDeObraClient({
         ? { key: "editar", label: isAdmin ? "Editar" : "Abrir", icon: Pencil, onSelect: () => handleEditFicha(f) }
         : { key: "editar", label: "Continuar apontamento", icon: Pencil, onSelect: () => handleEditFicha(f) },
       ...(f.status !== "Finalizado"
-        ? [{ key: "fechar", label: "Fechar apontamento", icon: Lock, onSelect: () => setPendingConfirm({ kind: "fechar-ficha", id: f.id, numero: f.numero_ficha }) } as ActionSheetItem]
+        ? [{ key: "fechar", label: "Fechar apontamento", icon: Lock, onSelect: () => { finalizarAoCarregar.current = f.id; handleEditFicha(f); } } as ActionSheetItem]
         : []),
       { key: "duplicar", label: "Duplicar", icon: Copy, onSelect: () => handleDuplicateFicha(f.id) }
     ];
@@ -1241,235 +1338,371 @@ export default function MaoDeObraClient({
 
                 {mecanicoNome.trim() && (
                   <>
-                    <div className="grid grid-cols-3 gap-2">
-                      <StatTile icon={Clock} label="Total" value={formatHorasHM(tempoTotalHorasCalculado)} accent="zinc" />
-                      <StatTile icon={CheckCircle2} label="Produtivo" value={formatHorasHM(tempoProdutivoCalculado)} accent="emerald" />
-                      <StatTile icon={AlertCircle} label="Ocioso" value={formatHorasHM(tempoOciosoCalculado)} accent="amber" />
-                    </div>
-
-                    {tempoNaoApontadoCalculado > 0 && (
-                      <div className="p-3 bg-red-950/30 border border-red-900/40 rounded-xl text-xs font-bold text-red-400 flex items-center gap-2">
-                        <AlertCircle size={14} className="shrink-0" />
-                        {formatHorasHM(tempoNaoApontadoCalculado)} da jornada ainda sem nenhuma atividade apontada.
+                    {/* ─── SEÇÃO 1: RESUMO DA JORNADA ─── */}
+                    <section className="space-y-2" aria-label="Resumo da jornada">
+                      <div className="grid grid-cols-3 gap-2">
+                        {([
+                          ["Total", tempoTotalHorasCalculado, "text-zinc-50"],
+                          ["Produtivo", tempoProdutivoCalculado, "text-emerald-400"],
+                          ["Improdutivo", tempoOciosoCalculado, "text-amber-400"],
+                        ] as [string, number, string][]).map(([rot, horas, cor]) => (
+                          <div key={rot} className="rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 min-w-0">
+                            <p className={cn("text-lg font-bold tabular-nums leading-tight", cor)}>{formatHorasHM(horas)}</p>
+                            <p className="mt-0.5 text-[10px] font-medium uppercase tracking-wide text-zinc-500">{rot}</p>
+                          </div>
+                        ))}
                       </div>
-                    )}
+                      {jornadaPrevistaMin > 0 && (
+                        <div>
+                          <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden flex" aria-hidden>
+                            <div className="h-full bg-emerald-500" style={{ width: `${Math.min(100, (tempoProdutivoCalculado * 60 / jornadaPrevistaMin) * 100)}%` }} />
+                            <div className="h-full bg-amber-500" style={{ width: `${Math.min(100, (tempoOciosoCalculado * 60 / jornadaPrevistaMin) * 100)}%` }} />
+                          </div>
+                          <p className="mt-1 text-[10px] text-zinc-500">
+                            Jornada prevista {formatDuracaoMin(jornadaPrevistaMin)} ({horaInicioJornada} às {horaFimJornada}) · apontado {formatHorasHM(tempoTotalHorasCalculado)}
+                          </p>
+                        </div>
+                      )}
+                      {minutosSemApontamento > 0 && (
+                        <div className="p-3 rounded-xl border border-red-900/50 bg-red-950/25 text-xs text-red-300 flex items-start gap-2">
+                          <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <p className="font-semibold">Existem períodos da jornada sem atividade apontada ({formatDuracaoMin(minutosSemApontamento)}).</p>
+                            <p className="mt-0.5 text-red-300/80 tabular-nums">
+                              {lacunasAteAgora.slice(0, 3).map(l => `${l.inicio}–${l.fim}`).join(" · ")}
+                              {lacunasAteAgora.length > 3 ? ` · e mais ${lacunasAteAgora.length - 3}` : ""}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                      {atividadesEmAndamento.length > 0 && (
+                        <div className="p-3 rounded-xl border border-amber-900/50 bg-amber-950/20 text-xs text-amber-300 flex items-center gap-2">
+                          <Timer size={15} className="shrink-0" />
+                          <span>{atividadesEmAndamento.length === 1 ? "1 atividade em andamento" : `${atividadesEmAndamento.length} atividades em andamento`} (sem horário final).</span>
+                        </div>
+                      )}
+                    </section>
 
+                    {/* ─── SEÇÃO 2: REGISTRAR ATIVIDADE ─── */}
                     {canEdit && draftAtividade && (
-                      <Card className="p-4 space-y-3 scroll-mt-20" >
-                        <div id="apontar-atividade" className="flex items-center justify-between gap-2">
-                          <h3 className="text-xs font-extrabold uppercase text-zinc-300">
-                            {editandoAtividadeExistente ? "2. Editando atividade" : "2. Apontar atividade"}
+                      <Card className="p-4 space-y-4 scroll-mt-20">
+                        <div id="apontar-atividade" className="flex items-center justify-between gap-2 scroll-mt-24">
+                          <h3 className="text-sm font-bold text-zinc-100">
+                            {editandoAtividadeExistente ? "Editando atividade" : "Registrar atividade"}
                           </h3>
                           {editandoAtividadeExistente && (
-                            <button type="button" onClick={handleCancelarDraft} className="text-[11px] font-bold text-zinc-400 underline underline-offset-2">
+                            <button type="button" onClick={handleCancelarDraft} className="text-xs font-medium text-zinc-400 underline underline-offset-2" style={{ minHeight: "var(--tap-min)" }}>
                               Cancelar edição
                             </button>
                           )}
                         </div>
 
+                        {/* 1. Tipo + 2. Descrição */}
                         <div>
-                          <label className={labelCls}>Apontamento *</label>
+                          <label className={labelCls}>Tipo de apontamento *</label>
                           {draftAtividade.apontamento_codigo && !listaApontamentoAberta ? (
                             <button
                               type="button"
                               onClick={() => setListaApontamentoAberta(true)}
                               className={cn(
                                 "w-full text-left px-3 py-3 rounded-xl border flex items-center gap-3",
-                                draftAtividade.produtivo ? "border-emerald-500 bg-emerald-500/15" : "border-amber-500 bg-amber-500/15"
+                                draftAtividade.produtivo ? "border-emerald-600/70 bg-emerald-500/10" : "border-amber-600/70 bg-amber-500/10"
                               )}
                             >
-                              <CheckCircle2 size={18} className={cn("shrink-0", draftAtividade.produtivo ? "text-emerald-400" : "text-amber-400")} />
+                              {draftAtividade.produtivo
+                                ? <CheckCircle2 size={18} className="shrink-0 text-emerald-400" />
+                                : <AlertCircle size={18} className="shrink-0 text-amber-400" />}
                               <span className="flex-1 min-w-0">
-                                <span className={cn("block text-[10px] font-black uppercase", draftAtividade.produtivo ? "text-emerald-400" : "text-amber-400")}>
+                                <span className={cn("block text-[10px] font-semibold uppercase tracking-wide", draftAtividade.produtivo ? "text-emerald-400" : "text-amber-400")}>
                                   {draftAtividade.produtivo ? "Produtivo" : "Improdutivo"}
                                 </span>
-                                <span className="block text-sm font-bold text-zinc-100">
+                                <span className="block text-sm font-semibold text-zinc-100">
                                   <span className="font-mono text-[11px] text-zinc-400 mr-1.5">{draftAtividade.apontamento_codigo}</span>
                                   {draftAtividade.tipo_atividade}
                                 </span>
                               </span>
-                              <span className="text-[11px] font-bold text-amber-500 flex items-center gap-1 shrink-0"><Pencil size={12} /> Trocar</span>
+                              <span className="text-xs font-medium text-amber-500 flex items-center gap-1 shrink-0"><Pencil size={12} /> Trocar</span>
                             </button>
                           ) : (<>
                           <div className="grid grid-cols-2 gap-2">
-                            {(["PRODUTIVO", "IMPRODUTIVO"] as const).map(g => (
-                              <button
-                                key={g}
-                                type="button"
-                                onClick={() => escolherGrupoApontamento(g)}
-                                className={cn(
-                                  "rounded-xl text-xs font-black uppercase border transition-colors",
-                                  grupoAtivo === g
-                                    ? (g === "PRODUTIVO" ? "bg-emerald-600 border-emerald-600 text-white" : "bg-amber-600 border-amber-600 text-white")
-                                    : "bg-zinc-900 border-zinc-700 text-zinc-300 active:bg-zinc-800"
-                                )}
-                                style={{ minHeight: "var(--tap-min)" }}
-                              >
-                                {g === "PRODUTIVO" ? "Produtivo" : "Improdutivo"}
-                              </button>
-                            ))}
+                            {(["PRODUTIVO", "IMPRODUTIVO"] as const).map(g => {
+                              const ativo = grupoAtivo === g;
+                              const prod = g === "PRODUTIVO";
+                              return (
+                                <button
+                                  key={g}
+                                  type="button"
+                                  onClick={() => escolherGrupoApontamento(g)}
+                                  className={cn(
+                                    "rounded-xl border px-3 py-3 flex flex-col items-center gap-1 transition-colors",
+                                    ativo
+                                      ? (prod ? "bg-emerald-600 border-emerald-600 text-white" : "bg-amber-600 border-amber-600 text-white")
+                                      : (prod ? "bg-zinc-900 border-emerald-900/60 text-emerald-300 active:bg-zinc-800" : "bg-zinc-900 border-amber-900/60 text-amber-300 active:bg-zinc-800")
+                                  )}
+                                  style={{ minHeight: 64 }}
+                                >
+                                  {prod ? <CheckCircle2 size={20} /> : <AlertCircle size={20} />}
+                                  <span className="text-xs font-bold uppercase tracking-wide">{prod ? "Produtivo" : "Improdutivo"}</span>
+                                </button>
+                              );
+                            })}
                           </div>
                           {!grupoAtivo && (
-                            <p className="mt-1.5 text-[11px] text-zinc-500">Toque em Produtivo ou Improdutivo para ver as descrições.</p>
+                            <p className="mt-1.5 text-[11px] text-zinc-500">Escolha o tipo para ver as descrições cadastradas.</p>
                           )}
                           {grupoAtivo && (
-                            <div className="mt-2 max-h-72 overflow-y-auto space-y-1.5 pr-0.5">
-                              {apontamentosDoGrupo.map((c: any) => {
-                                const sel = draftAtividade.apontamento_codigo === c.codigo;
-                                return (
-                                  <button
-                                    key={c.codigo}
-                                    type="button"
-                                    onClick={() => handleSelecionarApontamento(c.codigo)}
-                                    className={cn(
-                                      "w-full text-left px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2",
-                                      sel
-                                        ? (grupoAtivo === "PRODUTIVO" ? "border-emerald-500 bg-emerald-500/15 text-emerald-300" : "border-amber-500 bg-amber-500/15 text-amber-300")
-                                        : "border-zinc-800 bg-zinc-900 text-zinc-200 active:bg-zinc-800"
-                                    )}
-                                  >
-                                    <span className="font-mono text-[10px] text-zinc-500 shrink-0">{c.codigo}</span>
-                                    <span className="flex-1">{c.descricao}</span>
-                                    {sel && <CheckCircle2 size={14} className="shrink-0" />}
-                                  </button>
-                                );
-                              })}
-                              {apontamentosDoGrupo.length === 0 && (
-                                <p className="text-[11px] text-zinc-500">Nenhuma descrição cadastrada neste grupo.</p>
-                              )}
+                            <div className="mt-3">
+                              <label className={labelCls}>Descrição da atividade *</label>
+                              <div className="max-h-72 overflow-y-auto space-y-1.5 pr-0.5">
+                                {apontamentosDoGrupo.map((c: any) => {
+                                  const sel = draftAtividade.apontamento_codigo === c.codigo;
+                                  return (
+                                    <button
+                                      key={c.codigo}
+                                      type="button"
+                                      onClick={() => handleSelecionarApontamento(c.codigo)}
+                                      className={cn(
+                                        "w-full text-left px-3 py-3 rounded-xl border text-sm flex items-center gap-2",
+                                        sel
+                                          ? (grupoAtivo === "PRODUTIVO" ? "border-emerald-500 bg-emerald-500/15 text-emerald-200" : "border-amber-500 bg-amber-500/15 text-amber-200")
+                                          : "border-zinc-800 bg-zinc-900 text-zinc-200 active:bg-zinc-800"
+                                      )}
+                                    >
+                                      <span className="font-mono text-[10px] text-zinc-500 shrink-0">{c.codigo}</span>
+                                      <span className="flex-1">{c.descricao}</span>
+                                      {sel && <CheckCircle2 size={14} className="shrink-0" />}
+                                    </button>
+                                  );
+                                })}
+                                {apontamentosDoGrupo.length === 0 && (
+                                  <p className="text-[11px] text-zinc-500">Nenhuma descrição cadastrada neste tipo.</p>
+                                )}
+                              </div>
                             </div>
                           )}
                           </>)}
                         </div>
 
+                        {/* 3. Observação */}
                         <div>
                           <label className={labelCls}>Observação (opcional)</label>
-                          <input type="text" value={draftAtividade.descricao} onChange={e => updateDraftCampo("descricao", e.target.value)} placeholder="Detalhe extra sobre a atividade..." className={inputCls} />
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <label className={labelCls}>Início</label>
-                            <input type="time" value={draftAtividade.hora_inicio || ""} onChange={e => updateDraftCampo("hora_inicio", e.target.value)} className={inputCls} />
-                          </div>
-                          <div>
-                            <label className={labelCls}>Término</label>
-                            <input type="time" value={draftAtividade.hora_fim || ""} onChange={e => updateDraftCampo("hora_fim", e.target.value)} className={inputCls} />
-                          </div>
-                        </div>
-                        <div className="p-2.5 rounded-xl bg-amber-500/10 font-black text-sm text-amber-400 text-center">
-                          Duração: {draftAtividade.tempo_gasto || "00:00"}
+                          <textarea
+                            rows={2}
+                            value={draftAtividade.descricao || ""}
+                            onChange={e => updateDraftCampo("descricao", e.target.value)}
+                            placeholder="Ex.: troca do filtro, aguardando peça do almoxarifado..."
+                            className={cn(inputCls, "resize-none font-normal")}
+                          />
                         </div>
 
-                        {conflitoDraft && (
-                          <div className="p-3 bg-red-950/30 border border-red-900/40 rounded-xl text-[11px] font-bold text-red-400 flex items-center gap-2">
-                            <AlertCircle size={14} className="shrink-0" />
-                            Esse horário sobrepõe "{conflitoDraft.tipo_atividade}" ({conflitoDraft.hora_inicio} → {conflitoDraft.hora_fim}).
+                        {/* 4 e 5. Horários */}
+                        <div className="grid grid-cols-2 gap-3">
+                          {([["hora_inicio", "Horário inicial *"], ["hora_fim", "Horário final"]] as const).map(([campo, rot]) => (
+                            <div key={campo}>
+                              <label className={labelCls}>{rot}</label>
+                              <input
+                                type="time"
+                                value={(draftAtividade as any)[campo] || ""}
+                                onChange={e => updateDraftCampo(campo, e.target.value)}
+                                className={cn(inputCls, "text-base tabular-nums")}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const d = new Date();
+                                  updateDraftCampo(campo, `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
+                                }}
+                                className="mt-1.5 w-full rounded-lg border border-zinc-800 bg-zinc-900 text-[11px] font-medium text-zinc-300 active:bg-zinc-800"
+                                style={{ minHeight: 36 }}
+                              >
+                                Agora
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                        {(draftAtividade as any)._inicioSugerido && draftAtividade.hora_inicio === (draftAtividade as any)._inicioSugerido && (
+                          <p className="-mt-2 text-[11px] text-zinc-500">
+                            Início sugerido pelo {apontamentosDaJornada.length ? "término da última atividade" : "início da jornada"}.
+                          </p>
+                        )}
+
+                        {/* 6. Duração automática */}
+                        <div className={cn(
+                          "rounded-xl px-3 py-2.5 flex items-center justify-between",
+                          validacaoDraft.erro ? "bg-red-950/30 border border-red-900/50" : "bg-zinc-900 border border-zinc-800"
+                        )}>
+                          <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-400 flex items-center gap-1.5"><Clock size={13} /> Duração da atividade</span>
+                          <span className={cn("text-lg font-bold tabular-nums", validacaoDraft.erro ? "text-red-300" : duracaoDraftMin == null ? "text-zinc-500" : "text-zinc-50")}>
+                            {duracaoDraftMin == null ? (draftAtividade.hora_inicio ? "em andamento" : "--:--") : formatDuracaoMin(duracaoDraftMin)}
+                          </span>
+                        </div>
+
+                        {(validacaoDraft.erro || conflitoDraft) && (
+                          <div className="p-3 bg-red-950/30 border border-red-900/50 rounded-xl text-xs text-red-300 flex items-start gap-2">
+                            <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                            <span>
+                              {validacaoDraft.erro
+                                ? validacaoDraft.erro
+                                : `Esse horário sobrepõe "${conflitoDraft!.tipo_atividade}" (${conflitoDraft!.hora_inicio} → ${conflitoDraft!.hora_fim || "em andamento"}).`}
+                            </span>
+                          </div>
+                        )}
+                        {!validacaoDraft.erro && !conflitoDraft && validacaoDraft.aviso && (
+                          <div className="p-3 bg-amber-950/20 border border-amber-900/50 rounded-xl text-xs text-amber-300 flex items-start gap-2">
+                            <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                            <span>{validacaoDraft.aviso}</span>
                           </div>
                         )}
 
+                        {/* 7. Registrar */}
                         <button
                           type="button"
-                          disabled={savingAtividade || !!conflitoDraft}
+                          disabled={savingAtividade || !!conflitoDraft || !!validacaoDraft.erro}
                           onClick={handleRegistrarAtividade}
-                          className="w-full rounded-xl text-sm font-black text-white bg-emerald-600 active:bg-emerald-700 disabled:opacity-60 flex items-center justify-center gap-2"
-                          style={{ minHeight: "var(--tap-min)" }}
+                          className="w-full rounded-xl text-sm font-bold uppercase tracking-wide text-white bg-emerald-600 active:bg-emerald-700 disabled:opacity-50 flex items-center justify-center gap-2"
+                          style={{ minHeight: 52 }}
                         >
-                          {savingAtividade ? "Salvando..." : editandoAtividadeExistente ? "Salvar Atividade" : "Registrar Atividade"}
+                          <CheckCircle2 size={18} />
+                          {savingAtividade ? "Salvando..." : editandoAtividadeExistente ? "Salvar alterações" : "Registrar atividade"}
                         </button>
                       </Card>
                     )}
 
+                    {/* ─── OBSERVAÇÕES GERAIS ─── */}
                     <div>
-                      <label className={labelCls}>Observações Gerais</label>
+                      <label className={labelCls}>Observações gerais</label>
                       <textarea
                         rows={3}
                         disabled={!canEdit}
                         value={observacoes}
                         onChange={e => setObservacoes(e.target.value)}
                         placeholder="Ex: Peça indisponível no estoque, aguardando autorização do supervisor..."
-                        className={inputCls}
+                        className={cn(inputCls, "font-normal")}
                       />
                     </div>
 
-                    <div className="space-y-2">
-                      {(apontamentosDaJornada.length > 0 || !(canEdit && draftAtividade)) && (
-                        <h3 className="text-xs font-extrabold uppercase text-zinc-400">Atividades do Dia ({apontamentosDaJornada.length})</h3>
+                    {/* ─── SEÇÃO 3: ATIVIDADES REGISTRADAS NA JORNADA ─── */}
+                    <section className="space-y-2" aria-label="Atividades registradas na jornada">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-400">
+                        Atividades registradas na jornada ({apontamentosDaJornada.length})
+                      </h3>
+                      {apontamentosDaJornada.length === 0 && (
+                        <p className="text-xs text-zinc-500 py-2">Nenhuma atividade registrada ainda.</p>
                       )}
-                      {apontamentosDaJornada.length === 0 && !(canEdit && draftAtividade) && (
-                        <EmptyState icon={Clock} title="Nenhuma atividade apontada ainda" />
-                      )}
-                      {apontamentosDaJornada.map(atv => (
-                        <div
-                          key={atv.id}
-                          className={cn(
-                            "p-3 rounded-2xl border flex items-start gap-3",
-                            (atv.produtivo ?? isAtividadeProdutiva(atv.tipo_atividade))
-                              ? "bg-emerald-950/20 border-emerald-900/40"
-                              : "bg-amber-950/20 border-amber-900/40"
-                          )}
-                        >
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {atv.apontamento_codigo && <span className="text-[9px] font-mono font-black text-zinc-500">#{atv.apontamento_codigo}</span>}
-                              <span className="text-xs font-black text-zinc-100">{atv.tipo_atividade}</span>
+                      {apontamentosDaJornada.map(atv => {
+                        const prod = atv.produtivo ?? isAtividadeProdutiva(atv.tipo_atividade);
+                        const pendente = !!(atv as any)._isPendingSync;
+                        const emEdicao = draftAtividade?.id === atv.id;
+                        return (
+                          <div
+                            key={atv.id}
+                            className={cn(
+                              "rounded-xl border bg-zinc-900 overflow-hidden flex",
+                              emEdicao ? "border-sky-600" : "border-zinc-800"
+                            )}
+                          >
+                            <div className={cn("w-1 shrink-0", prod ? "bg-emerald-500" : "bg-amber-500")} />
+                            <div className="flex-1 min-w-0 p-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-sm font-semibold tabular-nums text-zinc-100">
+                                  {atv.hora_inicio || "--:--"} – {atv.hora_fim || "em andamento"}
+                                </span>
+                                <span className="text-sm font-bold tabular-nums text-zinc-50">{formatMinutos(atv.tempo_gasto_minutos)}h</span>
+                              </div>
+                              <p className="mt-1 text-sm text-zinc-200">
+                                {atv.apontamento_codigo && <span className="font-mono text-[10px] text-zinc-500 mr-1.5">{atv.apontamento_codigo}</span>}
+                                {atv.tipo_atividade}
+                              </p>
+                              {atv.descricao && <p className="mt-0.5 text-xs text-zinc-400">{atv.descricao}</p>}
+                              <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                                <span className={cn("text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded", prod ? "bg-emerald-500/15 text-emerald-400" : "bg-amber-500/15 text-amber-400")}>
+                                  {prod ? "Produtivo" : "Improdutivo"}
+                                </span>
+                                {atv.numero_os && <span className="text-[10px] font-mono text-indigo-300 bg-indigo-500/10 px-1.5 py-0.5 rounded">{atv.numero_os}</span>}
+                                <span className={cn("text-[10px] flex items-center gap-1", pendente ? "text-amber-400" : "text-zinc-500")}>
+                                  {pendente ? <CloudOff size={11} /> : <Cloud size={11} />}
+                                  {pendente ? "Pendente de sincronização" : "Sincronizado"}
+                                </span>
+                              </div>
+                              {atv.registrado_por_nome && (
+                                <p className="mt-1 text-[10px] text-zinc-500">
+                                  Lançado por {atv.registrado_por_nome}
+                                  {atv.atualizado_em ? ` em ${new Date(atv.atualizado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}
+                                </p>
+                              )}
                             </div>
-                            <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                              {atv.tipo_manutencao && <span className="text-[9px] font-bold text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded uppercase">{atv.tipo_manutencao}</span>}
-                              {atv.placa && <span className="text-[10px] font-mono font-bold text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded">{atv.placa}</span>}
-                              {atv.numero_os && <span className="text-[10px] font-mono font-bold text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-1.5 py-0.5 rounded">{atv.numero_os}</span>}
-                              <span className="text-[10px] font-bold text-zinc-500">{atv.hora_inicio || "—"} → {atv.hora_fim || "em andamento"} ({formatMinutos(atv.tempo_gasto_minutos)})</span>
-                            </div>
-                            {atv.descricao && <p className="text-[11px] text-zinc-400 mt-1">{atv.descricao}</p>}
+                            {canEdit && (
+                              <div className="flex flex-col justify-center gap-1 pr-1.5 shrink-0">
+                                <button type="button" aria-label="Editar atividade" onClick={() => handleEditarAtividade(atv)} className="p-2 text-zinc-400 active:bg-zinc-800 rounded-lg flex items-center justify-center" style={{ minWidth: "var(--tap-min)", minHeight: "var(--tap-min)" }}>
+                                  <Pencil size={15} />
+                                </button>
+                                <button type="button" aria-label="Excluir atividade" onClick={() => setPendingConfirm({ kind: "excluir-atividade", id: atv.id })} className="p-2 text-zinc-400 active:bg-red-950/40 active:text-red-400 rounded-lg flex items-center justify-center" style={{ minWidth: "var(--tap-min)", minHeight: "var(--tap-min)" }}>
+                                  <Trash2 size={15} />
+                                </button>
+                              </div>
+                            )}
                           </div>
-                          {canEdit && (
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button type="button" onClick={() => handleEditarAtividade(atv)} className="p-2 text-zinc-400 active:bg-zinc-800 rounded-lg" style={{ minWidth: "var(--tap-min)", minHeight: "var(--tap-min)" }}>
-                                <Pencil size={15} />
-                              </button>
-                              <button type="button" onClick={() => setPendingConfirm({ kind: "excluir-atividade", id: atv.id })} className="p-2 text-zinc-400 active:bg-red-950/40 active:text-red-400 rounded-lg" style={{ minWidth: "var(--tap-min)", minHeight: "var(--tap-min)" }}>
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+                        );
+                      })}
+                    </section>
 
-                    {canEdit && (
-                      <div className="flex flex-col gap-2 pt-2">
+                    {/* ─── SEÇÃO 4: FINALIZAÇÃO ─── */}
+                    {statusFicha === "Finalizado" && editingId ? (
+                      (() => {
+                        const assin = lerAssinaturaJornada((fichas.find(f => f.id === editingId) as any)?.assinatura_mecanico);
+                        return (
+                          <Card className="p-4 space-y-2">
+                            <p className="text-sm font-semibold text-emerald-400 flex items-center gap-2"><ShieldCheck size={16} /> Apontamento finalizado</p>
+                            {assin ? (
+                              <>
+                                <p className="text-xs text-zinc-400">
+                                  Assinado por {assin.nome || mecanicoNome}{assin.matricula ? ` (matr. ${assin.matricula})` : ""}
+                                  {assin.assinado_em ? ` em ${new Date(assin.assinado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}.
+                                </p>
+                                {assin.assinatura && <img src={assin.assinatura} alt="Assinatura" className="h-16 rounded-lg bg-white" />}
+                                {assin.justificativa_lacunas && <p className="text-xs text-zinc-400">Justificativa: {assin.justificativa_lacunas}</p>}
+                              </>
+                            ) : (
+                              <p className="text-xs text-zinc-500">Finalizado antes da assinatura digital.</p>
+                            )}
+                          </Card>
+                        );
+                      })()
+                    ) : canEdit && (
+                      <Card className="p-4 space-y-3">
+                        <div>
+                          <h3 className="text-sm font-bold text-zinc-100">Finalizar apontamento</h3>
+                          <p className="mt-0.5 text-xs text-zinc-500">
+                            {apontamentosDaJornada.length} {apontamentosDaJornada.length === 1 ? "atividade" : "atividades"} · total {formatHorasHM(tempoTotalHorasCalculado)}. Ao finalizar, você confere as horas e assina.
+                          </p>
+                        </div>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (apontamentosDaJornada.length === 0) {
-                              toast.show("Adicione ao menos uma atividade antes de fechar o apontamento.", "error");
-                              return;
-                            }
-                            setPendingConfirm({ kind: "fechar-form" });
-                          }}
-                          className="w-full rounded-xl text-sm font-black text-white bg-emerald-600 active:bg-emerald-700 flex items-center justify-center gap-2"
-                          style={{ minHeight: "var(--tap-min)" }}
+                          onClick={abrirFinalizacao}
+                          className="w-full rounded-xl text-sm font-bold uppercase tracking-wide text-white bg-emerald-700 active:bg-emerald-800 flex items-center justify-center gap-2"
+                          style={{ minHeight: 52 }}
                         >
-                          <CheckCircle2 size={16} /> Fechar apontamento
+                          <ShieldCheck size={18} /> Finalizar apontamento
                         </button>
                         <div className="flex gap-2">
                           <button
                             type="button"
                             onClick={() => handleSaveFicha(false)}
-                            className="flex-1 rounded-xl text-xs font-black text-white bg-amber-600 active:bg-amber-700"
+                            className="flex-1 rounded-xl text-xs font-semibold text-zinc-200 bg-zinc-800 active:bg-zinc-700"
                             style={{ minHeight: "var(--tap-min)" }}
                           >
-                            Salvar Cabeçalho
+                            Salvar dados da jornada
                           </button>
                           <button
                             type="button"
                             onClick={resetForm}
-                            className="flex-1 rounded-xl text-xs font-bold text-zinc-300 bg-zinc-800 active:bg-zinc-700"
+                            className="flex-1 rounded-xl text-xs font-medium text-zinc-400 bg-zinc-900 border border-zinc-800 active:bg-zinc-800"
                             style={{ minHeight: "var(--tap-min)" }}
                           >
-                            Nova Jornada
+                            Nova jornada
                           </button>
                         </div>
-                      </div>
+                      </Card>
                     )}
                   </>
                 )}
@@ -1641,17 +1874,110 @@ export default function MaoDeObraClient({
         confirmLabel="Reabrir"
       />
 
-      <ConfirmDialog
-        open={pendingConfirm?.kind === "fechar-ficha" || pendingConfirm?.kind === "fechar-form"}
-        onClose={() => setPendingConfirm(null)}
-        onConfirm={() => {
-          if (pendingConfirm?.kind === "fechar-ficha") handleFecharFicha(pendingConfirm.id);
-          else if (pendingConfirm?.kind === "fechar-form") handleSaveFicha(true);
-        }}
-        title="Fechar apontamento?"
-        description={`Você deseja realmente fechar ${pendingConfirm?.kind === "fechar-ficha" ? `o apontamento ${pendingConfirm.numero}` : "este apontamento"}? Ao fechar, você está finalizando o seu apontamento do dia e ele não poderá mais ser alterado.`}
-        confirmLabel="Sim, fechar"
-      />
+      {/* FINALIZAÇÃO — conferência, identificação e assinatura */}
+      <BottomSheet
+        open={finalizacaoEtapa > 0}
+        onClose={() => { if (!finalizando) setFinalizacaoEtapa(0); }}
+        title={finalizacaoEtapa === 1 ? "Conferência do apontamento" : "Identificação e assinatura"}
+        fullHeight
+      >
+        {finalizacaoEtapa === 1 && (
+          <div className="space-y-4 pb-4">
+            <p className="text-xs text-zinc-400">{numeroFicha} · {mecanicoNome} · {dataJornadaBR} · jornada {horaInicioJornada} às {horaFimJornada}</p>
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                ["Total registrado", formatHorasHM(tempoTotalHorasCalculado), "text-zinc-50"],
+                ["Atividades", String(apontamentosDaJornada.length), "text-zinc-50"],
+                ["Produtivo", formatHorasHM(tempoProdutivoCalculado), "text-emerald-400"],
+                ["Improdutivo", formatHorasHM(tempoOciosoCalculado), "text-amber-400"],
+              ] as [string, string, string][]).map(([rot, val, cor]) => (
+                <div key={rot} className="rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2.5">
+                  <p className={cn("text-lg font-bold tabular-nums", cor)}>{val}</p>
+                  <p className="text-[10px] uppercase tracking-wide text-zinc-500">{rot}</p>
+                </div>
+              ))}
+            </div>
+            {lacunasJornadaInteira.length > 0 ? (
+              <div className="space-y-2">
+                <div className="p-3 rounded-xl border border-red-900/50 bg-red-950/25 text-xs text-red-300">
+                  <p className="font-semibold flex items-center gap-1.5"><AlertCircle size={14} /> Períodos da jornada sem apontamento ({formatDuracaoMin(lacunasJornadaInteira.reduce((a, l) => a + l.minutos, 0))})</p>
+                  <ul className="mt-1.5 space-y-0.5 tabular-nums">
+                    {lacunasJornadaInteira.map(l => <li key={l.inicio}>{l.inicio} às {l.fim} · {formatDuracaoMin(l.minutos)}</li>)}
+                  </ul>
+                </div>
+                <div>
+                  <label className={labelCls}>Justificativa dos períodos sem apontamento *</label>
+                  <textarea
+                    rows={3}
+                    value={justificativaLacunas}
+                    onChange={e => setJustificativaLacunas(e.target.value)}
+                    placeholder="Explique o que aconteceu nesses horários (ou volte e registre as atividades que faltaram)."
+                    className={cn(inputCls, "font-normal")}
+                  />
+                </div>
+              </div>
+            ) : (
+              <p className="p-3 rounded-xl border border-emerald-900/50 bg-emerald-950/20 text-xs text-emerald-300 flex items-center gap-2">
+                <CheckCircle2 size={14} /> Toda a jornada está apontada.
+              </p>
+            )}
+            <p className="text-xs text-zinc-400">
+              Você deseja realmente fechar este apontamento? Ao fechar, você está finalizando o seu apontamento do dia e ele não poderá mais ser alterado.
+            </p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setFinalizacaoEtapa(0)} className="flex-1 rounded-xl text-sm font-medium text-zinc-300 bg-zinc-800 active:bg-zinc-700" style={{ minHeight: 48 }}>
+                Voltar e corrigir
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (lacunasJornadaInteira.length > 0 && justificativaLacunas.trim().length < 10) {
+                    toast.show("Justifique os períodos sem apontamento (mínimo 10 caracteres).", "error");
+                    return;
+                  }
+                  setFinalizacaoEtapa(2);
+                }}
+                className="flex-1 rounded-xl text-sm font-bold text-white bg-emerald-700 active:bg-emerald-800"
+                style={{ minHeight: 48 }}
+              >
+                Continuar
+              </button>
+            </div>
+          </div>
+        )}
+        {finalizacaoEtapa === 2 && (
+          <div className="space-y-4 pb-4">
+            <div>
+              <label className={labelCls}>Mecânico</label>
+              <p className="px-3.5 py-3 rounded-xl border border-zinc-800 bg-zinc-950 text-sm text-zinc-100">{mecanicoNome}</p>
+            </div>
+            <div>
+              <label className={labelCls}>Matrícula *</label>
+              <input type="text" inputMode="numeric" value={matriculaAssinatura} onChange={e => setMatriculaAssinatura(e.target.value)} className={inputCls} placeholder="Sua matrícula" />
+            </div>
+            <SignaturePad label="Assinatura do mecânico" required value={assinaturaImg} onChange={setAssinaturaImg} />
+            <label className="flex items-start gap-3 text-xs text-zinc-300">
+              <input type="checkbox" checked={confirmaVeracidade} onChange={e => setConfirmaVeracidade(e.target.checked)} className="mt-0.5 h-5 w-5 accent-emerald-600 shrink-0" />
+              <span>Confirmo que as atividades e os horários deste apontamento estão corretos.</span>
+            </label>
+            <p className="text-[11px] text-zinc-500">A data e o horário da assinatura são registrados automaticamente.</p>
+            <div className="flex gap-2">
+              <button type="button" disabled={finalizando} onClick={() => setFinalizacaoEtapa(1)} className="flex-1 rounded-xl text-sm font-medium text-zinc-300 bg-zinc-800 active:bg-zinc-700 disabled:opacity-50" style={{ minHeight: 48 }}>
+                Voltar
+              </button>
+              <button
+                type="button"
+                disabled={finalizando}
+                onClick={confirmarFinalizacao}
+                className="flex-[1.4] rounded-xl text-sm font-bold text-white bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 flex items-center justify-center gap-2"
+                style={{ minHeight: 48 }}
+              >
+                <ShieldCheck size={16} /> {finalizando ? "Finalizando..." : "Assinar e finalizar"}
+              </button>
+            </div>
+          </div>
+        )}
+      </BottomSheet>
 
       {/* MODAL DE EXIBIÇÃO / GERAÇÃO DE RELATÓRIO */}
       {selectedFichaForPDF && (

@@ -24,8 +24,21 @@ import {
   Save,
   Layers,
   ArrowLeft,
-  MoreVertical
+  MoreVertical,
+  ShieldCheck
 } from "lucide-react";
+import { SignaturePad } from "@/components/SignaturePad";
+import {
+  calcularLacunas,
+  validarHorarioAtividade,
+  sugerirProximoInicio,
+  intervaloNaJornada,
+  duracaoAtividadeMin,
+  formatDuracaoMin,
+  lerAssinaturaJornada,
+  gravarAssinaturaJornada,
+  type Lacuna
+} from "@/lib/maoObraJornada";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth-context";
 import { useOffline } from "@/components/offline-provider";
@@ -55,8 +68,10 @@ const gerarNumeroFicha = () => `MO-${new Date().getFullYear()}-${Math.floor(1000
 const hojeStr = () => new Date().toISOString().split("T")[0];
 
 // Atividade em branco (aberta automaticamente no formulário) não conta como rascunho.
+// O horário inicial sugerido automaticamente também não conta (não foi o usuário que digitou).
 const atividadeTemConteudo = (a: any) =>
-  !!a && !!(a.apontamento_codigo || a.placa || a.descricao || a.hora_inicio || a.hora_fim || a.tipo_manutencao);
+  !!a && !!(a.apontamento_codigo || a.placa || a.descricao || a.hora_fim || a.tipo_manutencao ||
+    (a.hora_inicio && a.hora_inicio !== a._inicioSugerido));
 
 // Supervisor e turno ficam fixados no aparelho: a última escolha do usuário já vem
 // preenchida nas próximas jornadas; se for outro supervisor/turno, é só escolher de novo.
@@ -104,28 +119,17 @@ function tempoGastoParaMinutos(tempoGasto?: string): number {
   return h * 60 + m;
 }
 
-function paraMinutosAbsolutos(hora?: string): number {
-  if (!hora) return NaN;
-  const [h, m] = hora.split(":").map(Number);
-  if (isNaN(h) || isNaN(m)) return NaN;
-  return h * 60 + m;
-}
-
-// Duas atividades não podem ocupar o mesmo intervalo de horário — o colaborador só pode
-// estar fazendo uma coisa por vez. Trata virada de dia (ex: 23:00 -> 01:00) como o cálculo
-// de duração já faz.
-function intervalosSeSobrepoem(inicio1?: string, fim1?: string, inicio2?: string, fim2?: string): boolean {
-  let s1 = paraMinutosAbsolutos(inicio1);
-  let e1 = paraMinutosAbsolutos(fim1);
-  let s2 = paraMinutosAbsolutos(inicio2);
-  let e2 = paraMinutosAbsolutos(fim2);
-  if ([s1, e1, s2, e2].some(v => isNaN(v))) return false;
-  // Início igual ao término = atividade sem duração: não ocupa horário nenhum. (Antes isso
-  // era tratado como virada de dia, virava 24h e "sobrepunha" qualquer outra atividade.)
-  if (e1 === s1 || e2 === s2) return false;
-  if (e1 < s1) e1 += 24 * 60;
-  if (e2 < s2) e2 += 24 * 60;
-  return s1 < e2 && s2 < e1;
+// Duas atividades não podem ocupar o mesmo intervalo de horário. Compara na linha do tempo
+// da jornada (lib/maoObraJornada, a mesma regra do app), que trata a virada de dia da
+// jornada noturna. Sem término = em andamento (ocupa do início em diante).
+function atividadesSeSobrepoem(a: AtividadeJornada, b: AtividadeJornada, jIni: string, jFim: string): boolean {
+  const x = intervaloNaJornada(a, jIni, jFim);
+  const y = intervaloNaJornada(b, jIni, jFim);
+  if (!x || !y) return false;
+  const xe = x.e ?? Infinity;
+  const ye = y.e ?? Infinity;
+  if (xe === x.s || ye === y.s) return false;
+  return x.s < ye && y.s < xe;
 }
 
 // tempo_gasto_minutos é a coluna real (fonte de verdade); tempo_gasto (string "HH:MM")
@@ -408,12 +412,18 @@ export default function MaoDeObraClient({
   // registro enquanto existir, já que o colaborador não pode estar em duas atividades ao
   // mesmo tempo.
   const conflitoDraft = useMemo(() => {
-    if (!draftAtividade?.hora_inicio || !draftAtividade?.hora_fim) return null;
+    if (!draftAtividade?.hora_inicio) return null;
     return apontamentosDaJornada.find(a =>
-      a.id !== draftAtividade.id &&
-      intervalosSeSobrepoem(draftAtividade.hora_inicio, draftAtividade.hora_fim, a.hora_inicio, a.hora_fim)
+      a.id !== draftAtividade.id && atividadesSeSobrepoem(draftAtividade, a, horaInicioJornada, horaFimJornada)
     ) || null;
-  }, [draftAtividade, apontamentosDaJornada]);
+  }, [draftAtividade, apontamentosDaJornada, horaInicioJornada, horaFimJornada]);
+  const validacaoDraft = useMemo(
+    () => draftAtividade
+      ? validarHorarioAtividade({ inicio: draftAtividade.hora_inicio, fim: draftAtividade.hora_fim, jornadaInicio: horaInicioJornada, jornadaFim: horaFimJornada })
+      : {},
+    [draftAtividade?.hora_inicio, draftAtividade?.hora_fim, horaInicioJornada, horaFimJornada]
+  ) as { erro?: string; aviso?: string };
+  const duracaoDraftMin = draftAtividade ? duracaoAtividadeMin(draftAtividade.hora_inicio, draftAtividade.hora_fim) : null;
 
   const tempoTotalHorasCalculado = useMemo(() => somarMinutos(apontamentosDaJornada), [apontamentosDaJornada]);
   const tempoProdutivoCalculado = useMemo(
@@ -425,14 +435,23 @@ export default function MaoDeObraClient({
     [tempoTotalHorasCalculado, tempoProdutivoCalculado]
   );
 
-  // Tempo da jornada sem NENHUMA atividade apontada (nem produtivo, nem ocioso logado)
-  const tempoNaoApontadoCalculado = useMemo(() => {
-    const duracao = calcTempoGasto(horaInicioJornada, horaFimJornada);
-    if (!duracao) return 0;
-    const [h, m] = duracao.split(":").map(Number);
-    const duracaoHoras = h + m / 60;
-    return Math.max(0, Number((duracaoHoras - tempoTotalHorasCalculado).toFixed(2)));
-  }, [horaInicioJornada, horaFimJornada, tempoTotalHorasCalculado]);
+  // Períodos sem atividade: até agora no resumo (sem alerta de horário que ainda não chegou)
+  // e a jornada inteira na finalização. Mesma regra do app (lib/maoObraJornada).
+  const [agoraTick, setAgoraTick] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setAgoraTick(Date.now()), 60000);
+    return () => clearInterval(t);
+  }, []);
+  const lacunasAteAgora: Lacuna[] = useMemo(
+    () => calcularLacunas({ jornadaInicio: horaInicioJornada, jornadaFim: horaFimJornada, dataJornada, atividades: apontamentosDaJornada, agora: new Date(agoraTick) }),
+    [horaInicioJornada, horaFimJornada, dataJornada, apontamentosDaJornada, agoraTick]
+  );
+  const lacunasJornadaInteira: Lacuna[] = useMemo(
+    () => calcularLacunas({ jornadaInicio: horaInicioJornada, jornadaFim: horaFimJornada, dataJornada: null, atividades: apontamentosDaJornada }),
+    [horaInicioJornada, horaFimJornada, apontamentosDaJornada]
+  );
+  const minutosSemApontamento = lacunasAteAgora.reduce((acc, l) => acc + l.minutos, 0);
+  const atividadesEmAndamento = useMemo(() => apontamentosDaJornada.filter(a => !a.hora_fim), [apontamentosDaJornada]);
 
   // Uma jornada finalizada só pode ser editada por admin (reabrir explicitamente)
   const canEdit = !editingId || statusFicha !== "Finalizado" || isAdmin;
@@ -516,14 +535,16 @@ export default function MaoDeObraClient({
   };
 
   // Salvar cabeçalho da Jornada (Offline-First)
-  const handleSaveFicha = async (finalizar = false) => {
+  const salvandoFichaRef = useRef(false);
+  const handleSaveFicha = async (finalizar = false, extras: Partial<FichaMaoObraItem> = {}): Promise<boolean> => {
+    if (salvandoFichaRef.current) return false;
     if (!mecanicoNome.trim()) {
       alert("Por favor, preencha o Nome do Colaborador.");
-      return;
+      return false;
     }
     if (finalizar && apontamentosDaJornada.length === 0) {
       alert("Adicione ao menos uma atividade antes de finalizar a jornada.");
-      return;
+      return false;
     }
 
     const { id: jornadaId, created_at } = allocateJornadaId();
@@ -549,9 +570,11 @@ export default function MaoDeObraClient({
       created_at,
       updated_at: new Date().toISOString(),
       // Mantém quem lançou (editar/fechar não troca o dono da jornada).
-      created_by: (fichas.find(f => f.id === jornadaId) as any)?.created_by || user?.id
+      created_by: (fichas.find(f => f.id === jornadaId) as any)?.created_by || user?.id,
+      ...extras
     } as FichaMaoObraItem;
 
+    salvandoFichaRef.current = true;
     try {
       if (!editingId) setEditingId(jornadaId);
 
@@ -584,9 +607,13 @@ export default function MaoDeObraClient({
         setSelectedFichaForPDF(updatedFicha);
         resetForm();
       }
+      return true;
     } catch (err: any) {
       console.error("Erro no armazenamento local da ficha:", err);
       alert(`Erro ao gravar dados no dispositivo: ${err?.message || String(err)}`);
+      return false;
+    } finally {
+      salvandoFichaRef.current = false;
     }
   };
 
@@ -680,18 +707,23 @@ export default function MaoDeObraClient({
 
   // ─── Apontar atividade dentro do próprio formulário (rolagem única) ───
   // Sem atividade em edição, já fica uma em branco aberta, pronta pra preencher.
-  const atividadeEmBranco = (): AtividadeJornada => ({
-    id: gerarId(),
-    tipo_atividade: "",
-    tipo_manutencao: "",
-    apontamento_codigo: "",
-    produtivo: false,
-    placa: "",
-    descricao: "",
-    hora_inicio: "",
-    hora_fim: "",
-    tempo_gasto: ""
-  });
+  // O horário inicial já vem sugerido: término da última atividade (ou início da jornada).
+  const atividadeEmBranco = (): AtividadeJornada => {
+    const sugerido = sugerirProximoInicio(apontamentosDaJornada, horaInicioJornada, horaFimJornada);
+    return {
+      id: gerarId(),
+      tipo_atividade: "",
+      tipo_manutencao: "",
+      apontamento_codigo: "",
+      produtivo: false,
+      placa: "",
+      descricao: "",
+      hora_inicio: sugerido,
+      hora_fim: "",
+      tempo_gasto: "",
+      _inicioSugerido: sugerido
+    } as AtividadeJornada;
+  };
   useEffect(() => {
     if (activeTab === "form" && rascunhoPronto && mecanicoNome.trim() && canEdit && !draftAtividade) {
       setDraftAtividade(atividadeEmBranco());
@@ -794,25 +826,38 @@ export default function MaoDeObraClient({
   // Confirma e grava UMA atividade imediatamente (não espera o "Salvar" geral da jornada) —
   // é isso que torna seguro vários colaboradores apontando ao mesmo tempo em celulares
   // diferentes: cada apontamento é sua própria gravação, nunca sobrescreve a lista inteira.
+  // Trava síncrona contra duplo clique (o estado "salvando" só vale no próximo render).
+  const registrandoRef = useRef(false);
   const handleRegistrarAtividade = async () => {
-    if (!draftAtividade) return;
+    if (!draftAtividade || registrandoRef.current) return;
     if (!draftAtividade.apontamento_codigo) {
-      alert("Selecione o apontamento (o que está sendo feito).");
+      alert("Escolha o tipo (Produtivo ou Improdutivo) e a descrição da atividade.");
       return;
     }
-    if (draftAtividade.hora_fim && draftAtividade.hora_fim === draftAtividade.hora_inicio) {
-      alert("O término está igual ao início. Ajuste o horário de término (ou deixe em branco se a atividade ainda está em andamento).");
-      return;
-    }
-    if (!draftAtividade.hora_inicio) {
-      alert("Informe pelo menos o horário de início da atividade.");
+    const validacao = validarHorarioAtividade({
+      inicio: draftAtividade.hora_inicio, fim: draftAtividade.hora_fim,
+      jornadaInicio: horaInicioJornada, jornadaFim: horaFimJornada
+    });
+    if (validacao.erro) {
+      alert(validacao.erro);
       return;
     }
     if (conflitoDraft) {
-      alert(`Esse horário sobrepõe "${conflitoDraft.tipo_atividade}" (${conflitoDraft.hora_inicio} → ${conflitoDraft.hora_fim}). Ajuste o horário antes de registrar.`);
+      alert(`Esse horário sobrepõe "${conflitoDraft.tipo_atividade}" (${conflitoDraft.hora_inicio} → ${conflitoDraft.hora_fim || "em andamento"}). Ajuste o horário antes de registrar.`);
+      return;
+    }
+    const duplicada = apontamentosDaJornada.find(a =>
+      a.id !== draftAtividade.id &&
+      a.apontamento_codigo === draftAtividade.apontamento_codigo &&
+      (a.hora_inicio || "") === (draftAtividade.hora_inicio || "") &&
+      (a.hora_fim || "") === (draftAtividade.hora_fim || "")
+    );
+    if (duplicada) {
+      alert("Essa atividade já está registrada com os mesmos horários.");
       return;
     }
 
+    registrandoRef.current = true;
     setSavingAtividade(true);
     try {
       const { id: jornadaId } = await ensureJornadaPersisted();
@@ -855,10 +900,83 @@ export default function MaoDeObraClient({
       }
 
       setDraftAtividade(null);
-      // A atividade vira card na parte de cima e o formulário volta limpo para a próxima.
+      // Formulário volta limpo; o próximo início já vem com o término desta atividade.
       setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    } catch (err: any) {
+      alert(`Erro ao gravar a atividade: ${err?.message || String(err)}`);
     } finally {
+      registrandoRef.current = false;
       setSavingAtividade(false);
+    }
+  };
+
+  // ─── Finalização: conferência + identificação + assinatura (mesma regra do app) ───
+  const [finalizacaoAberta, setFinalizacaoAberta] = useState(false);
+  const [justificativaLacunas, setJustificativaLacunas] = useState("");
+  const [matriculaAssinatura, setMatriculaAssinatura] = useState("");
+  const [confirmaVeracidade, setConfirmaVeracidade] = useState(false);
+  const [assinaturaImg, setAssinaturaImg] = useState("");
+  const [finalizando, setFinalizando] = useState(false);
+  const finalizarAoCarregar = useRef<string | null>(null);
+
+  const abrirFinalizacao = () => {
+    if (!dadosCompletos) {
+      alert("Preencha todos os dados da jornada antes de finalizar.");
+      setDadosAbertos(true);
+      return;
+    }
+    if (apontamentosDaJornada.length === 0) {
+      alert("Registre ao menos uma atividade antes de finalizar o apontamento.");
+      return;
+    }
+    if (atividadesEmAndamento.length > 0) {
+      alert("Informe o horário final de todas as atividades antes de finalizar.");
+      return;
+    }
+    if (draftAtividade && atividadeTemConteudo(draftAtividade)) {
+      alert("Há uma atividade preenchida e ainda não registrada. Registre ou limpe antes de finalizar.");
+      return;
+    }
+    setJustificativaLacunas("");
+    setMatriculaAssinatura(mecanicoMatricula);
+    setConfirmaVeracidade(false);
+    setAssinaturaImg("");
+    setFinalizacaoAberta(true);
+  };
+
+  useEffect(() => {
+    if (!finalizarAoCarregar.current || finalizarAoCarregar.current !== editingId) return;
+    finalizarAoCarregar.current = null;
+    const t = setTimeout(() => abrirFinalizacao(), 200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingId, apontamentosDaJornada.length]);
+
+  const confirmarFinalizacao = async () => {
+    if (finalizando) return;
+    if (lacunasJornadaInteira.length > 0 && justificativaLacunas.trim().length < 10) {
+      alert("Justifique os períodos sem apontamento (mínimo 10 caracteres).");
+      return;
+    }
+    if (!matriculaAssinatura.trim()) { alert("Informe a matrícula."); return; }
+    if (!assinaturaImg) { alert("Assine no quadro para finalizar."); return; }
+    if (!confirmaVeracidade) { alert("Confirme que as informações estão corretas."); return; }
+    setFinalizando(true);
+    try {
+      const assinatura = gravarAssinaturaJornada({
+        nome: mecanicoNome,
+        matricula: matriculaAssinatura.trim(),
+        assinatura: assinaturaImg,
+        assinado_em: new Date().toISOString(),
+        ...(lacunasJornadaInteira.length > 0
+          ? { justificativa_lacunas: justificativaLacunas.trim(), lacunas: lacunasJornadaInteira }
+          : {})
+      });
+      setMecanicoMatricula(matriculaAssinatura.trim());
+      const ok = await handleSaveFicha(true, { assinatura_mecanico: assinatura, mecanico_matricula: matriculaAssinatura.trim() } as Partial<FichaMaoObraItem>);
+      if (ok) setFinalizacaoAberta(false);
+    } finally {
+      setFinalizando(false);
     }
   };
 
@@ -914,8 +1032,12 @@ export default function MaoDeObraClient({
             numero_ficha: gerarNumeroFicha(),
             data_jornada: hojeStr(),
             status: "Em andamento",
-            created_at: new Date().toISOString()
-          };
+            created_at: new Date().toISOString(),
+            tempo_total_horas: 0,
+            tempo_produtivo_horas: 0,
+            tempo_ocioso_horas: 0,
+            assinatura_mecanico: null
+          } as FichaMaoObraItem;
           await localDb.put("fichas_mao_obra", dup);
           setFichas(prev => [dup, ...prev]);
           alert("Jornada duplicada offline com sucesso!");
@@ -926,50 +1048,12 @@ export default function MaoDeObraClient({
     }
   };
 
-  // Fecha (finaliza) uma jornada direto da lista "Meus apontamentos". Mesma gravação do
-  // botão do formulário: aparelho primeiro, fila de sincronização e, se online, servidor.
-  const handleFecharFicha = async (id: string) => {
+  // Fechar pela lista "Meus apontamentos": abre a jornada e a conferência com assinatura.
+  const handleFecharFicha = (id: string) => {
     const alvo = fichas.find(f => f.id === id);
     if (!alvo) return;
-    const atividades = apontamentos.filter(a => a.jornada_id === id);
-    if (atividades.length === 0) {
-      alert("Adicione ao menos uma atividade antes de fechar o apontamento.");
-      return;
-    }
-    if (!confirm(`Você deseja realmente fechar ${`o apontamento ${alvo.numero_ficha}`}?\n\nAo fechar, você está finalizando o seu apontamento do dia e ele não poderá mais ser alterado.`)) return;
-    if (editingId === id) { await handleSaveFicha(true); return; }
-    const minutos = (a: any) => (typeof a.tempo_gasto_minutos === "number" ? a.tempo_gasto_minutos : tempoGastoParaMinutos(a.tempo_gasto));
-    const totalMin = atividades.reduce((acc, a) => acc + minutos(a), 0);
-    const prodMin = atividades.filter(a => a.produtivo ?? isAtividadeProdutiva(a.tipo_atividade)).reduce((acc, a) => acc + minutos(a), 0);
-    const { _isPendingSync, ...semMarca } = alvo as any;
-    const fechada: FichaMaoObraItem = {
-      ...semMarca,
-      status: "Finalizado",
-      tempo_total_horas: Number((totalMin / 60).toFixed(2)),
-      tempo_produtivo_horas: Number((prodMin / 60).toFixed(2)),
-      tempo_ocioso_horas: Number(((totalMin - prodMin) / 60).toFixed(2)),
-      updated_at: new Date().toISOString(),
-    };
-    try {
-      const localRecord = { ...fechada, _isPendingSync: true };
-      await localDb.put("fichas_mao_obra", localRecord);
-      setFichas(prev => prev.map(f => (f.id === id ? localRecord : f)));
-      await localDb.addToQueue("ficha_mao_obra", "update", fechada);
-      window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
-      if (isOnline) {
-        try {
-          const res = await salvarFichaMaoObra(fechada);
-          if (res?.data) {
-            await localDb.put("fichas_mao_obra", res.data);
-            setFichas(prev => prev.map(f => (f.id === id ? res.data : f)));
-          }
-        } catch (err) {
-          console.warn("[Mão de Obra] Falha ao fechar online (mantido em fila offline):", err);
-        }
-      }
-    } catch (err: any) {
-      alert(`Erro ao gravar no aparelho: ${err?.message || String(err)}`);
-    }
+    finalizarAoCarregar.current = id;
+    handleEditFicha(alvo);
   };
 
   // Reabrir Jornada finalizada (admin)
@@ -1373,15 +1457,24 @@ export default function MaoDeObraClient({
                   Produtivo: {formatHorasHM(tempoProdutivoCalculado)}
                 </span>
                 <span className="px-3 py-1 bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300 rounded-xl font-black text-xs">
-                  Ocioso: {formatHorasHM(tempoOciosoCalculado)}
+                  Improdutivo: {formatHorasHM(tempoOciosoCalculado)}
                 </span>
               </div>
             </div>
 
-            {tempoNaoApontadoCalculado > 0 && (
-              <div className="p-2.5 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-xl text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-2">
-                <AlertCircle size={14} />
-                {formatHorasHM(tempoNaoApontadoCalculado)} da jornada ainda sem nenhuma atividade apontada.
+            {minutosSemApontamento > 0 && (
+              <div className="p-2.5 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-xl text-[11px] text-red-600 dark:text-red-400 flex items-start gap-2">
+                <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                <span>
+                  <b>Existem períodos da jornada sem atividade apontada ({formatDuracaoMin(minutosSemApontamento)}):</b>{" "}
+                  {lacunasAteAgora.map(l => `${l.inicio}–${l.fim}`).join(" · ")}
+                </span>
+              </div>
+            )}
+            {atividadesEmAndamento.length > 0 && (
+              <div className="p-2.5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 rounded-xl text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2">
+                <Clock size={14} />
+                {atividadesEmAndamento.length === 1 ? "1 atividade em andamento" : `${atividadesEmAndamento.length} atividades em andamento`} (sem horário final).
               </div>
             )}
 
@@ -1504,14 +1597,14 @@ export default function MaoDeObraClient({
                   </div>
                   <div>
                     <span className="block text-[9px] font-bold text-slate-500 uppercase">Duração</span>
-                    <div className="p-1.5 rounded-lg bg-emerald-100/60 dark:bg-emerald-900/40 font-black text-xs text-emerald-700 dark:text-emerald-300 text-center">
-                      {draftAtividade.tempo_gasto || "00:00"}
+                    <div className={cn("p-1.5 rounded-lg font-black text-xs text-center tabular-nums", validacaoDraft.erro ? "bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300" : "bg-emerald-100/60 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300")}>
+                      {duracaoDraftMin == null ? (draftAtividade.hora_inicio ? "em andamento" : "--:--") : formatDuracaoMin(duracaoDraftMin)}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      disabled={savingAtividade || !!conflitoDraft}
+                      disabled={savingAtividade || !!conflitoDraft || !!validacaoDraft.erro}
                       onClick={handleRegistrarAtividade}
                       className="flex-1 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow disabled:opacity-60"
                     >
@@ -1527,10 +1620,16 @@ export default function MaoDeObraClient({
                   </div>
                 </div>
 
-                {conflitoDraft && (
+                {(validacaoDraft.erro || conflitoDraft) && (
                   <div className="p-2 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-lg text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-1.5">
                     <AlertCircle size={13} className="shrink-0" />
-                    Esse horário sobrepõe "{conflitoDraft.tipo_atividade}" ({conflitoDraft.hora_inicio} → {conflitoDraft.hora_fim}). Ajuste o horário.
+                    {validacaoDraft.erro || `Esse horário sobrepõe "${conflitoDraft!.tipo_atividade}" (${conflitoDraft!.hora_inicio} → ${conflitoDraft!.hora_fim || "em andamento"}). Ajuste o horário.`}
+                  </div>
+                )}
+                {!validacaoDraft.erro && !conflitoDraft && validacaoDraft.aviso && (
+                  <div className="p-2 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 rounded-lg text-[11px] font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                    <AlertCircle size={13} className="shrink-0" />
+                    {validacaoDraft.aviso}
                   </div>
                 )}
               </div>
@@ -1631,17 +1730,10 @@ export default function MaoDeObraClient({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    if (apontamentosDaJornada.length === 0) {
-                      alert("Adicione ao menos uma atividade antes de fechar o apontamento.");
-                      return;
-                    }
-                    if (!confirm(`Você deseja realmente fechar ${"este apontamento"}?\n\nAo fechar, você está finalizando o seu apontamento do dia e ele não poderá mais ser alterado.`)) return;
-                    handleSaveFicha(true);
-                  }}
+                  onClick={abrirFinalizacao}
                   className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl shadow-lg transition active:scale-95 flex items-center gap-1.5"
                 >
-                  <CheckCircle2 size={16} /> Fechar apontamento
+                  <ShieldCheck size={16} /> Finalizar apontamento
                 </button>
               </div>
             </div>
@@ -1892,6 +1984,68 @@ export default function MaoDeObraClient({
           document.body
         );
       })()}
+
+      {/* FINALIZAÇÃO — conferência, identificação e assinatura */}
+      {finalizacaoAberta && createPortal(
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/60" onClick={() => { if (!finalizando) setFinalizacaoAberta(false); }}>
+          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4" onClick={e => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">Finalizar apontamento</h3>
+                <p className="text-xs text-slate-500">{numeroFicha} · {mecanicoNome} · {dataJornada.split("-").reverse().join("/")} · jornada {horaInicioJornada} às {horaFimJornada}</p>
+              </div>
+              <button type="button" disabled={finalizando} onClick={() => setFinalizacaoAberta(false)} className="p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"><X size={18} /></button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {([
+                ["Total", formatHorasHM(tempoTotalHorasCalculado), "text-slate-800 dark:text-slate-100"],
+                ["Produtivo", formatHorasHM(tempoProdutivoCalculado), "text-emerald-600 dark:text-emerald-400"],
+                ["Improdutivo", formatHorasHM(tempoOciosoCalculado), "text-amber-600 dark:text-amber-400"],
+                ["Atividades", String(apontamentosDaJornada.length), "text-slate-800 dark:text-slate-100"],
+              ] as [string, string, string][]).map(([rot, val, cor]) => (
+                <div key={rot} className="rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2">
+                  <p className={cn("text-base font-bold tabular-nums", cor)}>{val}</p>
+                  <p className="text-[10px] uppercase tracking-wide text-slate-500">{rot}</p>
+                </div>
+              ))}
+            </div>
+            {lacunasJornadaInteira.length > 0 ? (
+              <div className="space-y-2">
+                <div className="p-3 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/25 text-xs text-red-700 dark:text-red-300">
+                  <p className="font-semibold">Períodos da jornada sem apontamento ({formatDuracaoMin(lacunasJornadaInteira.reduce((a, l) => a + l.minutos, 0))}):</p>
+                  <p className="mt-1 tabular-nums">{lacunasJornadaInteira.map(l => `${l.inicio} às ${l.fim} (${formatDuracaoMin(l.minutos)})`).join(" · ")}</p>
+                </div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase">Justificativa dos períodos sem apontamento *</label>
+                <textarea rows={3} value={justificativaLacunas} onChange={e => setJustificativaLacunas(e.target.value)} className={inputCls} placeholder="Explique o que aconteceu nesses horários (ou registre as atividades que faltaram)." />
+              </div>
+            ) : (
+              <p className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/20 text-xs text-emerald-700 dark:text-emerald-300">Toda a jornada está apontada.</p>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Mecânico</label>
+                <p className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold">{mecanicoNome}</p>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Matrícula *</label>
+                <input type="text" value={matriculaAssinatura} onChange={e => setMatriculaAssinatura(e.target.value)} className={inputCls} />
+              </div>
+            </div>
+            <SignaturePad label="Assinatura do mecânico" required value={assinaturaImg} onChange={setAssinaturaImg} />
+            <label className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300">
+              <input type="checkbox" checked={confirmaVeracidade} onChange={e => setConfirmaVeracidade(e.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+              <span>Confirmo que as atividades e os horários deste apontamento estão corretos. Ao finalizar, o apontamento do dia não poderá mais ser alterado.</span>
+            </label>
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={finalizando} onClick={() => setFinalizacaoAberta(false)} className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Voltar e corrigir</button>
+              <button type="button" disabled={finalizando} onClick={confirmarFinalizacao} className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50 flex items-center gap-1.5">
+                <ShieldCheck size={15} /> {finalizando ? "Finalizando..." : "Assinar e finalizar"}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* MODAL DE EXIBIÇÃO / GERAÇÃO DE RELATÓRIO */}
       {selectedFichaForPDF && (
