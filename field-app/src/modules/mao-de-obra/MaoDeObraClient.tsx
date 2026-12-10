@@ -1379,6 +1379,18 @@ export default function MaoDeObraClient({
                       </Card>
                     )}
 
+                    <div>
+                      <label className={labelCls}>Observações Gerais</label>
+                      <textarea
+                        rows={3}
+                        disabled={!canEdit}
+                        value={observacoes}
+                        onChange={e => setObservacoes(e.target.value)}
+                        placeholder="Ex: Peça indisponível no estoque, aguardando autorização do supervisor..."
+                        className={inputCls}
+                      />
+                    </div>
+
                     <div className="space-y-2">
                       {(apontamentosDaJornada.length > 0 || !(canEdit && draftAtividade)) && (
                         <h3 className="text-xs font-extrabold uppercase text-zinc-400">Atividades do Dia ({apontamentosDaJornada.length})</h3>
@@ -1421,18 +1433,6 @@ export default function MaoDeObraClient({
                           )}
                         </div>
                       ))}
-                    </div>
-
-                    <div>
-                      <label className={labelCls}>Observações Gerais</label>
-                      <textarea
-                        rows={3}
-                        disabled={!canEdit}
-                        value={observacoes}
-                        onChange={e => setObservacoes(e.target.value)}
-                        placeholder="Ex: Peça indisponível no estoque, aguardando autorização do supervisor..."
-                        className={inputCls}
-                      />
                     </div>
 
                     {canEdit && (
