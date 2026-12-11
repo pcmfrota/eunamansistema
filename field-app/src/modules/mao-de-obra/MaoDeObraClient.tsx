@@ -748,6 +748,16 @@ export default function MaoDeObraClient({
 
   const editandoAtividadeExistente = !!draftAtividade && apontamentos.some(a => a.id === draftAtividade.id);
 
+  // Seção "Registrar atividade" abre/fecha ao toque. Automático (null): aberta quando a
+  // jornada ainda não tem atividade, quando há algo preenchido ou numa edição; fechada
+  // depois de registrar, pra não ficar no caminho de quem só quer finalizar.
+  const [registrarAbertoManual, setRegistrarAbertoManual] = useState<boolean | null>(null);
+  const draftComConteudo = !!draftAtividade && atividadeTemConteudo(draftAtividade);
+  const registrarAberto = registrarAbertoManual ?? (editandoAtividadeExistente || draftComConteudo || apontamentosDaJornada.length === 0);
+  useEffect(() => { setRegistrarAbertoManual(null); }, [editingId]);
+  // Descarta só o rascunho da atividade ainda não registrada (nada gravado é apagado).
+  const handleLimparDraft = () => setDraftAtividade(atividadeEmBranco());
+
   // Produtivo / Improdutivo: o colaborador escolhe o grupo e aí aparecem as descrições dele.
   const [grupoApontamento, setGrupoApontamento] = useState<"PRODUTIVO" | "IMPRODUTIVO" | null>(null);
   // Depois de escolher a descrição, a lista recolhe e fica só o card do que foi escolhido.
@@ -800,6 +810,7 @@ export default function MaoDeObraClient({
     // O banco não guarda "tempo_gasto" (texto HH:MM): recalcula pelos horários, senão a
     // edição sem mexer nos horários gravava 0 minutos.
     setDraftAtividade({ ...atv, tempo_gasto: calcTempoGasto(atv.hora_inicio || "", atv.hora_fim || "") });
+    setRegistrarAbertoManual(true);
     setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   };
 
@@ -952,6 +963,7 @@ export default function MaoDeObraClient({
 
       // Formulário volta limpo; o próximo início já vem com o término desta atividade.
       setDraftAtividade(null);
+      setRegistrarAbertoManual(null);
       toast.show(isUpdate ? "Atividade atualizada!" : "Atividade registrada!", "success");
       setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
     } catch (err: any) {
@@ -986,7 +998,8 @@ export default function MaoDeObraClient({
       return;
     }
     if (draftAtividade && atividadeTemConteudo(draftAtividade)) {
-      toast.show("Há uma atividade preenchida e ainda não registrada. Registre ou limpe antes de finalizar.", "error");
+      toast.show("Há uma atividade preenchida e ainda não registrada. Toque em Registrar ou em Limpar antes de finalizar.", "error");
+      setRegistrarAbertoManual(true);
       document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
@@ -1437,15 +1450,33 @@ export default function MaoDeObraClient({
                     {canEdit && draftAtividade && (
                       <Card className="p-4 space-y-4 scroll-mt-20">
                         <div id="apontar-atividade" className="flex items-center justify-between gap-2 scroll-mt-24">
-                          <h3 className="text-sm font-bold text-zinc-100">
-                            {editandoAtividadeExistente ? "Editando atividade" : "Registrar atividade"}
-                          </h3>
-                          {editandoAtividadeExistente && (
+                          <button
+                            type="button"
+                            onClick={() => setRegistrarAbertoManual(!registrarAberto)}
+                            aria-expanded={registrarAberto}
+                            className="flex-1 flex items-center gap-2 text-left"
+                            style={{ minHeight: "var(--tap-min)" }}
+                          >
+                            {registrarAberto ? <ChevronUp size={16} className="text-zinc-400 shrink-0" /> : <ChevronDown size={16} className="text-zinc-400 shrink-0" />}
+                            <span className="text-sm font-bold text-zinc-100">
+                              {editandoAtividadeExistente ? "Editando atividade" : "Registrar atividade"}
+                            </span>
+                            {!registrarAberto && draftComConteudo && (
+                              <span className="text-[10px] font-semibold uppercase text-amber-400">não registrada</span>
+                            )}
+                          </button>
+                          {editandoAtividadeExistente ? (
                             <button type="button" onClick={handleCancelarDraft} className="text-xs font-medium text-zinc-400 underline underline-offset-2" style={{ minHeight: "var(--tap-min)" }}>
                               Cancelar edição
                             </button>
+                          ) : draftComConteudo && (
+                            <button type="button" onClick={handleLimparDraft} className="text-xs font-medium text-red-400 underline underline-offset-2" style={{ minHeight: "var(--tap-min)" }}>
+                              Limpar
+                            </button>
                           )}
                         </div>
+
+                        {registrarAberto && (<>
 
                         {/* 1. Tipo + 2. Descrição */}
                         <div>
@@ -1651,6 +1682,7 @@ export default function MaoDeObraClient({
                           <CheckCircle2 size={18} />
                           {savingAtividade ? "Salvando..." : editandoAtividadeExistente ? "Salvar alterações" : "Registrar atividade"}
                         </button>
+                        </>)}
                       </Card>
                     )}
 
