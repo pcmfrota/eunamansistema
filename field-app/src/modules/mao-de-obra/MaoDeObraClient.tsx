@@ -797,7 +797,9 @@ export default function MaoDeObraClient({
   };
 
   const handleEditarAtividade = (atv: AtividadeJornada) => {
-    setDraftAtividade({ ...atv });
+    // O banco não guarda "tempo_gasto" (texto HH:MM): recalcula pelos horários, senão a
+    // edição sem mexer nos horários gravava 0 minutos.
+    setDraftAtividade({ ...atv, tempo_gasto: calcTempoGasto(atv.hora_inicio || "", atv.hora_fim || "") });
     setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   };
 
@@ -916,9 +918,9 @@ export default function MaoDeObraClient({
         descricao: draftAtividade.descricao || "",
         hora_inicio: draftAtividade.hora_inicio || "",
         hora_fim: draftAtividade.hora_fim || "",
-        tempo_gasto: draftAtividade.tempo_gasto || "",
+        tempo_gasto: calcTempoGasto(draftAtividade.hora_inicio || "", draftAtividade.hora_fim || ""),
         produtivo: draftAtividade.produtivo ?? isAtividadeProdutiva(draftAtividade.tipo_atividade),
-        tempo_gasto_minutos: tempoGastoParaMinutos(draftAtividade.tempo_gasto),
+        tempo_gasto_minutos: tempoGastoParaMinutos(calcTempoGasto(draftAtividade.hora_inicio || "", draftAtividade.hora_fim || "")),
         fora_modulo: !!draftAtividade.fora_modulo,
         modulo: draftAtividade.fora_modulo ? null : (draftAtividade.modulo || "").trim(),
         frente_trabalho: draftAtividade.fora_modulo ? null : (draftAtividade.frente_trabalho || "").trim(),

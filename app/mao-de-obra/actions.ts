@@ -253,6 +253,19 @@ async function atualizarTotaisJornada(supabase: any, jornadaId: string) {
   }
 }
 
+// Minutos entre dois horários "HH:MM" (trata virada de dia). null quando falta um dos dois.
+// O tempo gravado sai SEMPRE dos horários quando a atividade tem início e fim — evita gravar
+// 0 quando o cliente manda o tempo vazio (ex.: atividade editada sem mexer nos horários).
+function minutosEntreHorarios(inicio?: string | null, fim?: string | null): number | null {
+  if (!inicio || !fim) return null;
+  const [h1, m1] = String(inicio).split(':').map(Number);
+  const [h2, m2] = String(fim).split(':').map(Number);
+  if ([h1, m1, h2, m2].some(v => isNaN(v))) return null;
+  let total = (h2 * 60 + m2) - (h1 * 60 + m1);
+  if (total < 0) total += 24 * 60;
+  return total;
+}
+
 export async function salvarApontamento(apontamento: any) {
   try {
     const supabase = createClient();
@@ -282,7 +295,7 @@ export async function salvarApontamento(apontamento: any) {
       descricao: apontamento.descricao || null,
       hora_inicio: apontamento.hora_inicio || null,
       hora_fim: apontamento.hora_fim || null,
-      tempo_gasto_minutos: Number(apontamento.tempo_gasto_minutos) || 0,
+      tempo_gasto_minutos: minutosEntreHorarios(apontamento.hora_inicio, apontamento.hora_fim) ?? (Number(apontamento.tempo_gasto_minutos) || 0),
       registrado_por: user?.id || null,
       registrado_por_nome: nome,
       // Módulo/frente da atividade (ou "fora do módulo"). Só vão quando o cliente manda —
