@@ -368,17 +368,17 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
                     Aqui as mesmas informações vão em 4 colunas com quebra de linha. */}
                 <table className="sm:hidden w-full table-fixed text-left text-[10px]">
                   <colgroup>
-                    <col style={{ width: "33%" }} />
-                    <col style={{ width: "30%" }} />
+                    <col style={{ width: "31%" }} />
+                    <col style={{ width: "28%" }} />
                     <col style={{ width: "19%" }} />
-                    <col style={{ width: "18%" }} />
+                    <col style={{ width: "22%" }} />
                   </colgroup>
                   <thead className="bg-slate-100 text-slate-600 font-bold uppercase border-b border-slate-200">
                     <tr>
                       <th className="p-1.5">Apontamento</th>
                       <th className="p-1.5">Observação</th>
                       <th className="p-1.5 text-center">Horário</th>
-                      <th className="p-1.5 text-right">Registrado</th>
+                      <th className="p-1.5 text-right">Lançado</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
