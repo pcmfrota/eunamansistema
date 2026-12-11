@@ -124,7 +124,7 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
 *Colaborador:* ${ficha.mecanico_nome} ${ficha.mecanico_matricula ? `(${ficha.mecanico_matricula})` : ""}
 *Módulo / Frente:* ${moduloResumo || "-"} / ${frenteResumo || "-"}
 *Horas Apontadas:* ${formatHoras(ficha.tempo_total_horas)}
-*Produtivo:* ${formatHoras(ficha.tempo_produtivo_horas)} · *Ocioso:* ${formatHoras(ficha.tempo_ocioso_horas)}
+*Produtivo:* ${formatHoras(ficha.tempo_produtivo_horas)} · *Ocioso:* ${formatHoras(ficha.tempo_ocioso_horas)} · *Sem apontamento:* ${formatHoras(tempoNaoApontado)}
 *Status:* ${ficha.status}`;
 
   const handleWhatsApp = () => {
@@ -311,9 +311,9 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
             </div>
           </div>
 
-          {/* Resumo de Tempo */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-center">
+          {/* Resumo de Tempo: jornada em cima (celular) e os 4 totais em 2x2; no PDF largo, 5 lado a lado */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="col-span-2 sm:col-span-1 p-3 bg-slate-50 rounded-xl border border-slate-200 text-center">
               <span className="text-[9px] font-bold uppercase text-slate-400 block">Jornada</span>
               <span className="font-black text-slate-800 text-sm">
                 {ficha.hora_inicio_jornada || "—"} - {ficha.hora_fim_jornada || "—"}
@@ -331,13 +331,27 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
               <span className="text-[9px] font-bold uppercase text-amber-700 block">Ocioso</span>
               <span className="font-black text-amber-800 text-sm">{formatHoras(ficha.tempo_ocioso_horas)}</span>
             </div>
-          </div>
-          {tempoNaoApontado > 0 && (
-            <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-[10px] font-bold text-red-700 flex items-center gap-2">
-              <Clock size={13} />
-              {formatHoras(tempoNaoApontado)} da jornada sem nenhuma atividade apontada.
+            {/* Horas da jornada sem nenhuma atividade lançada (não é ocioso: ocioso é improdutivo apontado). */}
+            <div className={`p-3 rounded-xl border text-center ${tempoNaoApontado > 0 ? "bg-red-50 border-red-200" : "bg-slate-50 border-slate-200"}`}>
+              <span className={`text-[9px] font-bold uppercase block ${tempoNaoApontado > 0 ? "text-red-700" : "text-slate-400"}`}>Sem apontamento</span>
+              <span className={`font-black text-sm ${tempoNaoApontado > 0 ? "text-red-800" : "text-slate-500"}`}>{formatHoras(tempoNaoApontado)}</span>
             </div>
-          )}
+          </div>
+          {tempoNaoApontado > 0 && (() => {
+            const assin = lerAssinaturaJornada(ficha.assinatura_mecanico);
+            return (
+              <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-[10px] text-red-700 space-y-0.5">
+                <p className="font-bold flex items-center gap-2">
+                  <Clock size={13} className="shrink-0" />
+                  {formatHoras(tempoNaoApontado)} da jornada sem atividade lançada
+                  {assin?.lacunas?.length ? ` (${assin.lacunas.map(l => `${l.inicio}–${l.fim}`).join(", ")})` : ""}.
+                </p>
+                {assin?.justificativa_lacunas && (
+                  <p className="text-red-800"><b>Justificativa:</b> {assin.justificativa_lacunas}</p>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Atividades Executadas / Histórico do Dia */}
           {atividadesOrdenadas.length > 0 && (
@@ -450,24 +464,22 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
             const assin = lerAssinaturaJornada(ficha.assinatura_mecanico);
             if (!assin) return null;
             return (
-              <div className="p-3 rounded-xl border border-slate-200 grid grid-cols-[1fr_auto] gap-3 items-end">
-                <div className="space-y-1">
-                  <span className="text-[9px] font-bold uppercase text-slate-500 block">Assinatura do mecânico</span>
-                  <p className="text-[10px] text-slate-800 font-semibold">
-                    {assin.nome || ficha.mecanico_nome}{assin.matricula ? ` · Matrícula ${assin.matricula}` : ""}
-                  </p>
+              // Bloco de assinatura no formato de documento: rubrica sobre a linha, nome logo abaixo.
+              // (A justificativa dos períodos sem apontamento fica junto do card "Sem apontamento".)
+              <div className="p-3 rounded-xl border border-slate-200 flex flex-col items-center text-center">
+                <span className="self-start text-[9px] font-bold uppercase text-slate-500">Assinatura do mecânico</span>
+                {assin.assinatura
+                  ? <img src={assin.assinatura} alt="Assinatura do mecânico" className="mt-1 h-16 max-w-[220px] object-contain" />
+                  : <div className="h-16" />}
+                <div className="w-full max-w-[260px] border-t border-slate-500 pt-1">
+                  <p className="text-[10px] text-slate-800 font-bold uppercase">{assin.nome || ficha.mecanico_nome}</p>
+                  {assin.matricula && <p className="text-[9px] text-slate-600">Matrícula {assin.matricula}</p>}
                   {assin.assinado_em && (
                     <p className="text-[9px] text-slate-500">
                       Assinado em {new Date(assin.assinado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                     </p>
                   )}
-                  {assin.justificativa_lacunas && (
-                    <p className="text-[9px] text-slate-600">
-                      <b>Períodos sem apontamento{assin.lacunas?.length ? ` (${assin.lacunas.map(l => `${l.inicio}–${l.fim}`).join(", ")})` : ""}:</b> {assin.justificativa_lacunas}
-                    </p>
-                  )}
                 </div>
-                {assin.assinatura && <img src={assin.assinatura} alt="Assinatura do mecânico" className="h-14 max-w-[180px] object-contain border-b border-slate-400" />}
               </div>
             );
           })()}

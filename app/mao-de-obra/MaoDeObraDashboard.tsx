@@ -17,12 +17,13 @@ import {
   Legend,
   LabelList
 } from "recharts";
-import { BarChart2, Clock, Users, TrendingUp, ClipboardList, Download, Loader2 } from "lucide-react";
+import { BarChart2, Clock, Users, TrendingUp, ClipboardList, Download, Loader2, AlertTriangle } from "lucide-react";
 import { findPeriodoSuzano, MONTHS_PT } from "@/lib/calendario-suzano";
 import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
 import { isAtividadeProdutiva } from "./tiposAtividade";
 import type { FichaMaoObraItem, AtividadeJornada } from "./FichaPDFModal";
 import { CheckboxMultiSelect } from "@/components/checkbox-multi-select";
+import { lerAssinaturaJornada } from "@/lib/maoObraJornada";
 
 type FiltroCategoria = "" | "PRODUTIVO" | "IMPRODUTIVO" | "NAO_APONTADO";
 
@@ -302,6 +303,46 @@ export default function MaoDeObraDashboard({ fichas = [], apontamentos = [], col
         pct: v.total > 0 ? Math.round((v.produtivo / v.total) * 100) : 0
       }))
       .sort((a, b) => b.total - a.total);
+  }, [fichasFiltradas]);
+
+  // Seção "Sem apontamento": só jornadas FINALIZADAS (uma jornada aberta ainda tem horas
+  // futuras que não podem contar como falta de lançamento). As lacunas e a justificativa
+  // vêm do que o mecânico confirmou na assinatura (somente leitura, nada é gravado).
+  const semApontamento = useMemo(() => {
+    const finalizadas = fichasFiltradas.filter(f => f.status === "Finalizado");
+    let horasJornada = 0;
+    let horasSem = 0;
+    let justificadas = 0;
+    const linhas = finalizadas
+      .map(f => {
+        const sem = calcNaoApontado(f);
+        const apontado = f.tempo_total_horas || 0;
+        horasJornada += sem + apontado;
+        horasSem += sem;
+        const assin = lerAssinaturaJornada(f.assinatura_mecanico);
+        const justificativa = (assin?.justificativa_lacunas || "").trim();
+        if (sem > 0 && justificativa) justificadas += 1;
+        return {
+          id: f.id,
+          data: f.data_jornada || f.created_at?.split("T")[0] || "",
+          colaborador: f.mecanico_nome || "Sem nome",
+          jornada: `${f.hora_inicio_jornada || "-"} às ${f.hora_fim_jornada || "-"}`,
+          apontado: Number(apontado.toFixed(2)),
+          sem,
+          lacunas: (assin?.lacunas || []).map(l => `${l.inicio}–${l.fim}`).join(", "),
+          justificativa,
+        };
+      })
+      .filter(l => l.sem > 0)
+      .sort((a, b) => (a.data !== b.data ? b.data.localeCompare(a.data) : b.sem - a.sem));
+    return {
+      horas: Number(horasSem.toFixed(1)),
+      pct: horasJornada > 0 ? Math.round((horasSem / horasJornada) * 100) : 0,
+      jornadasComLacuna: linhas.length,
+      totalFinalizadas: finalizadas.length,
+      justificadas,
+      linhas,
+    };
   }, [fichasFiltradas]);
 
   // Proporção geral Produtivo x Improdutivo x Não Apontado, no período selecionado
@@ -836,6 +877,57 @@ export default function MaoDeObraDashboard({ fichas = [], apontamentos = [], col
             </div>
           ) : (
             <p className="text-xs text-slate-400 italic">Sem apontamentos no período.</p>
+          )}
+        </div>
+      </div>
+
+      {/* Sem apontamento — horas da jornada sem nenhuma atividade lançada (falta de
+          lançamento), por jornada finalizada, com as lacunas e a justificativa do mecânico. */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+            <AlertTriangle size={14} /> Sem Apontamento (falta de lançamento)
+          </h3>
+          <span className="text-[10px] text-slate-400 font-semibold">Considera só jornadas finalizadas</span>
+        </div>
+        <div className="p-4 space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <KpiCard label="Horas Sem Apontamento" value={`${semApontamento.horas}h`} color={semApontamento.horas > 0 ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-slate-400"} />
+            <KpiCard label="% da Jornada" value={`${semApontamento.pct}%`} color={semApontamento.pct > 0 ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-slate-400"} />
+            <KpiCard label="Jornadas com Lacuna" value={`${semApontamento.jornadasComLacuna} de ${semApontamento.totalFinalizadas}`} color="text-slate-900 dark:text-white" />
+            <KpiCard label="Lacunas Justificadas" value={`${semApontamento.justificadas} de ${semApontamento.jornadasComLacuna}`} color="text-emerald-600 dark:text-emerald-400" />
+          </div>
+          {semApontamento.linhas.length > 0 ? (
+            <div data-pdf-expand="true" className="overflow-x-auto max-h-80 overflow-y-auto">
+              <table className="w-full text-left text-[11px]">
+                <thead className="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-extrabold uppercase sticky top-0">
+                  <tr>
+                    <th className="p-2">Data</th>
+                    <th className="p-2">Colaborador</th>
+                    <th className="p-2">Jornada</th>
+                    <th className="p-2 text-right">Apontado</th>
+                    <th className="p-2 text-right">Sem Apontamento</th>
+                    <th className="p-2">Lacunas</th>
+                    <th className="p-2">Justificativa</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {semApontamento.linhas.map(l => (
+                    <tr key={l.id}>
+                      <td className="p-2 font-semibold whitespace-nowrap">{l.data ? l.data.split("-").reverse().join("/") : "-"}</td>
+                      <td className="p-2 font-bold whitespace-nowrap">{l.colaborador}</td>
+                      <td className="p-2 whitespace-nowrap">{l.jornada}</td>
+                      <td className="p-2 text-right font-semibold">{minutosParaHoras(Math.round(l.apontado * 60))}</td>
+                      <td className="p-2 text-right font-black text-red-600 dark:text-red-400">{minutosParaHoras(Math.round(l.sem * 60))}</td>
+                      <td className="p-2 text-slate-500 dark:text-slate-400">{l.lacunas || "—"}</td>
+                      <td className="p-2 text-slate-500 dark:text-slate-400 max-w-xs">{l.justificativa || <span className="italic text-red-500">Sem justificativa</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 italic">Nenhuma jornada finalizada com horas sem apontamento no período.</p>
           )}
         </div>
       </div>
