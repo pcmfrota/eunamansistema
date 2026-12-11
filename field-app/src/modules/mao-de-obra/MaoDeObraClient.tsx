@@ -531,6 +531,11 @@ export default function MaoDeObraClient({
       toast.show("Preencha o Nome do Colaborador.", "error");
       return false;
     }
+    if (dadosFaltando.length > 0) {
+      toast.show(`Preencha os dados da jornada: ${dadosFaltando.join(", ")}.`, "error");
+      setDadosAbertos(true);
+      return false;
+    }
     if (finalizar && apontamentosDaJornada.length === 0) {
       toast.show("Adicione ao menos uma atividade antes de finalizar a jornada.", "error");
       return false;
@@ -666,8 +671,13 @@ export default function MaoDeObraClient({
   }, [fichasVisiveis, mecanicoNome]);
 
   // ─── Etapa 1 (dados da jornada): recolhe sozinha quando tudo foi preenchido ───
-  const dadosCompletos = [mecanicoNome, mecanicoMatricula, equipe, supervisor, modulo, frenteTrabalho, dataJornada, horaInicioJornada, horaFimJornada]
-    .every(v => String(v || "").trim() !== "");
+  // Todos os dados da jornada são obrigatórios (só "Observações gerais" é livre).
+  const dadosFaltando = ([
+    ["Nome do Colaborador", mecanicoNome], ["Matrícula", mecanicoMatricula], ["Equipe / Turno", equipe],
+    ["Supervisor", supervisor], ["Módulo", modulo], ["Frente de Trabalho", frenteTrabalho], ["Data", dataJornada],
+    ["Início da Jornada", horaInicioJornada], ["Fim da Jornada", horaFimJornada],
+  ] as [string, unknown][]).filter(([, v]) => String(v || "").trim() === "").map(([rot]) => rot);
+  const dadosCompletos = dadosFaltando.length === 0;
   const [dadosAbertos, setDadosAbertos] = useState(true);
   const dadosCompletosAntes = useRef(false);
   useEffect(() => {
@@ -821,6 +831,15 @@ export default function MaoDeObraClient({
     if (!draftAtividade || registrandoRef.current) return;
     if (!draftAtividade.apontamento_codigo) {
       toast.show("Escolha o tipo (Produtivo ou Improdutivo) e a descrição da atividade.", "error");
+      return;
+    }
+    if (!(draftAtividade.descricao || "").trim()) {
+      toast.show("Preencha a observação da atividade.", "error");
+      return;
+    }
+    if (dadosFaltando.length > 0) {
+      toast.show(`Preencha os dados da jornada antes de registrar: ${dadosFaltando.join(", ")}.`, "error");
+      setDadosAbertos(true);
       return;
     }
     const validacao = validarHorarioAtividade({
@@ -1290,40 +1309,40 @@ export default function MaoDeObraClient({
                       <SearchableSelect options={colaboradorOptions} value={mecanicoNome} onChange={selecionarColaborador} disabled={!canEdit} placeholder="Selecione o colaborador..." />
                     </div>
                     <div>
-                      <label className={labelCls}>Matrícula</label>
+                      <label className={labelCls}>Matrícula *</label>
                       <input type="text" disabled={!canEdit} value={mecanicoMatricula} onChange={e => setMecanicoMatricula(e.target.value)} placeholder="Ex: MEC-1234" className={inputCls} />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className={labelCls}>Equipe / Turno</label>
+                        <label className={labelCls}>Equipe / Turno *</label>
                         <SearchableSelect options={equipeOptions} value={equipe} onChange={escolherEquipe} disabled={!canEdit} placeholder="Turno..." />
                       </div>
                       <div>
-                        <label className={labelCls}>Supervisor</label>
+                        <label className={labelCls}>Supervisor *</label>
                         <SearchableSelect options={supervisorOptions} value={supervisor} onChange={escolherSupervisor} disabled={!canEdit} placeholder="Supervisor..." />
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className={labelCls}>Módulo</label>
+                        <label className={labelCls}>Módulo *</label>
                         <SearchableSelect options={moduloOptions} value={modulo} onChange={setModulo} disabled={!canEdit} placeholder="Módulo..." />
                       </div>
                       <div>
-                        <label className={labelCls}>Frente de Trabalho</label>
+                        <label className={labelCls}>Frente de Trabalho *</label>
                         <SearchableSelect options={frenteTrabalhoOptions} value={frenteTrabalho} onChange={setFrenteTrabalho} disabled={!canEdit} placeholder="Frente..." />
                       </div>
                     </div>
                     <div>
-                      <label className={labelCls}>Data</label>
+                      <label className={labelCls}>Data *</label>
                       <input type="date" disabled={!canEdit} value={dataJornada} onChange={e => setDataJornada(e.target.value)} className={inputCls} />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className={labelCls}>Início da Jornada</label>
+                        <label className={labelCls}>Início da Jornada *</label>
                         <input type="time" disabled={!canEdit} value={horaInicioJornada} onChange={e => setHoraInicioJornada(e.target.value)} className={inputCls} />
                       </div>
                       <div>
-                        <label className={labelCls}>Fim da Jornada</label>
+                        <label className={labelCls}>Fim da Jornada *</label>
                         <input type="time" disabled={!canEdit} value={horaFimJornada} onChange={e => setHoraFimJornada(e.target.value)} className={inputCls} />
                       </div>
                     </div>
@@ -1485,7 +1504,7 @@ export default function MaoDeObraClient({
 
                         {/* 3. Observação */}
                         <div>
-                          <label className={labelCls}>Observação (opcional)</label>
+                          <label className={labelCls}>Observação *</label>
                           <textarea
                             rows={2}
                             value={draftAtividade.descricao || ""}

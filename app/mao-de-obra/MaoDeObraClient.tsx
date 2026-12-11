@@ -542,6 +542,11 @@ export default function MaoDeObraClient({
       alert("Por favor, preencha o Nome do Colaborador.");
       return false;
     }
+    if (dadosFaltando.length > 0) {
+      alert(`Preencha os dados da jornada: ${dadosFaltando.join(", ")}.`);
+      setDadosAbertos(true);
+      return false;
+    }
     if (finalizar && apontamentosDaJornada.length === 0) {
       alert("Adicione ao menos uma atividade antes de finalizar a jornada.");
       return false;
@@ -677,8 +682,13 @@ export default function MaoDeObraClient({
   }, [fichasVisiveis, mecanicoNome]);
 
   // ─── Seção 1 (dados da jornada): recolhe sozinha quando tudo foi preenchido ───
-  const dadosCompletos = [mecanicoNome, mecanicoMatricula, equipe, supervisor, modulo, frenteTrabalho, dataJornada, horaInicioJornada, horaFimJornada]
-    .every(v => String(v || "").trim() !== "");
+  // Todos os dados da jornada são obrigatórios (só "Observações gerais" é livre).
+  const dadosFaltando = ([
+    ["Nome do Colaborador", mecanicoNome], ["Matrícula", mecanicoMatricula], ["Equipe / Turno", equipe],
+    ["Supervisor", supervisor], ["Módulo", modulo], ["Frente de Trabalho", frenteTrabalho], ["Data", dataJornada],
+    ["Início da Jornada", horaInicioJornada], ["Fim da Jornada", horaFimJornada],
+  ] as [string, unknown][]).filter(([, v]) => String(v || "").trim() === "").map(([rot]) => rot);
+  const dadosCompletos = dadosFaltando.length === 0;
   const [dadosAbertos, setDadosAbertos] = useState(true);
   const dadosCompletosAntes = useRef(false);
   useEffect(() => {
@@ -832,6 +842,15 @@ export default function MaoDeObraClient({
     if (!draftAtividade || registrandoRef.current) return;
     if (!draftAtividade.apontamento_codigo) {
       alert("Escolha o tipo (Produtivo ou Improdutivo) e a descrição da atividade.");
+      return;
+    }
+    if (!(draftAtividade.descricao || "").trim()) {
+      alert("Preencha a observação da atividade.");
+      return;
+    }
+    if (dadosFaltando.length > 0) {
+      alert(`Preencha os dados da jornada antes de registrar: ${dadosFaltando.join(", ")}.`);
+      setDadosAbertos(true);
       return;
     }
     const validacao = validarHorarioAtividade({
@@ -1328,7 +1347,7 @@ export default function MaoDeObraClient({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Matrícula
+                  Matrícula <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -1342,7 +1361,7 @@ export default function MaoDeObraClient({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Equipe / Turno
+                  Equipe / Turno <span className="text-red-500">*</span>
                 </label>
                 <SearchableSelect
                   options={equipeOptions}
@@ -1355,7 +1374,7 @@ export default function MaoDeObraClient({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Supervisor Responsável
+                  Supervisor Responsável <span className="text-red-500">*</span>
                 </label>
                 <SearchableSelect
                   options={supervisorOptions}
@@ -1368,7 +1387,7 @@ export default function MaoDeObraClient({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Módulo
+                  Módulo <span className="text-red-500">*</span>
                 </label>
                 <SearchableSelect
                   options={moduloOptions}
@@ -1381,7 +1400,7 @@ export default function MaoDeObraClient({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Frente de Trabalho
+                  Frente de Trabalho <span className="text-red-500">*</span>
                 </label>
                 <SearchableSelect
                   options={frenteTrabalhoOptions}
@@ -1394,7 +1413,7 @@ export default function MaoDeObraClient({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Data
+                  Data <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="date"
@@ -1407,7 +1426,7 @@ export default function MaoDeObraClient({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Início da Jornada
+                  Início da Jornada <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="time"
@@ -1420,7 +1439,7 @@ export default function MaoDeObraClient({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Fim da Jornada
+                  Fim da Jornada <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="time"
@@ -1565,7 +1584,7 @@ export default function MaoDeObraClient({
 
                 <div className="grid grid-cols-1 gap-2">
                   <div>
-                    <span className="block text-[9px] font-bold text-slate-500 uppercase mb-1">Observação (opcional)</span>
+                    <span className="block text-[9px] font-bold text-slate-500 uppercase mb-1">Observação *</span>
                     <input
                       type="text"
                       value={draftAtividade.descricao}
