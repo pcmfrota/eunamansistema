@@ -34,6 +34,7 @@ import { useOffline } from "@/components/offline-provider";
 import { localDb } from "@/lib/offline-db";
 import { ehMecanicoAtivo } from "@/lib/colaboradores";
 import { SearchableSelect, Option } from "@/components/SearchableSelect";
+import { SelectComOutros } from "./SelectComOutros";
 import FichaPDFModal, { FichaMaoObraItem, AtividadeJornada } from "./FichaPDFModal";
 import { useRascunhoAutomatico, lerRascunho, apagarRascunho } from "@/hooks/use-rascunho-automatico";
 import { salvarFichaMaoObra, excluirFichaMaoObra, duplicarFichaMaoObra, reabrirJornada, salvarApontamento, excluirApontamento } from "./actions";
@@ -1325,11 +1326,11 @@ export default function MaoDeObraClient({
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className={labelCls}>Módulo *</label>
-                        <SearchableSelect options={moduloOptions} value={modulo} onChange={setModulo} disabled={!canEdit} placeholder="Módulo..." />
+                        <SelectComOutros key={`mod-${numeroFicha}`} options={moduloOptions} value={modulo} onChange={setModulo} disabled={!canEdit} placeholder="Módulo..." placeholderOutro="Digite o módulo..." inputClassName={inputCls} />
                       </div>
                       <div>
                         <label className={labelCls}>Frente de Trabalho *</label>
-                        <SearchableSelect options={frenteTrabalhoOptions} value={frenteTrabalho} onChange={setFrenteTrabalho} disabled={!canEdit} placeholder="Frente..." />
+                        <SelectComOutros key={`frente-${numeroFicha}`} options={frenteTrabalhoOptions} value={frenteTrabalho} onChange={setFrenteTrabalho} disabled={!canEdit} placeholder="Frente..." placeholderOutro="Digite o local..." inputClassName={inputCls} />
                       </div>
                     </div>
                     <div>

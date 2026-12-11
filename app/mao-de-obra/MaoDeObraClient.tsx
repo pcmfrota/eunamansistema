@@ -45,6 +45,7 @@ import { useOffline } from "@/components/offline-provider";
 import { localDb } from "@/lib/offline-db";
 import { ehMecanicoAtivo } from "@/lib/colaboradores";
 import { SearchableSelect, Option } from "@/components/SearchableSelect";
+import { SelectComOutros } from "./SelectComOutros";
 import { CheckboxMultiSelect } from "@/components/checkbox-multi-select";
 import FichaPDFModal, { FichaMaoObraItem, AtividadeJornada } from "./FichaPDFModal";
 import { useRascunhoAutomatico, lerRascunho, apagarRascunho } from "@/hooks/use-rascunho-automatico";
@@ -1389,7 +1390,7 @@ export default function MaoDeObraClient({
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Módulo <span className="text-red-500">*</span>
                 </label>
-                <SearchableSelect
+                <SelectComOutros key={`mod-${numeroFicha}`} inputClassName={inputCls} placeholderOutro="Digite o módulo..."
                   options={moduloOptions}
                   value={modulo}
                   onChange={setModulo}
@@ -1402,7 +1403,7 @@ export default function MaoDeObraClient({
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Frente de Trabalho <span className="text-red-500">*</span>
                 </label>
-                <SearchableSelect
+                <SelectComOutros key={`frente-${numeroFicha}`} inputClassName={inputCls} placeholderOutro="Digite o local..."
                   options={frenteTrabalhoOptions}
                   value={frenteTrabalho}
                   onChange={setFrenteTrabalho}
