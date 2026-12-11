@@ -25,7 +25,18 @@ export type AtividadeJornada = {
   atualizado_em?: string;
   os_id?: string | null;
   numero_os?: string | null;
+  /** Local da atividade (desde 1.9.67 informado em cada atividade). */
+  modulo?: string | null;
+  frente_trabalho?: string | null;
+  fora_modulo?: boolean;
+  obs_fora_modulo?: string | null;
 };
+
+// Local da atividade em uma linha: "MÓDULO · FRENTE" ou "Fora do módulo: <descrição>".
+export function localDaAtividade(atv: AtividadeJornada): string {
+  if (atv.fora_modulo) return `Fora do módulo${atv.obs_fora_modulo ? `: ${atv.obs_fora_modulo}` : ""}`;
+  return [atv.modulo, atv.frente_trabalho].filter(Boolean).join(" · ");
+}
 
 export type FichaMaoObraItem = {
   id: string;
@@ -83,6 +94,11 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
   // ficha.atividades só existe em fichas antigas anteriores a esse modelo.
   const atividades = (apontamentos && apontamentos.length > 0) ? apontamentos : (ficha.atividades || []);
   const atividadesOrdenadas = [...atividades].sort((a, b) => (a.hora_inicio || "").localeCompare(b.hora_inicio || ""));
+  // Fichas novas não têm módulo/frente no cabeçalho (vão em cada atividade): o cabeçalho
+  // mostra o que foi usado nas atividades. Fichas antigas continuam com o valor delas.
+  const distintos = (l: (string | null | undefined)[]) => Array.from(new Set(l.filter(Boolean) as string[])).join(", ");
+  const moduloResumo = ficha.modulo || distintos(atividadesOrdenadas.map(a => a.fora_modulo ? "FORA DO MÓDULO" : a.modulo));
+  const frenteResumo = ficha.frente_trabalho || distintos(atividadesOrdenadas.map(a => a.fora_modulo ? null : a.frente_trabalho));
 
   // Duração da jornada (início/fim do dia) menos a soma das atividades apontadas — tempo sem nenhum registro.
   const tempoNaoApontado = React.useMemo(() => {
@@ -106,7 +122,7 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
 *Ficha:* ${ficha.numero_ficha}
 *Data:* ${dataFormatada}
 *Colaborador:* ${ficha.mecanico_nome} ${ficha.mecanico_matricula ? `(${ficha.mecanico_matricula})` : ""}
-*Módulo / Frente:* ${ficha.modulo || "-"} / ${ficha.frente_trabalho || "-"}
+*Módulo / Frente:* ${moduloResumo || "-"} / ${frenteResumo || "-"}
 *Horas Apontadas:* ${formatHoras(ficha.tempo_total_horas)}
 *Produtivo:* ${formatHoras(ficha.tempo_produtivo_horas)} · *Ocioso:* ${formatHoras(ficha.tempo_ocioso_horas)}
 *Status:* ${ficha.status}`;
@@ -286,11 +302,11 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
               </div>
               <div>
                 <span className="text-slate-400 block text-[9px] font-bold uppercase">Módulo</span>
-                <span className="font-bold text-slate-800">{ficha.modulo || "—"}</span>
+                <span className="font-bold text-slate-800">{moduloResumo || "—"}</span>
               </div>
               <div>
                 <span className="text-slate-400 block text-[9px] font-bold uppercase">Frente</span>
-                <span className="font-bold text-slate-800">{ficha.frente_trabalho || "—"}</span>
+                <span className="font-bold text-slate-800">{frenteResumo || "—"}</span>
               </div>
             </div>
           </div>
@@ -351,7 +367,10 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
                           {atv.apontamento_codigo ? `${atv.apontamento_codigo} · ` : ""}{atv.tipo_atividade}
                         </td>
                         <td className="p-2 font-mono font-bold text-slate-600">{atv.placa || "—"}</td>
-                        <td className="p-2 text-slate-700">{atv.descricao || "—"}</td>
+                        <td className="p-2 text-slate-700">
+                          {atv.descricao || "—"}
+                          {localDaAtividade(atv) && <span className={`block text-[9px] font-semibold ${atv.fora_modulo ? "text-amber-700" : "text-slate-500"}`}>Local: {localDaAtividade(atv)}</span>}
+                        </td>
                         <td className="p-2 text-center font-medium text-slate-600">{atv.hora_inicio || "—"}</td>
                         <td className="p-2 text-center font-medium text-slate-600">{atv.hora_fim || "—"}</td>
                         <td className="p-2 text-right font-bold text-slate-800">{typeof atv.tempo_gasto_minutos === "number" ? formatMinutos(atv.tempo_gasto_minutos) : (atv.tempo_gasto || "—")}</td>
@@ -394,7 +413,10 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
                             </span>
                           )}
                         </td>
-                        <td className="p-1.5 align-top break-words text-slate-700">{atv.descricao || "—"}</td>
+                        <td className="p-1.5 align-top break-words text-slate-700">
+                          {atv.descricao || "—"}
+                          {localDaAtividade(atv) && <span className={`block text-[9px] font-semibold ${atv.fora_modulo ? "text-amber-700" : "text-slate-500"}`}>Local: {localDaAtividade(atv)}</span>}
+                        </td>
                         <td className="p-1.5 align-top text-center">
                           <span className="block font-medium text-slate-600">{atv.hora_inicio || "—"}–{atv.hora_fim || "—"}</span>
                           <span className="block font-bold text-slate-800">{typeof atv.tempo_gasto_minutos === "number" ? formatMinutos(atv.tempo_gasto_minutos) : (atv.tempo_gasto || "—")}</span>

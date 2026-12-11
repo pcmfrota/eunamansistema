@@ -34,8 +34,7 @@ import { useOffline } from "@/components/offline-provider";
 import { localDb } from "@/lib/offline-db";
 import { ehMecanicoAtivo } from "@/lib/colaboradores";
 import { SearchableSelect, Option } from "@/components/SearchableSelect";
-import { SelectComOutros } from "./SelectComOutros";
-import FichaPDFModal, { FichaMaoObraItem, AtividadeJornada } from "./FichaPDFModal";
+import FichaPDFModal, { FichaMaoObraItem, AtividadeJornada, localDaAtividade } from "./FichaPDFModal";
 import { useRascunhoAutomatico, lerRascunho, apagarRascunho } from "@/hooks/use-rascunho-automatico";
 import { salvarFichaMaoObra, excluirFichaMaoObra, duplicarFichaMaoObra, reabrirJornada, salvarApontamento, excluirApontamento } from "./actions";
 import { isAtividadeProdutiva, formatMinutos, formatHorasHM } from "./tiposAtividade";
@@ -109,6 +108,9 @@ const gerarId = () =>
     : `id_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
 // Cálculo do tempo entre dois horários "HH:MM" (trata virada de dia)
+// Valor da opção "Atividade fora do módulo" nos seletores de Módulo/Frente da atividade.
+const FORA_MODULO = "__FORA_MODULO__";
+
 function calcTempoGasto(inicio?: string, fim?: string): string {
   if (!inicio || !fim) return "";
   const [h1, m1] = inicio.split(":").map(Number);
@@ -522,6 +524,9 @@ export default function MaoDeObraClient({
     setHoraFimJornada("17:00");
     setDraftAtividade(null);
     setObservacoes("");
+    // Módulo/frente agora são de cada atividade: jornada nova não herda o da anterior.
+    setModulo("");
+    setFrenteTrabalho("");
   };
 
   // Salvar cabeçalho da Jornada (Offline-First)
@@ -675,7 +680,7 @@ export default function MaoDeObraClient({
   // Todos os dados da jornada são obrigatórios (só "Observações gerais" é livre).
   const dadosFaltando = ([
     ["Nome do Colaborador", mecanicoNome], ["Matrícula", mecanicoMatricula], ["Equipe / Turno", equipe],
-    ["Supervisor", supervisor], ["Módulo", modulo], ["Frente de Trabalho", frenteTrabalho], ["Data", dataJornada],
+    ["Supervisor", supervisor], ["Data", dataJornada],
     ["Início da Jornada", horaInicioJornada], ["Fim da Jornada", horaFimJornada],
   ] as [string, unknown][]).filter(([, v]) => String(v || "").trim() === "").map(([rot]) => rot);
   const dadosCompletos = dadosFaltando.length === 0;
@@ -710,7 +715,17 @@ export default function MaoDeObraClient({
   // O horário inicial já vem sugerido: término da última atividade (ou início da jornada).
   const atividadeEmBranco = (): AtividadeJornada => {
     const sugerido = sugerirProximoInicio(apontamentosDaJornada, horaInicioJornada, horaFimJornada);
+    // Módulo/frente vêm da última atividade lançada (normalmente o colaborador segue no
+    // mesmo local); "fora do módulo" não é repetido, cada saída é descrita na hora.
+    const ultima = [...apontamentosDaJornada]
+      .sort((a, b) => (a.hora_inicio || "").localeCompare(b.hora_inicio || ""))
+      .pop();
+    const herdaLocal = !!ultima && !ultima.fora_modulo && !!ultima.modulo;
     return {
+      modulo: herdaLocal ? ultima!.modulo : "",
+      frente_trabalho: herdaLocal ? (ultima!.frente_trabalho || "") : "",
+      fora_modulo: false,
+      obs_fora_modulo: "",
       id: gerarId(),
       tipo_atividade: "",
       tipo_manutencao: "",
@@ -788,6 +803,16 @@ export default function MaoDeObraClient({
 
   const handleCancelarDraft = () => setDraftAtividade(null);
 
+  // Módulo / Frente da atividade. "Atividade fora do módulo" (nos dois campos) dispensa a
+  // frente e abre a descrição manual; escolher um módulo de novo volta ao normal.
+  const escolherLocalAtividade = (campo: "modulo" | "frente_trabalho", v: string) => {
+    setDraftAtividade(prev => {
+      if (!prev) return prev;
+      if (v === FORA_MODULO) return { ...prev, fora_modulo: true, modulo: "", frente_trabalho: "" };
+      return { ...prev, fora_modulo: false, [campo]: v };
+    });
+  };
+
   const updateDraftCampo = (
     field: "tipo_manutencao" | "placa" | "descricao" | "hora_inicio" | "hora_fim",
     value: string
@@ -838,6 +863,15 @@ export default function MaoDeObraClient({
       toast.show("Preencha a observação da atividade.", "error");
       return;
     }
+    if (draftAtividade.fora_modulo) {
+      if (!(draftAtividade.obs_fora_modulo || "").trim()) {
+        toast.show("Descreva a atividade fora do módulo.", "error");
+        return;
+      }
+    } else if (!(draftAtividade.modulo || "").trim() || !(draftAtividade.frente_trabalho || "").trim()) {
+      toast.show("Informe o Módulo e a Frente de Trabalho da atividade (ou marque Atividade fora do módulo).", "error");
+      return;
+    }
     if (dadosFaltando.length > 0) {
       toast.show(`Preencha os dados da jornada antes de registrar: ${dadosFaltando.join(", ")}.`, "error");
       setDadosAbertos(true);
@@ -885,6 +919,10 @@ export default function MaoDeObraClient({
         tempo_gasto: draftAtividade.tempo_gasto || "",
         produtivo: draftAtividade.produtivo ?? isAtividadeProdutiva(draftAtividade.tipo_atividade),
         tempo_gasto_minutos: tempoGastoParaMinutos(draftAtividade.tempo_gasto),
+        fora_modulo: !!draftAtividade.fora_modulo,
+        modulo: draftAtividade.fora_modulo ? null : (draftAtividade.modulo || "").trim(),
+        frente_trabalho: draftAtividade.fora_modulo ? null : (draftAtividade.frente_trabalho || "").trim(),
+        obs_fora_modulo: draftAtividade.fora_modulo ? (draftAtividade.obs_fora_modulo || "").trim() : null,
         // Apontamento feito pela OS continua ligado a ela depois de editado aqui.
         ...(draftAtividade.os_id ? { os_id: draftAtividade.os_id, numero_os: draftAtividade.numero_os } : {})
       };
@@ -1297,7 +1335,7 @@ export default function MaoDeObraClient({
                       <span className="flex-1 min-w-0 space-y-0.5">
                         <span className="block text-sm font-black text-zinc-100 truncate">{mecanicoNome} · {mecanicoMatricula}</span>
                         <span className="block text-[11px] font-semibold text-zinc-400 truncate">{dataJornadaBR} · {horaInicioJornada} às {horaFimJornada} · {equipe}</span>
-                        <span className="block text-[11px] font-semibold text-zinc-400 truncate">{modulo} · {frenteTrabalho} · Sup. {supervisor}</span>
+                        <span className="block text-[11px] font-semibold text-zinc-400 truncate">Sup. {supervisor}</span>
                       </span>
                       <ChevronDown size={16} className="text-zinc-500 shrink-0" />
                     </button>
@@ -1321,16 +1359,6 @@ export default function MaoDeObraClient({
                       <div>
                         <label className={labelCls}>Supervisor *</label>
                         <SearchableSelect options={supervisorOptions} value={supervisor} onChange={escolherSupervisor} disabled={!canEdit} placeholder="Supervisor..." />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className={labelCls}>Módulo *</label>
-                        <SelectComOutros key={`mod-${numeroFicha}`} options={moduloOptions} value={modulo} onChange={setModulo} disabled={!canEdit} placeholder="Módulo..." placeholderOutro="Digite o módulo..." inputClassName={inputCls} />
-                      </div>
-                      <div>
-                        <label className={labelCls}>Frente de Trabalho *</label>
-                        <SelectComOutros key={`frente-${numeroFicha}`} options={frenteTrabalhoOptions} value={frenteTrabalho} onChange={setFrenteTrabalho} disabled={!canEdit} placeholder="Frente..." placeholderOutro="Digite o local..." inputClassName={inputCls} />
                       </div>
                     </div>
                     <div>
@@ -1574,6 +1602,42 @@ export default function MaoDeObraClient({
                           </div>
                         )}
 
+                        {/* Local da atividade: módulo + frente, ou fora do módulo (com descrição) */}
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className={draftAtividade.fora_modulo ? "col-span-2" : ""}>
+                            <label className={labelCls}>Módulo *</label>
+                            <SearchableSelect
+                              options={[...moduloOptions, { value: FORA_MODULO, label: "ATIVIDADE FORA DO MÓDULO" }]}
+                              value={draftAtividade.fora_modulo ? FORA_MODULO : (draftAtividade.modulo || "")}
+                              onChange={v => escolherLocalAtividade("modulo", v)}
+                              placeholder="Módulo..."
+                            />
+                          </div>
+                          {!draftAtividade.fora_modulo && (
+                            <div>
+                              <label className={labelCls}>Frente de Trabalho *</label>
+                              <SearchableSelect
+                                options={[...frenteTrabalhoOptions, { value: FORA_MODULO, label: "ATIVIDADE FORA DO MÓDULO" }]}
+                                value={draftAtividade.frente_trabalho || ""}
+                                onChange={v => escolherLocalAtividade("frente_trabalho", v)}
+                                placeholder="Frente..."
+                              />
+                            </div>
+                          )}
+                        </div>
+                        {draftAtividade.fora_modulo && (
+                          <div className="p-3 rounded-xl border border-amber-700/60 bg-amber-500/10 space-y-2">
+                            <label className="block text-xs font-bold text-amber-300">Atividade fora do módulo *</label>
+                            <textarea
+                              rows={2}
+                              value={draftAtividade.obs_fora_modulo || ""}
+                              onChange={e => setDraftAtividade(prev => prev ? { ...prev, obs_fora_modulo: e.target.value } : prev)}
+                              placeholder="Onde e o que foi feito. Ex.: apoio na oficina central, socorro de equipamento na estrada..."
+                              className={cn(inputCls, "resize-none font-normal")}
+                            />
+                          </div>
+                        )}
+
                         {/* 7. Registrar */}
                         <button
                           type="button"
@@ -1634,6 +1698,7 @@ export default function MaoDeObraClient({
                                 {atv.tipo_atividade}
                               </p>
                               {atv.descricao && <p className="mt-0.5 text-xs text-zinc-400">{atv.descricao}</p>}
+                              {localDaAtividade(atv) && <p className={cn("mt-0.5 text-[11px] font-semibold", atv.fora_modulo ? "text-amber-400" : "text-zinc-500")}>Local: {localDaAtividade(atv)}</p>}
                               <div className="mt-2 flex items-center gap-1.5 flex-wrap">
                                 <span className={cn("text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded", prod ? "bg-emerald-500/15 text-emerald-400" : "bg-amber-500/15 text-amber-400")}>
                                   {prod ? "Produtivo" : "Improdutivo"}

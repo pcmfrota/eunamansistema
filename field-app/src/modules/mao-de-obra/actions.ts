@@ -282,6 +282,14 @@ export async function salvarApontamento(apontamento: any) {
       tempo_gasto_minutos: Number(apontamento.tempo_gasto_minutos) || 0,
       registrado_por: user?.id || null,
       registrado_por_nome: nome,
+      // Módulo/frente da atividade (ou "fora do módulo"). Só vão quando o cliente manda —
+      // atividade lançada pela OS ou por APK antigo não apaga o que já estava salvo.
+      ...(apontamento.fora_modulo !== undefined ? {
+        fora_modulo: Boolean(apontamento.fora_modulo),
+        modulo: apontamento.fora_modulo ? null : (apontamento.modulo || null),
+        frente_trabalho: apontamento.fora_modulo ? null : (apontamento.frente_trabalho || null),
+        obs_fora_modulo: apontamento.fora_modulo ? (apontamento.obs_fora_modulo || null) : null,
+      } : {}),
       // ISO real (UTC): coluna timestamptz usada só pra exibir "Lançado em"; hora local sem fuso
       // era lida como UTC e aparecia 3h atrasada no card.
       atualizado_em: new Date().toISOString(),
