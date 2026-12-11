@@ -282,7 +282,9 @@ export async function salvarApontamento(apontamento: any) {
       tempo_gasto_minutos: Number(apontamento.tempo_gasto_minutos) || 0,
       registrado_por: user?.id || null,
       registrado_por_nome: nome,
-      atualizado_em: getCurrentLocalDatetime(),
+      // ISO real (UTC): coluna timestamptz usada só pra exibir "Lançado em"; hora local sem fuso
+      // era lida como UTC e aparecia 3h atrasada no card.
+      atualizado_em: new Date().toISOString(),
       // OS do atendimento (apontamento feito pela tela da OS). Só vai quando veio, pra uma
       // edição feita pela tela de Mão de Obra não desligar o apontamento da OS.
       ...(apontamento.os_id !== undefined ? { os_id: apontamento.os_id || null, numero_os: apontamento.numero_os || null } : {}),

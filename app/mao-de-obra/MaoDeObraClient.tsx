@@ -1598,7 +1598,7 @@ export default function MaoDeObraClient({
                   <div>
                     <span className="block text-[9px] font-bold text-slate-500 uppercase">Duração</span>
                     <div className={cn("p-1.5 rounded-lg font-black text-xs text-center tabular-nums", validacaoDraft.erro ? "bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300" : "bg-emerald-100/60 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300")}>
-                      {duracaoDraftMin == null ? (draftAtividade.hora_inicio ? "em andamento" : "--:--") : formatDuracaoMin(duracaoDraftMin)}
+                      {validacaoDraft.erro ? "inválida" : duracaoDraftMin == null ? (draftAtividade.hora_inicio ? "em andamento" : "--:--") : formatDuracaoMin(duracaoDraftMin)}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

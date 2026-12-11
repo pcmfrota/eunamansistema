@@ -1533,7 +1533,7 @@ export default function MaoDeObraClient({
                         )}>
                           <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-400 flex items-center gap-1.5"><Clock size={13} /> Duração da atividade</span>
                           <span className={cn("text-lg font-bold tabular-nums", validacaoDraft.erro ? "text-red-300" : duracaoDraftMin == null ? "text-zinc-500" : "text-zinc-50")}>
-                            {duracaoDraftMin == null ? (draftAtividade.hora_inicio ? "em andamento" : "--:--") : formatDuracaoMin(duracaoDraftMin)}
+                            {validacaoDraft.erro ? "inválida" : duracaoDraftMin == null ? (draftAtividade.hora_inicio ? "em andamento" : "--:--") : formatDuracaoMin(duracaoDraftMin)}
                           </span>
                         </div>
 
