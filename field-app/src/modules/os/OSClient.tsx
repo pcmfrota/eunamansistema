@@ -1812,23 +1812,19 @@ export default function OSClient({
                       a etapa vira atividade na ficha de mão de obra do mecânico (lib/maoObraOS.ts). */}
                   <div>
                     <label className={labelCls}>Atividade de mão de obra *</label>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {codigosMaoObra.map((c) => {
-                        const ativo = bloco.apontamento_codigo === c.codigo;
-                        return (
-                          <button
-                            key={c.codigo}
-                            type="button"
-                            onClick={() => atualizar("apontamento_codigo", ativo ? "" : c.codigo)}
-                            className={`rounded-lg border px-1.5 py-2 text-center ${ativo ? "border-emerald-500 bg-emerald-500/15 text-emerald-300" : "border-zinc-700 bg-zinc-800/60 text-zinc-300"}`}
-                            style={{ minHeight: 44 }}
-                          >
-                            <span className="block font-mono text-[10px] text-zinc-500">{c.codigo}</span>
-                            <span className="block text-[11px] font-bold leading-tight">{c.descricao}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <select
+                      value={bloco.apontamento_codigo || ""}
+                      onChange={(e) => atualizar("apontamento_codigo", e.target.value)}
+                      className={inputCls}
+                    >
+                      <option value="">Selecione a atividade...</option>
+                      {bloco.apontamento_codigo && !codigosMaoObra.some((c) => c.codigo === bloco.apontamento_codigo) && (
+                        <option value={bloco.apontamento_codigo}>{bloco.apontamento_codigo}</option>
+                      )}
+                      {codigosMaoObra.map((c) => (
+                        <option key={c.codigo} value={c.codigo}>{c.codigo} - {c.descricao}</option>
+                      ))}
+                    </select>
                     <p className="mt-1 text-[11px] text-zinc-500 px-1">Produtivo. Ao salvar a OS, entra na ficha de mão de obra do mecânico.</p>
                   </div>
 

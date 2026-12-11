@@ -284,22 +284,19 @@ export default function EtapasAtividade({
                 atividade na ficha de mão de obra dele ao salvar a OS (lib/maoObraOS.ts). */}
             <div>
               <label className={L}>Atividade de mão de obra{e.mecanico_nome ? " *" : ""}</label>
-              <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
-                {codigosMaoObra.map((c) => {
-                  const ativo = e.apontamento_codigo === c.codigo;
-                  return (
-                    <button
-                      key={c.codigo}
-                      type="button"
-                      onClick={() => atualizar(idx, "apontamento_codigo", ativo ? "" : c.codigo)}
-                      className={`rounded-md border px-1.5 py-1.5 text-center ${ativo ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"}`}
-                    >
-                      <span className="block font-mono text-[9px] text-zinc-500">{c.codigo}</span>
-                      <span className="block text-[10px] font-semibold leading-tight">{c.descricao}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <select
+                value={e.apontamento_codigo || ""}
+                onChange={(ev) => atualizar(idx, "apontamento_codigo", ev.target.value)}
+                className={I}
+              >
+                <option value="">Selecione a atividade...</option>
+                {e.apontamento_codigo && !codigosMaoObra.some((c) => c.codigo === e.apontamento_codigo) && (
+                  <option value={e.apontamento_codigo}>{e.apontamento_codigo}</option>
+                )}
+                {codigosMaoObra.map((c) => (
+                  <option key={c.codigo} value={c.codigo}>{c.codigo} - {c.descricao}</option>
+                ))}
+              </select>
               <p className="mt-1 text-[11px] text-zinc-500">Produtivo. Com mecânico na etapa, entra na ficha de mão de obra dele ao salvar a OS.</p>
             </div>
             <TempoEtapa
