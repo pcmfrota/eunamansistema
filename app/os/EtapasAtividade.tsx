@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Camera, CheckCircle2, Pencil, Plus, Timer, Trash2, X } from "lucide-react";
 import {
   agoraLocal, avisosAtividade, fmtDuracao, resumoTempos, statusAtividade, tempoAtividade, ROTULO_STATUS,
   type StatusAtividade,
 } from "@/lib/tempoAtividades";
+import { codigosProdutivosMaoObra, novoIdEtapa } from "@/lib/maoObraOS";
+import { localDb } from "@/lib/offline-db";
+import { createClient } from "@/utils/supabase/client";
 
 // Descrições da atividade por ETAPAS no formulário de OS do site — mesmo formato do app de
 // campo (descricoes_atividade). Campos que só o app preenche (mecânico/assinatura por etapa,
@@ -23,9 +26,38 @@ export type EtapaAtividade = {
   backlog_id?: string | null;
   /** data de execução (AAAA-MM-DD); vazia = dia da abertura da OS */
   data?: string | null;
+  /** Código da atividade de mão de obra (só produtivos) — gera a ficha de mão de obra do mecânico. */
+  apontamento_codigo?: string | null;
+  /** Identificador fixo da etapa (não muda ao reordenar) — liga a etapa à atividade da ficha. */
+  etapa_id?: string | null;
+  pausas?: any[] | null;
 };
 
-export const etapaVazia = (): EtapaAtividade => ({ descricao: "", hora_inicio: "", hora_fim: "", foto: "" });
+export const etapaVazia = (): EtapaAtividade => ({ descricao: "", hora_inicio: "", hora_fim: "", foto: "", apontamento_codigo: "", etapa_id: novoIdEtapa() });
+
+/** Etapa lançada por um mecânico (app) que ainda não tem o código da atividade de mão de obra. */
+export const etapaSemCodigoMaoObraSite = (e: EtapaAtividade) =>
+  !!String(e.mecanico_nome || "").trim() && !String(e.apontamento_codigo || "").trim();
+
+// Catálogo de apontamentos de mão de obra: do aparelho (offline) e, se vazio, do servidor.
+function useCodigosMaoObra() {
+  const [catalogo, setCatalogo] = useState<any[]>([]);
+  useEffect(() => {
+    let ativo = true;
+    (async () => {
+      try {
+        const local = await localDb.getAll<any>("mao_obra_apontamentos_catalogo");
+        if (ativo && local?.length) { setCatalogo(local); return; }
+      } catch { /* sem base local: tenta o servidor */ }
+      try {
+        const { data } = await createClient().from("mao_obra_apontamentos_catalogo").select("*").eq("ativo", true).order("codigo");
+        if (ativo && data?.length) setCatalogo(data);
+      } catch { /* fica a lista padrão */ }
+    })();
+    return () => { ativo = false; };
+  }, []);
+  return useMemo(() => codigosProdutivosMaoObra(catalogo), [catalogo]);
+}
 
 /** Etapas a partir da OS: descricoes_atividade (novo) ou o texto legado `descricao`. */
 export function etapasIniciais(os: any): EtapaAtividade[] {
@@ -166,6 +198,7 @@ export default function EtapasAtividade({
   const [excluir, setExcluir] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [fotoAlvo, setFotoAlvo] = useState<number | null>(null);
+  const codigosMaoObra = useCodigosMaoObra();
 
   const atualizar = (idx: number, campo: keyof EtapaAtividade, valor: string) => {
     const arr = [...etapas];
@@ -247,6 +280,28 @@ export default function EtapasAtividade({
               <label className={L}>O que foi feito *</label>
               <textarea rows={3} value={e.descricao} onChange={(ev) => atualizar(idx, "descricao", ev.target.value)} placeholder="Descreva a falha ou a manutenção desta etapa..." className={`${I} resize-y`} />
             </div>
+            {/* Atividade de mão de obra: todo serviço da OS é produtivo. Etapa com mecânico vira
+                atividade na ficha de mão de obra dele ao salvar a OS (lib/maoObraOS.ts). */}
+            <div>
+              <label className={L}>Atividade de mão de obra{e.mecanico_nome ? " *" : ""}</label>
+              <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+                {codigosMaoObra.map((c) => {
+                  const ativo = e.apontamento_codigo === c.codigo;
+                  return (
+                    <button
+                      key={c.codigo}
+                      type="button"
+                      onClick={() => atualizar(idx, "apontamento_codigo", ativo ? "" : c.codigo)}
+                      className={`rounded-md border px-1.5 py-1.5 text-center ${ativo ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800"}`}
+                    >
+                      <span className="block font-mono text-[9px] text-zinc-500">{c.codigo}</span>
+                      <span className="block text-[10px] font-semibold leading-tight">{c.descricao}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1 text-[11px] text-zinc-500">Produtivo. Com mecânico na etapa, entra na ficha de mão de obra dele ao salvar a OS.</p>
+            </div>
             <TempoEtapa
               e={e}
               obrigatorio={obrigatorio}
@@ -272,7 +327,7 @@ export default function EtapasAtividade({
             </div>
             {e.mecanico_nome && <p className="text-[11px] text-zinc-500">Mecânico desta etapa (lançado no app): <b>{e.mecanico_nome}</b></p>}
             <div className="flex justify-end">
-              <button type="button" onClick={() => setAberta(null)} disabled={!e.descricao.trim()} className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
+              <button type="button" onClick={() => setAberta(null)} disabled={!e.descricao.trim() || etapaSemCodigoMaoObraSite(e)} className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
                 Concluir etapa {n}
               </button>
             </div>

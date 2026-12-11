@@ -36,6 +36,7 @@ import { guardarFotoParaEnvio, useSituacaoFoto, type ContextoFoto } from "@/lib/
 import { opcoesMecanicos, valorMecanico, resolverMecanico, idMecanicoPorNome, type Colaborador } from "@/lib/colaboradores";
 import { ControleTempoEtapa, ResumoTemposOS, SeloStatus, resumoEtapa } from "./TempoEtapa";
 import { statusAtividade } from "@/lib/tempoAtividades";
+import { codigosProdutivosMaoObra, etapaSemCodigoMaoObra, novoIdEtapa } from "@/lib/maoObraOS";
 import { TIPOS_MANUTENCAO, MOTIVO_PREVENTIVA, classeDoTipo, normalizarMotivos } from "@/lib/tipoManutencao";
 import { EscolhaTipoOS } from "./EscolhaTipoOS";
 import {
@@ -75,6 +76,12 @@ type DescricaoAtividadeForm = {
   data?: string;
   /** Descrição criada a partir de um item de backlog fechado nesta OS. */
   backlog_id?: string;
+  /** Código da atividade de mão de obra (catálogo, só produtivos) — gera a ficha de mão de obra. */
+  apontamento_codigo?: string;
+  /** Identificador fixo da etapa (não muda ao reordenar) — liga a etapa à atividade da ficha. */
+  etapa_id?: string;
+  /** Pausas gravadas pelo site; o app não edita, só preserva. */
+  pausas?: any[];
 };
 const blankDescricaoAtividade = (): DescricaoAtividadeForm => ({
   descricao: "",
@@ -86,6 +93,8 @@ const blankDescricaoAtividade = (): DescricaoAtividadeForm => ({
   mecanico_assinatura: "",
   mecanico_id: "",
   data: "",
+  apontamento_codigo: "",
+  etapa_id: novoIdEtapa(),
 });
 
 // Qual bloco de "Descrições da Atividade" deve abrir primeiro: o primeiro ainda sem texto
@@ -275,8 +284,11 @@ export default function OSClient({
   ordensIniciais,
   motivos = [],
   backlogs = [],
+  catalogoMaoObra = [],
 }: {
   backlogs?: any[];
+  /** Catálogo de apontamentos de mão de obra (só os produtivos aparecem na etapa). */
+  catalogoMaoObra?: any[];
   equipamentos: any[];
   colaboradores: any[];
   ordensIniciais: any[];
@@ -1092,6 +1104,9 @@ export default function OSClient({
             mecanico_id: d.mecanico_id || idMecanicoPorNome(d.mecanico_nome, colaboradores as Colaborador[]) || null,
             backlog_id: d.backlog_id || null,
             data: d.data || null,
+            apontamento_codigo: d.apontamento_codigo || null,
+            etapa_id: d.etapa_id || null,
+            ...(Array.isArray(d.pausas) && d.pausas.length ? { pausas: d.pausas } : {}),
           }))
       ),
       tipo_manutencao: f.tipo_manutencao,
@@ -1116,6 +1131,7 @@ export default function OSClient({
   };
 
   const etapasPreenchidas = form.descricoes_atividade.filter((d) => d.descricao.trim()).length;
+  const codigosMaoObra = useMemo(() => codigosProdutivosMaoObra(catalogoMaoObra), [catalogoMaoObra]);
   const [etapaParaExcluir, setEtapaParaExcluir] = useState<number | null>(null);
   const adicionarEtapa = () =>
     setForm((p) => {
@@ -1193,6 +1209,13 @@ export default function OSClient({
     });
     if (faltasFechamento.length) {
       toast.show(mensagemPendencias(faltasFechamento), "error");
+      return;
+    }
+    // Cada etapa com mecânico/horário vira mão de obra produtiva: precisa do código da atividade.
+    const etapaSemCodigo = form.descricoes_atividade.findIndex(etapaSemCodigoMaoObra);
+    if (etapaSemCodigo >= 0) {
+      toast.show(`Etapa ${String(etapaSemCodigo + 1).padStart(2, "0")}: escolha a atividade de mão de obra.`, "error");
+      setDescricaoExpandida(etapaSemCodigo);
       return;
     }
     setSalvando(true);
@@ -1785,6 +1808,30 @@ export default function OSClient({
                     />
                   </div>
 
+                  {/* Atividade de mão de obra: todo serviço da OS é produtivo. Ao salvar a OS,
+                      a etapa vira atividade na ficha de mão de obra do mecânico (lib/maoObraOS.ts). */}
+                  <div>
+                    <label className={labelCls}>Atividade de mão de obra *</label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {codigosMaoObra.map((c) => {
+                        const ativo = bloco.apontamento_codigo === c.codigo;
+                        return (
+                          <button
+                            key={c.codigo}
+                            type="button"
+                            onClick={() => atualizar("apontamento_codigo", ativo ? "" : c.codigo)}
+                            className={`rounded-lg border px-1.5 py-2 text-center ${ativo ? "border-emerald-500 bg-emerald-500/15 text-emerald-300" : "border-zinc-700 bg-zinc-800/60 text-zinc-300"}`}
+                            style={{ minHeight: 44 }}
+                          >
+                            <span className="block font-mono text-[10px] text-zinc-500">{c.codigo}</span>
+                            <span className="block text-[11px] font-bold leading-tight">{c.descricao}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-1 text-[11px] text-zinc-500 px-1">Produtivo. Ao salvar a OS, entra na ficha de mão de obra do mecânico.</p>
+                  </div>
+
                   <ControleTempoEtapa
                     etapa={bloco}
                     obrigatorio={!!obrigFechar}
@@ -1840,6 +1887,10 @@ export default function OSClient({
                     onClick={() => {
                       if (!bloco.descricao.trim()) {
                         toast.show("Descreva o que foi feito nesta etapa antes de concluir.", "error");
+                        return;
+                      }
+                      if (etapaSemCodigoMaoObra(bloco)) {
+                        toast.show("Escolha a atividade de mão de obra desta etapa.", "error");
                         return;
                       }
                       setDescricaoExpandida(null);

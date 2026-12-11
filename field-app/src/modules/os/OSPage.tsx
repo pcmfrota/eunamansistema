@@ -48,18 +48,21 @@ export default function OSPage() {
   const [motivos, setMotivos] = useState<string[]>([]);
   // Backlog da frota: a OS mostra os itens pendentes da placa escolhida pra fechar junto.
   const [backlogs, setBacklogs] = useState<any[]>([]);
+  // Catálogo de apontamentos de mão de obra: a etapa da OS escolhe o código produtivo.
+  const [catalogoMaoObra, setCatalogoMaoObra] = useState<any[]>([]);
 
   useEffect(() => {
     let active = true;
 
     const loadData = async () => {
       try {
-        const stores = await localDb.getManyStores<{ equipamentos: any[]; colaboradores: any[]; ordens_servico: any[]; aux_config: any[]; backlog: any[] }>([
+        const stores = await localDb.getManyStores<{ equipamentos: any[]; colaboradores: any[]; ordens_servico: any[]; aux_config: any[]; backlog: any[]; mao_obra_apontamentos_catalogo: any[] }>([
           "equipamentos",
           "colaboradores",
           "ordens_servico",
           "aux_config",
           "backlog",
+          "mao_obra_apontamentos_catalogo",
         ]);
 
         if (active) {
@@ -68,19 +71,21 @@ export default function OSPage() {
           setOrdens(stores.ordens_servico || []);
           setMotivos(buildMotivos(stores.ordens_servico || [], stores.aux_config || []));
           setBacklogs(stores.backlog || []);
+          setCatalogoMaoObra(stores.mao_obra_apontamentos_catalogo || []);
           setLoading(false);
         }
 
         if (isOnline) {
           const { syncTables } = await import("@/lib/offline-sync");
-          const syncSuccess = await syncTables(["equipamentos", "colaboradores", "ordens_servico", "aux_config", "backlog"]);
+          const syncSuccess = await syncTables(["equipamentos", "colaboradores", "ordens_servico", "aux_config", "backlog", "mao_obra_apontamentos_catalogo"]);
           if (syncSuccess) {
-            const fresh = await localDb.getManyStores<{ equipamentos: any[]; colaboradores: any[]; ordens_servico: any[]; aux_config: any[]; backlog: any[] }>([
+            const fresh = await localDb.getManyStores<{ equipamentos: any[]; colaboradores: any[]; ordens_servico: any[]; aux_config: any[]; backlog: any[]; mao_obra_apontamentos_catalogo: any[] }>([
               "equipamentos",
               "colaboradores",
               "ordens_servico",
               "aux_config",
               "backlog",
+              "mao_obra_apontamentos_catalogo",
             ]);
             if (active) {
               setEquipamentos(buildEquipamentos(fresh.equipamentos || []));
@@ -88,6 +93,7 @@ export default function OSPage() {
               setOrdens(fresh.ordens_servico || []);
               setMotivos(buildMotivos(fresh.ordens_servico || [], fresh.aux_config || []));
               setBacklogs(fresh.backlog || []);
+              setCatalogoMaoObra(fresh.mao_obra_apontamentos_catalogo || []);
             }
           }
         }
@@ -118,5 +124,5 @@ export default function OSPage() {
     );
   }
 
-  return <OSClient equipamentos={equipamentos} colaboradores={colaboradores} ordensIniciais={ordens} motivos={motivos} backlogs={backlogs} />;
+  return <OSClient equipamentos={equipamentos} colaboradores={colaboradores} ordensIniciais={ordens} motivos={motivos} backlogs={backlogs} catalogoMaoObra={catalogoMaoObra} />;
 }

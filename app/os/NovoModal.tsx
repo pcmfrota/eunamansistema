@@ -160,7 +160,7 @@ import { IndicadorRascunho } from "@/components/IndicadorRascunho";
 import { CARGOS_ASSINATURA } from "@/lib/fichaAssinaturas";
 import { pendenciasFechamentoOS, mensagemPendencias, fechandoOS, errosDatasOS, mensagemErrosDatas } from "@/lib/osObrigatorios";
 import { salvarRascunho, melhorRascunho, descartarRascunho, concluirRascunho, useProtecaoRascunho, estadoDaSync, idDispositivo, listarRascunhosLocais, lerRascunhosNuvem, limparMarcadoresFoto, type EstadoSalvamento, type Rascunho } from "@/lib/rascunhos";
-import EtapasAtividade, { etapasIniciais, resumoEtapas, type EtapaAtividade } from "./EtapasAtividade";
+import EtapasAtividade, { etapasIniciais, resumoEtapas, etapaSemCodigoMaoObraSite, type EtapaAtividade } from "./EtapasAtividade";
 import { localDb, serializeFormData } from "@/lib/offline-db";
 import { TIPOS_MANUTENCAO, MOTIVO_PREVENTIVA, classeDoTipo, ehTipoManutencao } from "@/lib/tipoManutencao";
 
@@ -994,6 +994,12 @@ export default function OSFormModal({
       });
       if (faltas.length) {
         alert(mensagemPendencias(faltas));
+        return;
+      }
+      // Etapa com mecânico vira mão de obra produtiva na ficha dele: precisa do código da atividade.
+      const semCodigo = etapas.findIndex(etapaSemCodigoMaoObraSite);
+      if (semCodigo >= 0) {
+        alert(`Etapa ${String(semCodigo + 1).padStart(2, "0")}: escolha a atividade de mão de obra.`);
         return;
       }
     }
