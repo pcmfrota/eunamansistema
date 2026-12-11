@@ -23,6 +23,7 @@ import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
 import type { FichaMaoObraItem, AtividadeJornada } from "./FichaPDFModal";
 import { StatTile } from "../../ui/primitives/StatTile";
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
+import { lerAssinaturaJornada } from "@/lib/maoObraJornada";
 
 const PRODUTIVO_COLOR = "#4f46e5"; // indigo — paleta padrão do projeto
 const OCIOSO_COLOR = "#f97316"; // laranja — usado como "Improdutivo" na exibição
@@ -256,6 +257,46 @@ export default function MaoDeObraDashboard({ fichas = [], apontamentos = [], col
         pct: v.total > 0 ? Math.round((v.produtivo / v.total) * 100) : 0
       }))
       .sort((a, b) => b.total - a.total);
+  }, [fichasFiltradas]);
+
+  // Seção "Sem apontamento": só jornadas FINALIZADAS (uma jornada aberta ainda tem horas
+  // futuras que não podem contar como falta de lançamento). As lacunas e a justificativa
+  // vêm do que o mecânico confirmou na assinatura (somente leitura, nada é gravado).
+  const semApontamento = useMemo(() => {
+    const finalizadas = fichasFiltradas.filter(f => f.status === "Finalizado");
+    let horasJornada = 0;
+    let horasSem = 0;
+    let justificadas = 0;
+    const linhas = finalizadas
+      .map(f => {
+        const sem = calcNaoApontado(f);
+        const apontado = f.tempo_total_horas || 0;
+        horasJornada += sem + apontado;
+        horasSem += sem;
+        const assin = lerAssinaturaJornada(f.assinatura_mecanico);
+        const justificativa = (assin?.justificativa_lacunas || "").trim();
+        if (sem > 0 && justificativa) justificadas += 1;
+        return {
+          id: f.id,
+          data: f.data_jornada || f.created_at?.split("T")[0] || "",
+          colaborador: f.mecanico_nome || "Sem nome",
+          jornada: `${f.hora_inicio_jornada || "-"} às ${f.hora_fim_jornada || "-"}`,
+          apontado: Number(apontado.toFixed(2)),
+          sem,
+          lacunas: (assin?.lacunas || []).map(l => `${l.inicio}–${l.fim}`).join(", "),
+          justificativa,
+        };
+      })
+      .filter(l => l.sem > 0)
+      .sort((a, b) => (a.data !== b.data ? b.data.localeCompare(a.data) : b.sem - a.sem));
+    return {
+      horas: Number(horasSem.toFixed(1)),
+      pct: horasJornada > 0 ? Math.round((horasSem / horasJornada) * 100) : 0,
+      jornadasComLacuna: linhas.length,
+      totalFinalizadas: finalizadas.length,
+      justificadas,
+      linhas,
+    };
   }, [fichasFiltradas]);
 
   // Proporção geral Produtivo x Improdutivo x Não Apontado, no período selecionado
@@ -723,6 +764,50 @@ export default function MaoDeObraDashboard({ fichas = [], apontamentos = [], col
             </div>
           ) : (
             <p className="text-xs text-zinc-500 italic">Sem apontamentos no período.</p>
+          )}
+        </div>
+      </div>
+
+      {/* Sem apontamento — horas da jornada sem nenhuma atividade lançada (falta de
+          lançamento), por jornada finalizada, com as lacunas e a justificativa do mecânico.
+          Em cartões (não tabela) pra caber na largura do celular. */}
+      <div className="bg-zinc-900 rounded-2xl border border-zinc-800">
+        <div className="p-4 border-b border-zinc-800 space-y-0.5">
+          <h3 className="text-xs font-extrabold uppercase text-zinc-200 flex items-center gap-1.5">
+            <AlertCircle size={14} /> Sem Apontamento (falta de lançamento)
+          </h3>
+          <p className="text-[10px] text-zinc-500 font-semibold">Considera só jornadas finalizadas</p>
+        </div>
+        <div className="p-4 space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <StatTile icon={Clock} label="Horas Sem Apontamento" value={`${semApontamento.horas}h`} accent={semApontamento.horas > 0 ? "red" : "zinc"} />
+            <StatTile icon={Percent} label="% da Jornada" value={`${semApontamento.pct}%`} accent={semApontamento.pct > 0 ? "red" : "zinc"} />
+            <StatTile icon={AlertCircle} label="Jornadas com Lacuna" value={`${semApontamento.jornadasComLacuna} de ${semApontamento.totalFinalizadas}`} accent="amber" />
+            <StatTile icon={CheckCircle2} label="Justificadas" value={`${semApontamento.justificadas} de ${semApontamento.jornadasComLacuna}`} accent="emerald" />
+          </div>
+          {semApontamento.linhas.length > 0 ? (
+            <div data-pdf-expand="true" className="space-y-2 max-h-96 overflow-y-auto">
+              {semApontamento.linhas.map(l => (
+                <div key={l.id} className="p-3 rounded-xl bg-zinc-800/60 border border-zinc-800 text-[11px] text-zinc-300 space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-zinc-100 truncate">{l.colaborador}</p>
+                      <p className="text-zinc-500">{l.data ? l.data.split("-").reverse().join("/") : "-"} · Jornada {l.jornada}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-black text-red-400 text-sm">{minutosParaHoras(Math.round(l.sem * 60))}h</p>
+                      <p className="text-[10px] text-zinc-500">apontado {minutosParaHoras(Math.round(l.apontado * 60))}h</p>
+                    </div>
+                  </div>
+                  {l.lacunas && <p className="text-zinc-400">Lacunas: {l.lacunas}</p>}
+                  <p className="text-zinc-400">
+                    Justificativa: {l.justificativa ? l.justificativa : <span className="italic text-red-400">sem justificativa</span>}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-zinc-500 italic">Nenhuma jornada finalizada com horas sem apontamento no período.</p>
           )}
         </div>
       </div>
