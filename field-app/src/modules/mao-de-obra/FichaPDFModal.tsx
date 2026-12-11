@@ -155,6 +155,13 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
     <BottomSheet open={!!ficha} onClose={onClose} title={`${ficha.numero_ficha} · ${ficha.status}`} fullHeight>
       {/* Visualização de Impressão Nativa (CSS @media print) */}
       <style>{`
+        /* A ficha e sempre papel branco: o CSS global pinta td/th/span com as cores do tema
+           (no modo escuro, cinza-claro) e deixava as linhas de atividade apagadas. */
+        #print-area {
+          --text-primary: #0f172a;
+          --text-secondary: #334155;
+          --text-muted: #64748b;
+        }
         @media print {
           body * {
             visibility: hidden !important;

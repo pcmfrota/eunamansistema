@@ -153,6 +153,13 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
     <>
       {/* Visualização de Impressão Nativa (CSS @media print) */}
       <style>{`
+        /* A ficha e sempre papel branco: o CSS global pinta td/th/span com as cores do tema
+           (no modo escuro, cinza-claro) e deixava as linhas de atividade apagadas. */
+        #print-area {
+          --text-primary: #0f172a;
+          --text-secondary: #334155;
+          --text-muted: #64748b;
+        }
         @media print {
           body * {
             visibility: hidden !important;
