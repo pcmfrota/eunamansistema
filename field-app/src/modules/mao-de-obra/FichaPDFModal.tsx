@@ -330,7 +330,7 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
                 📋 Atividades do Dia — Histórico de Apontamentos
               </h3>
               <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <table className="w-full text-left text-[10px]">
+                <table className="hidden sm:table w-full text-left text-[10px]">
                   <thead className="bg-slate-100 text-slate-600 font-bold uppercase border-b border-slate-200">
                     <tr>
                       <th className="p-2">Manutenção</th>
@@ -358,6 +358,50 @@ export default function FichaPDFModal({ ficha, apontamentos, onClose }: FichaPDF
                         <td className="p-2 text-right text-slate-500 text-[9px]">
                           {atv.criado_em ? new Date(atv.criado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—"}
                           {atv.registrado_por_nome ? ` · ${atv.registrado_por_nome}` : ""}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {/* Tela estreita (celular): as 8 colunas não cabiam e a Observação, os horários e
+                    o "Registrado" ficavam cortados — também no PDF, que é gerado desta mesma área.
+                    Aqui as mesmas informações vão em 4 colunas com quebra de linha. */}
+                <table className="sm:hidden w-full table-fixed text-left text-[10px]">
+                  <colgroup>
+                    <col style={{ width: "33%" }} />
+                    <col style={{ width: "30%" }} />
+                    <col style={{ width: "19%" }} />
+                    <col style={{ width: "18%" }} />
+                  </colgroup>
+                  <thead className="bg-slate-100 text-slate-600 font-bold uppercase border-b border-slate-200">
+                    <tr>
+                      <th className="p-1.5">Apontamento</th>
+                      <th className="p-1.5">Observação</th>
+                      <th className="p-1.5 text-center">Horário</th>
+                      <th className="p-1.5 text-right">Registrado</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {atividadesOrdenadas.map((atv, idx) => (
+                      <tr key={idx} className={(atv.produtivo ?? isAtividadeProdutiva(atv.tipo_atividade)) ? "" : "bg-amber-50/40"}>
+                        <td className="p-1.5 align-top break-words">
+                          <span className="block font-semibold text-slate-800">
+                            {atv.apontamento_codigo ? `${atv.apontamento_codigo} · ` : ""}{atv.tipo_atividade}
+                          </span>
+                          {(atv.tipo_manutencao || atv.placa) && (
+                            <span className="block text-[9px] text-slate-500">
+                              {[atv.tipo_manutencao, atv.placa].filter(Boolean).join(" · ")}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-1.5 align-top break-words text-slate-700">{atv.descricao || "—"}</td>
+                        <td className="p-1.5 align-top text-center">
+                          <span className="block font-medium text-slate-600">{atv.hora_inicio || "—"}–{atv.hora_fim || "—"}</span>
+                          <span className="block font-bold text-slate-800">{typeof atv.tempo_gasto_minutos === "number" ? formatMinutos(atv.tempo_gasto_minutos) : (atv.tempo_gasto || "—")}</span>
+                        </td>
+                        <td className="p-1.5 align-top text-right break-words text-[9px] text-slate-500">
+                          <span className="block">{atv.criado_em ? new Date(atv.criado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—"}</span>
+                          {atv.registrado_por_nome && <span className="block">{atv.registrado_por_nome}</span>}
                         </td>
                       </tr>
                     ))}
