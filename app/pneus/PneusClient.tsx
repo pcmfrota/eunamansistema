@@ -177,6 +177,8 @@ export default function PneusClient({
   // boletim, e a condição/contagem passa a considerar só esses dois pneus. Não grava nada,
   // é só visualização; o cálculo da condição geral do boletim continua o mesmo.
   const [soDianteiros, setSoDianteiros] = useState(false);
+  // Alerta de críticos no topo: clicar abre a lista de placas e pneus em alerta.
+  const [alertaAberto, setAlertaAberto] = useState(false);
   const filtroDianteiroAtivo = soDianteiros && tab !== 'leves';
   const condLinha = (ins: Inspecao) =>
     filtroDianteiroAtivo ? calcCondicaoPneu({ de: ins.de, dd: ins.dd }) : calcCondicaoPneu(ins);
@@ -740,14 +742,70 @@ export default function PneusClient({
 
       {tab !== "menu" && (
       <>
-      {criticos.length > 0 && (
-        <div className="flex items-center gap-4 px-6 py-4 bg-red-500/10 border border-red-500/20 rounded-2xl text-red-600 dark:text-red-400 shadow-sm animate-pulse">
-          <AlertTriangle className="w-5 h-5 shrink-0" />
-          <span className="text-sm font-bold tracking-tight">
-            ALERTA: {criticos.length} pneus em estado crítico ou troca imediata detectados na frota.
-          </span>
-        </div>
-      )}
+      {criticos.length > 0 && (() => {
+        // Pneus em alerta = posições com sulco do meio até 4mm (mesma régua da condição CRÍTICO).
+        const emAlerta = criticos.map(ins => ({
+          ins,
+          pneus: POSICOES
+            .filter(p => typeof ins[p] === 'number' && (ins[p] as number) <= 4)
+            .map(p => ({ pos: p === 'estepe' ? 'EST' : p.toUpperCase(), v: ins[p] as number })),
+        }));
+        const totalPneus = emAlerta.reduce((n, x) => n + x.pneus.length, 0);
+        return (
+          <div className="bg-red-500/10 border border-red-500/20 rounded-2xl text-red-600 dark:text-red-400 shadow-sm">
+            <button
+              type="button"
+              onClick={() => setAlertaAberto(v => !v)}
+              className={cn("w-full flex items-center gap-4 px-6 py-4 text-left", !alertaAberto && "animate-pulse")}
+              title={alertaAberto ? "Recolher" : "Ver o que está em alerta"}
+            >
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <span className="flex-1 text-sm font-bold tracking-tight">
+                ALERTA: {totalPneus} pneu{totalPneus !== 1 ? "s" : ""} em estado crítico ou troca imediata, em {criticos.length} placa{criticos.length !== 1 ? "s" : ""} da frota.
+              </span>
+              <span className="text-[11px] font-black uppercase tracking-wide flex items-center gap-1 shrink-0">
+                {alertaAberto ? "Recolher" : "Ver detalhes"}
+                <ChevronDown size={14} className={cn("transition-transform", alertaAberto && "rotate-180")} />
+              </span>
+            </button>
+            {alertaAberto && (
+              <div className="px-6 pb-4 space-y-2">
+                {emAlerta.map(({ ins, pneus }) => (
+                  <div key={ins.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 rounded-xl bg-white/70 dark:bg-zinc-950/60 border border-red-500/15">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSchematic(ins)}
+                      className="text-sm font-black text-zinc-900 dark:text-zinc-50 hover:text-orange-500 hover:underline"
+                      title="Abrir o esquema do boletim"
+                    >
+                      {ins.equipamentos?.placa || '—'}
+                    </button>
+                    <span className="text-[10px] font-bold text-zinc-500 uppercase">
+                      {ins.equipamentos?.modulo || 'Sem módulo'} · {fmtDate(ins.data_inspecao)}
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {pneus.map(p => (
+                        <span key={p.pos} className="px-2 py-0.5 rounded-md bg-red-500 text-white text-[10px] font-black">
+                          {p.pos} · {p.v}mm
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {(tab === "dashboard" || tab === "leves") && (
+                  <button
+                    type="button"
+                    onClick={() => { setSoDianteiros(false); setCondicaoFiltro('CRITICO'); }}
+                    className="text-[11px] font-black uppercase tracking-wide underline underline-offset-2 hover:text-red-700"
+                  >
+                    Filtrar a tabela por críticos
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {showFiltros && tab !== "dashboard" && tab !== "leves" && (
         <div className="flex flex-wrap items-center gap-3 bg-white dark:bg-zinc-950 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
