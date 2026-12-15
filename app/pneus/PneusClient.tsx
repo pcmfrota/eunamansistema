@@ -356,9 +356,29 @@ export default function PneusClient({
   // (mais os boletins antigos sem essa marca, já que não dá pra saber de quem eram); admin
   // continua vendo tudo. Não mexe no Dashboard (Veículos) nem na Lista — essas são a visão
   // operacional da frota inteira, não um log de quem lançou, e precisam continuar globais.
-  const historicoVisivel = isAdmin
-    ? filteredInspecoesRows
-    : filteredInspecoesRows.filter(i => !i.registrado_por || i.registrado_por === user?.id);
+  //
+  // O Histórico é permanente: não usa o período do painel (que começa no mês atual e fazia
+  // os boletins "sumirem" na virada do mês). Tem filtros próprios de placa e mês, e por
+  // padrão mostra todos os meses.
+  const [histPlaca, setHistPlaca] = useState("");
+  const [histMes, setHistMes] = useState(""); // "" = todos os meses; senão "YYYY-MM"
+  const NOMES_MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const historicoBase = inspecoes.filter(i => {
+    const eq = i.equipamento_id ? equipamentos.find(e => e.id === i.equipamento_id) : null;
+    if (eq && !isEquipamentoAtivo(eq)) return false;
+    return isAdmin || !i.registrado_por || i.registrado_por === user?.id;
+  });
+  // Meses que têm boletim lançado (do mais recente pro mais antigo), com a quantidade.
+  const mesesHistorico = (() => {
+    const cont: Record<string, number> = {};
+    historicoBase.forEach(i => { const k = String(i.data_inspecao || '').slice(0, 7); if (k.length === 7) cont[k] = (cont[k] || 0) + 1; });
+    return Object.keys(cont).sort().reverse().map(k => ({ k, n: cont[k], label: `${NOMES_MES[Number(k.slice(5, 7)) - 1]}/${k.slice(0, 4)}` }));
+  })();
+  const historicoVisivel = historicoBase.filter(i => {
+    if (histPlaca && !String(i.equipamentos?.placa || '').toLowerCase().includes(histPlaca.toLowerCase().trim())) return false;
+    if (histMes && !String(i.data_inspecao || '').startsWith(histMes)) return false;
+    return true;
+  });
 
   const handleClearFilters = () => {
     setSearch("");
@@ -631,7 +651,7 @@ export default function PneusClient({
 
             {/* Botão Filtros — retrátil, fechado por padrão pra manter a tela limpa. No painel
                 (pesados/leves) os filtros já ficam na barra compacta do próprio painel. */}
-            {tab !== "dashboard" && tab !== "leves" && (
+            {tab !== "dashboard" && tab !== "leves" && tab !== "historico" && (
             <button
               onClick={() => setShowFiltros(v => !v)}
               className={cn(
@@ -804,7 +824,7 @@ export default function PneusClient({
         );
       })()}
 
-      {showFiltros && tab !== "dashboard" && tab !== "leves" && (
+      {showFiltros && tab !== "dashboard" && tab !== "leves" && tab !== "historico" && (
         <div className="flex flex-wrap items-center gap-3 bg-white dark:bg-zinc-950 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
             {/* Filtro por Placa */}
             <div className="relative group">
@@ -1565,8 +1585,31 @@ export default function PneusClient({
 
         {tab === "historico" && (
            <div className="bg-white dark:bg-zinc-950 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-hidden animate-in fade-in duration-500">
-             <div className="p-4 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex items-center justify-between">
+             <div className="p-4 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex flex-wrap items-center justify-between gap-2">
                <h4 className="text-[10px] font-black uppercase tracking-widest text-zinc-400 px-2">Histórico Completo de Inspeções</h4>
+               <div className="flex flex-wrap items-center gap-2 ml-auto mr-2">
+                 <div className="relative">
+                   <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                   <input
+                     value={histPlaca}
+                     onChange={e => setHistPlaca(e.target.value)}
+                     placeholder="Placa..."
+                     className="pl-7 pr-2 py-1.5 w-32 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[11px] font-bold outline-none focus:border-orange-500 uppercase"
+                   />
+                 </div>
+                 <select
+                   value={histMes}
+                   onChange={e => setHistMes(e.target.value)}
+                   className="px-2 py-1.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[11px] font-bold outline-none focus:border-orange-500"
+                 >
+                   <option value="">Todos os meses</option>
+                   {mesesHistorico.map(m => <option key={m.k} value={m.k}>{m.label} ({m.n})</option>)}
+                 </select>
+                 {(histPlaca || histMes) && (
+                   <button onClick={() => { setHistPlaca(""); setHistMes(""); }} className="text-[10px] font-black uppercase tracking-widest text-orange-600 hover:underline px-1">Limpar</button>
+                 )}
+                 <span className="text-[10px] font-bold text-zinc-400">{historicoVisivel.length} boletim(ns)</span>
+               </div>
                {!isAdmin && (
                  <span className="text-[9px] font-black uppercase tracking-widest text-zinc-400 px-2">
                    Mostrando só os boletins que você registrou
@@ -1586,6 +1629,11 @@ export default function PneusClient({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-50 dark:divide-zinc-900 font-bold">
+                    {historicoVisivel.length === 0 && (
+                      <tr>
+                        <td colSpan={POSICOES.length + 5} className="px-6 py-10 text-center text-zinc-400 font-bold">Nenhum boletim encontrado.</td>
+                      </tr>
+                    )}
                     {historicoVisivel.map(ins => (
                       <tr key={ins.id} className="hover:bg-zinc-50/80 dark:hover:bg-zinc-900/50 transition-colors">
                         <td className="px-6 py-4 text-zinc-900 dark:text-zinc-100 text-sm font-black">
