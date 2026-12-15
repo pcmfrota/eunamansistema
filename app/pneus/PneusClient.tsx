@@ -489,7 +489,9 @@ export default function PneusClient({
           } else {
             const matches = condicaoFiltro === 'PENDENTE'
               ? row.kind === 'pendente'
-              : row.kind === 'inspecao' && condLinha(row.ins) === condicaoFiltro;
+              : condicaoFiltro === 'CRIT_RECAP'
+                ? row.kind === 'inspecao' && (condLinha(row.ins) === 'CRITICO' || condLinha(row.ins) === 'RECAPAGEM')
+                : row.kind === 'inspecao' && condLinha(row.ins) === condicaoFiltro;
             if (!matches) return;
           }
         }
@@ -825,11 +827,11 @@ export default function PneusClient({
                     <button
                       type="button"
                       onClick={() => {
-                        // Ligar já puxa os boletins com dianteiro CRÍTICO (DE ou DD até 4mm);
+                        // Ligar já puxa os boletins com dianteiro CRÍTICO ou em RECAPAGEM (DE ou DD até 6mm);
                         // os cartões continuam trocando o status. Desligar limpa o status.
                         const ligar = !filtroDianteiroAtivo;
                         setSoDianteiros(ligar);
-                        setCondicaoFiltro(ligar ? 'CRITICO' : 'TODOS');
+                        setCondicaoFiltro(ligar ? 'CRIT_RECAP' : 'TODOS');
                       }}
                       title="Mostrar só os pneus dianteiros (DE e DD)"
                       className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all border ${
@@ -884,7 +886,7 @@ export default function PneusClient({
             {/* Global KPI Cards — clique num cartão pra filtrar a tabela abaixo por aquele status; clique de novo pra limpar */}
             <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
               {Object.entries(counts).map(([label, val]) => {
-                const isActive = condicaoFiltro === label;
+                const isActive = condicaoFiltro === label || (condicaoFiltro === 'CRIT_RECAP' && (label === 'CRITICO' || label === 'RECAPAGEM'));
                 return (
                   <button
                     type="button"
@@ -979,7 +981,7 @@ export default function PneusClient({
                                 className="flex items-center gap-1 px-2 py-0.5 bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 rounded-full text-[9px] font-black uppercase tracking-widest hover:bg-orange-200 dark:hover:bg-orange-500/30 transition-colors"
                                 title="Limpar filtro de status"
                               >
-                                Status: {condicaoFiltro} ✕
+                                Status: {condicaoFiltro === 'CRIT_RECAP' ? 'CRITICO + RECAPAGEM' : condicaoFiltro} ✕
                               </button>
                             )}
                             {filtroDianteiroAtivo && (
