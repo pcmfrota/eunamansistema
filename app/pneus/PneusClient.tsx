@@ -153,6 +153,15 @@ export default function PneusClient({
   const handleClickCondicao = (label: string) => {
     setCondicaoFiltro(prev => (prev === label ? "TODOS" : label));
   };
+  // Filtro "Pneus dianteiros" (só no painel de pesados): mostra apenas DE e DD de cada
+  // boletim, e a condição/contagem passa a considerar só esses dois pneus. Não grava nada,
+  // é só visualização; o cálculo da condição geral do boletim continua o mesmo.
+  const [soDianteiros, setSoDianteiros] = useState(false);
+  const filtroDianteiroAtivo = soDianteiros && tab !== 'leves';
+  const condLinha = (ins: Inspecao) =>
+    filtroDianteiroAtivo ? calcCondicaoPneu({ de: ins.de, dd: ins.dd }) : calcCondicaoPneu(ins);
+  const temDianteiro = (ins: Inspecao) => ins.de != null || ins.dd != null;
+  const posVisiveis = filtroDianteiroAtivo ? (["de", "dd"] as const) : POSICOES;
   const [selectedSchematic, setSelectedSchematic] = useState<Inspecao | null>(null);
   // Boletim aberto na pré-visualização da ficha (ver antes de baixar o PDF).
   const [previewInspecao, setPreviewInspecao] = useState<Inspecao | null>(null);
@@ -324,7 +333,7 @@ export default function PneusClient({
     const c = { BOM: 0, RECAPAGEM: 0, CRITICO: 0, PENDENTE: 0 };
     items.forEach(row => {
       if (row.kind === 'pendente') { c.PENDENTE++; return; }
-      c[calcCondicaoPneu(row.ins)]++;
+      c[condLinha(row.ins)]++;
     });
     return c;
   };
@@ -434,13 +443,20 @@ export default function PneusClient({
   // Keep old variables pointing to active data (used by existing JSX)
   const latestByEq     = activeData.latest;
   const gruposPorModulo= activeData.grupos;
-  const counts         = activeData.counts;
+  // Com "Pneus dianteiros" ligado, os cartões contam só os boletins que têm DE/DD,
+  // pela condição desses dois pneus.
+  const counts = React.useMemo(() => {
+    if (!filtroDianteiroAtivo) return activeData.counts;
+    const c = { BOM: 0, RECAPAGEM: 0, CRITICO: 0 };
+    activeData.latest.filter(temDianteiro).forEach(ins => { c[calcCondicaoPneu({ de: ins.de, dd: ins.dd })]++; });
+    return c;
+  }, [filtroDianteiroAtivo, activeData]);
   const pendentesTotal = activeData.pendentesCount;
   const criticos       = activeData.critList;
   const pieData        = activeData.pieData;
   const globalLatestDate = activeData.latestDate;
   const posMedia       = activeData.pMedia;
-  const total          = activeData.latest.length || 1;
+  const total          = (filtroDianteiroAtivo ? activeData.latest.filter(temDianteiro).length : activeData.latest.length) || 1;
   const atrasados15d   = activeData.atrasados15d;
 
   const modulosDisponiveis = React.useMemo(
@@ -459,6 +475,12 @@ export default function PneusClient({
     const out: { modulo: string; row: DashRow }[] = [];
     Object.entries(gruposFiltrados).forEach(([modulo, items]) => {
       items.forEach(row => {
+        // Pneus dianteiros: só boletins com DE/DD; sem boletim só aparece se o filtro
+        // de Pendentes/Atrasadas estiver ligado.
+        if (filtroDianteiroAtivo) {
+          if (row.kind === 'inspecao' && !temDianteiro(row.ins)) return;
+          if (row.kind === 'pendente' && condicaoFiltro !== 'PENDENTE' && condicaoFiltro !== 'ATRASADO_15D') return;
+        }
         if (condicaoFiltro !== 'TODOS') {
           if (condicaoFiltro === 'ATRASADO_15D') {
             const eqId = row.kind === 'inspecao' ? row.ins.equipamento_id : row.eq.id;
@@ -467,7 +489,7 @@ export default function PneusClient({
           } else {
             const matches = condicaoFiltro === 'PENDENTE'
               ? row.kind === 'pendente'
-              : row.kind === 'inspecao' && calcCondicaoPneu(row.ins) === condicaoFiltro;
+              : row.kind === 'inspecao' && condLinha(row.ins) === condicaoFiltro;
             if (!matches) return;
           }
         }
@@ -483,7 +505,7 @@ export default function PneusClient({
       return pa.localeCompare(pb);
     });
     return out;
-  }, [gruposFiltrados, condicaoFiltro, diasSemBoletimPorEquipamento]);
+  }, [gruposFiltrados, condicaoFiltro, diasSemBoletimPorEquipamento, filtroDianteiroAtivo]);
 
 
   const exportExcel = () => {
@@ -799,6 +821,20 @@ export default function PneusClient({
                   >
                     Pendentes
                   </button>
+                  {tab !== 'leves' && (
+                    <button
+                      type="button"
+                      onClick={() => setSoDianteiros(v => !v)}
+                      title="Mostrar só os pneus dianteiros (DE e DD)"
+                      className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all border ${
+                        filtroDianteiroAtivo
+                          ? "bg-sky-600 text-white border-sky-600 shadow-lg shadow-sky-600/20"
+                          : "bg-zinc-50 dark:bg-zinc-900 text-zinc-500 border-zinc-200 dark:border-zinc-800 hover:border-sky-300"
+                      }`}
+                    >
+                      Pneus dianteiros
+                    </button>
+                  )}
                 </div>
                 <div className="flex gap-3 text-[10px] font-black uppercase tracking-tighter text-zinc-400 ml-2">
                   <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Bom</span>
@@ -862,7 +898,7 @@ export default function PneusClient({
                         }`}>
                            <Circle size={18} fill="currentColor" fillOpacity={0.2} />
                         </span>
-                        <span className="text-[9px] font-black text-zinc-400 uppercase tracking-tight">{isActive ? "Filtrando" : "Global"}</span>
+                        <span className="text-[9px] font-black text-zinc-400 uppercase tracking-tight">{isActive ? "Filtrando" : filtroDianteiroAtivo ? "Dianteiros" : "Global"}</span>
                      </div>
                      <div className="text-2xl font-black text-zinc-900 dark:text-zinc-50">{val}</div>
                      <p className="text-[10px] font-bold text-zinc-500 mt-0.5">{label} · {Math.round((val/total)*100)}%</p>
@@ -915,7 +951,7 @@ export default function PneusClient({
               const items = todosItensFiltrados.map(x => x.row);
               const modCounts = getModuloCounts(items);
               const modTotal = items.length || 1;
-              const totalCriticos = items.filter(row => row.kind === 'inspecao' && calcCondicaoPneu(row.ins) === "CRITICO").length;
+              const totalCriticos = items.filter(row => row.kind === 'inspecao' && condLinha(row.ins) === "CRITICO").length;
               const totalPendentes = items.filter(row => row.kind === 'pendente').length;
 
               return (
@@ -938,6 +974,16 @@ export default function PneusClient({
                                 title="Limpar filtro de status"
                               >
                                 Status: {condicaoFiltro} ✕
+                              </button>
+                            )}
+                            {filtroDianteiroAtivo && (
+                              <button
+                                type="button"
+                                onClick={() => setSoDianteiros(false)}
+                                className="flex items-center gap-1 px-2 py-0.5 bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-400 rounded-full text-[9px] font-black uppercase tracking-widest hover:bg-sky-200 dark:hover:bg-sky-500/30 transition-colors"
+                                title="Limpar filtro de pneus dianteiros"
+                              >
+                                Pneus dianteiros (DE/DD) ✕
                               </button>
                             )}
                           </h4>
@@ -976,17 +1022,21 @@ export default function PneusClient({
                           <th className="px-6 py-3 font-black uppercase tracking-widest text-zinc-400 text-left">Veículo</th>
                           <th className="px-4 py-3 font-black uppercase tracking-widest text-zinc-400 text-left">Módulo</th>
                           <th className="px-4 py-3 font-black uppercase tracking-widest text-zinc-400 text-center">Data</th>
-                          <th className="px-4 py-3 font-black uppercase tracking-widest text-zinc-400 text-center" colSpan={2}>Frontal</th>
-                          <th className="px-4 py-3 font-black uppercase tracking-widest text-zinc-400 text-center" colSpan={4}>Eixo 1</th>
-                          <th className="px-4 py-3 font-black uppercase tracking-widest text-zinc-400 text-center" colSpan={4}>Eixo 2</th>
-                          <th className="px-6 py-3 font-black uppercase tracking-widest text-zinc-400 text-center">Step</th>
+                          <th className="px-4 py-3 font-black uppercase tracking-widest text-zinc-400 text-center" colSpan={2}>{filtroDianteiroAtivo ? "Dianteiros" : "Frontal"}</th>
+                          {!filtroDianteiroAtivo && (
+                            <>
+                              <th className="px-4 py-3 font-black uppercase tracking-widest text-zinc-400 text-center" colSpan={4}>Eixo 1</th>
+                              <th className="px-4 py-3 font-black uppercase tracking-widest text-zinc-400 text-center" colSpan={4}>Eixo 2</th>
+                              <th className="px-6 py-3 font-black uppercase tracking-widest text-zinc-400 text-center">Step</th>
+                            </>
+                          )}
                           <th className="px-4 py-3 font-black uppercase tracking-widest text-zinc-400 text-center">Status</th>
                         </tr>
                         <tr className="bg-zinc-50/30 dark:bg-zinc-900/30">
                           <th className="px-6 py-1.5" />
                           <th className="px-4 py-1.5" />
                           <th className="px-4 py-1.5" />
-                          {["DE","DD","TEI","TEE","TDI","TDE","TEI1","TEE1","TDI1","TDE1","EST"].map(l => (
+                          {(filtroDianteiroAtivo ? ["DE","DD"] : ["DE","DD","TEI","TEE","TDI","TDE","TEI1","TEE1","TDI1","TDE1","EST"]).map(l => (
                             <th key={l} className="px-1 py-1.5 text-center text-orange-500/70 font-black">{l}</th>
                           ))}
                           <th className="px-4 py-1.5" />
@@ -1021,7 +1071,7 @@ export default function PneusClient({
                                     {ins.data_inspecao.split('T')[0].split('-').slice(1, 3).reverse().join('/')}
                                   </span>
                                 </td>
-                                {POSICOES.map(pos => (
+                                {posVisiveis.map(pos => (
                                   <td key={pos} className="px-1 py-3 text-center">
                                     {ins[pos] != null
                                       ? <span className={`inline-block w-8 py-1.5 rounded-lg border-b-2 text-center shadow-sm ${sulcoColor(ins[pos])}`}>{ins[pos]}</span>
@@ -1030,8 +1080,8 @@ export default function PneusClient({
                                   </td>
                                 ))}
                                 <td className="px-4 py-3 text-center">
-                                  <span className={`px-2.5 py-1 rounded-full text-[9px] font-black tracking-widest border ${condBadge(calcCondicaoPneu(ins))}`}>
-                                    {CONDICAO_LABEL[calcCondicaoPneu(ins)]}
+                                  <span className={`px-2.5 py-1 rounded-full text-[9px] font-black tracking-widest border ${condBadge(condLinha(ins))}`}>
+                                    {CONDICAO_LABEL[condLinha(ins)]}
                                   </span>
                                 </td>
                               </tr>
@@ -1067,7 +1117,7 @@ export default function PneusClient({
                                 <td className="px-4 py-3 text-center">
                                   <span className="text-[10px] font-black text-zinc-300 dark:text-zinc-700">—</span>
                                 </td>
-                                {POSICOES.map(pos => (
+                                {posVisiveis.map(pos => (
                                   <td key={pos} className="px-1 py-3 text-center">
                                     <span className="inline-block w-8 py-1.5 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-700 text-zinc-200 dark:text-zinc-700 text-center">—</span>
                                   </td>
@@ -1083,7 +1133,7 @@ export default function PneusClient({
                         })}
                         {todosItensFiltrados.length === 0 && (
                           <tr>
-                            <td colSpan={15} className="px-6 py-10 text-center text-zinc-400 text-xs font-bold uppercase tracking-widest">
+                            <td colSpan={filtroDianteiroAtivo ? 6 : 15} className="px-6 py-10 text-center text-zinc-400 text-xs font-bold uppercase tracking-widest">
                               Nenhum veículo encontrado.
                             </td>
                           </tr>
@@ -1095,7 +1145,7 @@ export default function PneusClient({
                           <td className="px-6 py-2 text-[9px] font-black text-zinc-400 uppercase tracking-widest" colSpan={3}>
                             Resumo ({items.length} veículos)
                           </td>
-                          <td colSpan={12} className="px-4 py-2">
+                          <td colSpan={filtroDianteiroAtivo ? 3 : 12} className="px-4 py-2">
                             <div className="flex gap-2 flex-wrap">
                               {Object.entries(modCounts).filter(([,v]) => v > 0).map(([lbl, v]) => (
                                 <span key={lbl} className={`px-2 py-0.5 text-[8px] font-black rounded-full uppercase ${
