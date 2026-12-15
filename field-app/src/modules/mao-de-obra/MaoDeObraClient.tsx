@@ -461,10 +461,43 @@ export default function MaoDeObraClient({
   // antes de um apontamento poder referenciá-la — essencial pra ordem de sincronização
   // funcionar quando o colaborador começa direto apontando uma atividade, sem antes
   // clicar em "Salvar Rascunho".
+  // Uma ficha por colaborador por dia: antes de criar uma ficha nova, procura a que já existe
+  // (mesmo nome ou matrícula, mesma data) — inclusive a gerada pela Ordem de Serviço. A aberta
+  // tem prioridade sobre a finalizada.
+  const fichaDoDiaExistente = (): FichaMaoObraItem | undefined => {
+    const nome = mecanicoNome.trim().toUpperCase();
+    const matr = String(mecanicoMatricula || "").trim();
+    if (!nome || !dataJornada) return undefined;
+    return fichas
+      .filter(f =>
+        f.id !== editingId &&
+        (f.data_jornada || f.created_at?.split("T")[0]) === dataJornada &&
+        ((matr && String(f.mecanico_matricula || "").trim() === matr) || String(f.mecanico_nome || "").trim().toUpperCase() === nome))
+      .sort((a, b) => (a.status === "Finalizado" ? 1 : 0) - (b.status === "Finalizado" ? 1 : 0))[0];
+  };
+  const fichaExistenteAviso = !editingId ? fichaDoDiaExistente() : undefined;
+  const dataBR = (d: string) => d ? d.split("-").reverse().join("/") : "";
+  // Abre a ficha do dia que já existe no lugar de criar outra. Devolve false se ela está
+  // finalizada e o usuário não pode lançar nela (só a gestão reabre).
+  const usarFichaExistente = (ex: FichaMaoObraItem): boolean => {
+    handleEditFicha(ex, { navigate: false });
+    if (ex.status === "Finalizado" && !veTodos) {
+      toast.show(`${ex.mecanico_nome} já tem a ficha ${ex.numero_ficha} de ${dataBR(dataJornada)} finalizada. Para lançar mais, peça à gestão para reabrir.`, "error");
+      return false;
+    }
+    toast.show(`Já existe a ficha ${ex.numero_ficha} de ${dataBR(dataJornada)}. Os lançamentos continuam nela.`, "info");
+    return true;
+  };
+
   const ensureJornadaPersisted = async (): Promise<{ id: string; created_at: string }> => {
     if (editingId) {
       const existente = fichas.find(f => f.id === editingId);
       return { id: editingId, created_at: existente?.created_at || getCurrentLocalDatetime() };
+    }
+    const exDia = fichaDoDiaExistente();
+    if (exDia) {
+      if (!usarFichaExistente(exDia)) throw new Error(`ficha ${exDia.numero_ficha} finalizada`);
+      return { id: exDia.id, created_at: exDia.created_at || getCurrentLocalDatetime() };
     }
 
     const novoId = gerarId();
@@ -545,6 +578,14 @@ export default function MaoDeObraClient({
     if (finalizar && apontamentosDaJornada.length === 0) {
       toast.show("Adicione ao menos uma atividade antes de finalizar a jornada.", "error");
       return false;
+    }
+
+    if (!editingId) {
+      const exDia = fichaDoDiaExistente();
+      if (exDia) {
+        usarFichaExistente(exDia);
+        return false;
+      }
     }
 
     const { id: jornadaId, created_at } = allocateJornadaId();
@@ -1391,6 +1432,17 @@ export default function MaoDeObraClient({
                       </div>
                     </div>
                   </div>
+                  )}
+                  {fichaExistenteAviso && (
+                    <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 space-y-1">
+                      <p className="text-[11px] text-sky-300">
+                        {fichaExistenteAviso.mecanico_nome} já tem a ficha <b>{fichaExistenteAviso.numero_ficha}</b> em {dataBR(dataJornada)}
+                        {fichaExistenteAviso.status === "Finalizado" ? " (finalizada)" : ""}. É uma ficha por dia: os lançamentos vão para ela.
+                      </p>
+                      <button type="button" onClick={() => usarFichaExistente(fichaExistenteAviso)} className="text-[11px] font-black uppercase tracking-wide text-sky-300 underline">
+                        Abrir ficha {fichaExistenteAviso.numero_ficha}
+                      </button>
+                    </div>
                   )}
                   {editingId && (
                     <p className="text-[10px] text-zinc-500 font-semibold flex items-center gap-1.5">
