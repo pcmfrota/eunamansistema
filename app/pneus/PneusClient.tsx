@@ -824,7 +824,13 @@ export default function PneusClient({
                   {tab !== 'leves' && (
                     <button
                       type="button"
-                      onClick={() => setSoDianteiros(v => !v)}
+                      onClick={() => {
+                        // Ligar já puxa os boletins com dianteiro CRÍTICO (DE ou DD até 4mm);
+                        // os cartões continuam trocando o status. Desligar limpa o status.
+                        const ligar = !filtroDianteiroAtivo;
+                        setSoDianteiros(ligar);
+                        setCondicaoFiltro(ligar ? 'CRITICO' : 'TODOS');
+                      }}
                       title="Mostrar só os pneus dianteiros (DE e DD)"
                       className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all border ${
                         filtroDianteiroAtivo
@@ -979,7 +985,7 @@ export default function PneusClient({
                             {filtroDianteiroAtivo && (
                               <button
                                 type="button"
-                                onClick={() => setSoDianteiros(false)}
+                                onClick={() => { setSoDianteiros(false); setCondicaoFiltro('TODOS'); }}
                                 className="flex items-center gap-1 px-2 py-0.5 bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-400 rounded-full text-[9px] font-black uppercase tracking-widest hover:bg-sky-200 dark:hover:bg-sky-500/30 transition-colors"
                                 title="Limpar filtro de pneus dianteiros"
                               >
