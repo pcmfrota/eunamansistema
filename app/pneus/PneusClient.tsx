@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Upload, Plus, Circle, ShieldAlert, AlertTriangle, Search, Printer, Eye, ArrowLeft, Filter, ChevronDown, ClipboardList, History, LayoutGrid } from "lucide-react";
+import { Download, Upload, Plus, Circle, ShieldAlert, AlertTriangle, Search, Printer, Eye, ArrowLeft, Filter, ChevronDown, History, LayoutGrid } from "lucide-react";
 import { PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Legend } from "recharts";
 import { registrarInspecaoCompleta, atualizarInspecao, excluirInspecao, excluirInspecoesMassivo } from "./actions";
 import { useAuth } from "@/components/auth-context";
@@ -719,19 +719,6 @@ export default function PneusClient({
             <div>
               <h3 className="text-sm font-black uppercase tracking-tight text-zinc-800 dark:text-zinc-100">Boletim Leves</h3>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Painel e inspeções da frota leve</p>
-            </div>
-          </button>
-
-          <button
-            onClick={() => handleSetTab("lista")}
-            className="flex flex-col items-start gap-3 p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-sm hover:shadow-md hover:border-orange-300 dark:hover:border-orange-800 transition-all text-left"
-          >
-            <div className="p-3 bg-zinc-700 text-white rounded-xl shadow-md">
-              <ClipboardList size={22} />
-            </div>
-            <div>
-              <h3 className="text-sm font-black uppercase tracking-tight text-zinc-800 dark:text-zinc-100">Lista</h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Todas as inspeções em formato de lista</p>
             </div>
           </button>
 
