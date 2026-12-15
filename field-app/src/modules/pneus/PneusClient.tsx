@@ -68,6 +68,23 @@ type Pos = typeof POSICOES[number];
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 // Faixa de sulco (mm) e cor/rótulo por condição — fonte única em src/models/pneus.ts:
 // até 4mm crítico, 5-6mm recapagem, acima de 6mm bom.
+// Validade do boletim de pneus (mesma regra do site): cada lançamento vale
+// VALIDADE_BOLETIM_DIAS dias corridos a partir da data do boletim; nos últimos
+// AVISO_VENCER_DIAS dias aparece "falta X dias".
+const VALIDADE_BOLETIM_DIAS = 30;
+const AVISO_VENCER_DIAS = 5;
+
+function validadeBoletim(dataIso: string) {
+  const [y, m, d] = dataIso.split('T')[0].split('-').map(Number);
+  const venc = new Date(y, m - 1, d + VALIDADE_BOLETIM_DIAS);
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  const restante = Math.round((venc.getTime() - hoje.getTime()) / 86400000);
+  if (restante < 0) return { restante, texto: `Vencido há ${-restante}d`, cls: 'bg-red-500/15 text-red-400 border-red-500/30' };
+  if (restante === 0) return { restante, texto: 'Vence hoje', cls: 'bg-red-500/15 text-red-400 border-red-500/30' };
+  if (restante <= AVISO_VENCER_DIAS) return { restante, texto: `Falta${restante !== 1 ? 'm' : ''} ${restante} dia${restante !== 1 ? 's' : ''}`, cls: 'bg-amber-500/15 text-amber-400 border-amber-500/30' };
+  return { restante, texto: `Vence em ${restante}d`, cls: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' };
+}
+
 function sulcoColor(v: number | null): string {
   return sulcoTailwind(v);
 }
@@ -305,7 +322,7 @@ export default function PneusClient({
 
   // Dias corridos desde o último boletim de cada equipamento, considerando TODO o
   // histórico (não só o período selecionado nos filtros de data acima) — o lançamento
-  // é a cada 15 dias, então isso precisa refletir a última vez real que a placa subiu
+  // vale 30 dias (VALIDADE_BOLETIM_DIAS), então isso precisa refletir a última vez real que a placa subiu
   // um boletim, independente de qual intervalo de datas está sendo visualizado no momento.
   // null = equipamento nunca teve nenhum boletim registrado.
   const diasSemBoletimPorEquipamento = React.useMemo(() => {
@@ -330,7 +347,8 @@ export default function PneusClient({
     return map;
   }, [inspecoes, equipamentos]);
 
-  const LIMITE_DIAS_BOLETIM = 15;
+  // Boletim vence depois de VALIDADE_BOLETIM_DIAS dias: passou disso, a placa conta como vencida.
+  const LIMITE_DIAS_BOLETIM = VALIDADE_BOLETIM_DIAS;
 
   const filteredInspecoesRows = inspecoes.filter(i => {
     const eq = i.equipamento_id ? equipamentos.find(e => e.id === i.equipamento_id) : null;
@@ -458,7 +476,14 @@ export default function PneusClient({
         return b.dias - a.dias;
       });
 
-    return { eqs, latest, grupos, modulos, counts, pendentesCount, critList, pieData, latestDate, pMedia, atrasados15d };
+    // Placas cujo último boletim vence nos próximos AVISO_VENCER_DIAS dias (inclui hoje).
+    const aVencer = eqs
+      .map(eq => ({ eq, dias: diasSemBoletimPorEquipamento[eq.id] ?? null }))
+      .filter((x): x is { eq: Equipamento; dias: number } => x.dias != null && x.dias <= LIMITE_DIAS_BOLETIM && x.dias >= LIMITE_DIAS_BOLETIM - AVISO_VENCER_DIAS)
+      .map(({ eq, dias }) => ({ eq, restante: LIMITE_DIAS_BOLETIM - dias }))
+      .sort((a, b) => a.restante - b.restante);
+
+    return { eqs, latest, grupos, modulos, counts, pendentesCount, critList, pieData, latestDate, pMedia, atrasados15d, aVencer };
   };
 
   const pesadosData = React.useMemo(() => buildDashData('PESADA'), [equipamentos, filteredInspecoesRows, diasSemBoletimPorEquipamento]);
@@ -487,6 +512,7 @@ export default function PneusClient({
   const posMedia       = activeData.pMedia;
   const total          = activeData.latest.length || 1;
   const atrasados15d   = activeData.atrasados15d;
+  const aVencer        = activeData.aVencer;
 
   const modulosDisponiveis = React.useMemo(
     () => (isLevesTab ? levesData : pesadosData).modulos,
@@ -789,10 +815,25 @@ export default function PneusClient({
                     <AlertTriangle className="text-red-500 shrink-0 mt-0.5" size={18} />
                     <div className="min-w-0">
                       <p className="text-xs font-black uppercase tracking-wide text-red-400">
-                        {atrasados15d.length} placa{atrasados15d.length !== 1 ? "s" : ""} há mais de {LIMITE_DIAS_BOLETIM} dias sem boletim
+                        {atrasados15d.length} placa{atrasados15d.length !== 1 ? "s" : ""} com boletim vencido (mais de {LIMITE_DIAS_BOLETIM} dias)
                       </p>
                       <p className="text-[11px] font-semibold text-red-400/80 mt-1 break-words">
-                        {atrasados15d.map(({ eq, dias }) => `${eq.placa} (${dias == null ? "nunca teve boletim" : `${dias}d`})`).join(" · ")}
+                        {atrasados15d.map(({ eq, dias }) => `${eq.placa} (${dias == null ? "nunca teve boletim" : `vencido há ${dias - LIMITE_DIAS_BOLETIM}d`})`).join(" · ")}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Aviso: boletins que vencem nos próximos AVISO_VENCER_DIAS dias. */}
+                {aVencer.length > 0 && (
+                  <div className="flex items-start gap-3 p-4 rounded-2xl border border-amber-900/60 bg-amber-950/20">
+                    <CalendarCheck className="text-amber-500 shrink-0 mt-0.5" size={18} />
+                    <div className="min-w-0">
+                      <p className="text-xs font-black uppercase tracking-wide text-amber-400">
+                        {aVencer.length} placa{aVencer.length !== 1 ? "s" : ""} com boletim perto de vencer
+                      </p>
+                      <p className="text-[11px] font-semibold text-amber-400/80 mt-1 break-words">
+                        {aVencer.map(({ eq, restante }) => `${eq.placa} (${restante === 0 ? "vence hoje" : `falta${restante !== 1 ? "m" : ""} ${restante} dia${restante !== 1 ? "s" : ""}`})`).join(" · ")}
                       </p>
                     </div>
                   </div>
@@ -847,7 +888,7 @@ export default function PneusClient({
                       <AlertTriangle size={16} />
                     </span>
                     <div className="text-xl font-black text-red-400">{atrasados15d.length}</div>
-                    <p className="text-[9px] font-bold text-red-500/80 mt-0.5 uppercase">Atrasadas · +{LIMITE_DIAS_BOLETIM}d</p>
+                    <p className="text-[9px] font-bold text-red-500/80 mt-0.5 uppercase">Vencidos · +{LIMITE_DIAS_BOLETIM}d</p>
                   </button>
                 </div>
 
@@ -867,7 +908,7 @@ export default function PneusClient({
                             onClick={() => setCondicaoFiltro('TODOS')}
                             className="flex items-center gap-1 px-2 py-1 bg-amber-500/15 text-amber-400 rounded-full text-[9px] font-black uppercase tracking-widest"
                           >
-                            {condicaoFiltro} ✕
+                            {condicaoFiltro === 'ATRASADO_15D' ? 'VENCIDOS' : condicaoFiltro} ✕
                           </button>
                         )}
                       </div>
@@ -884,9 +925,19 @@ export default function PneusClient({
                               subtitle={`${modulo} · ${fmtDate(ins.data_inspecao)}${ins.km_atual ? ` · ${ins.km_atual} km` : ''}`}
                               meta={(ins as any)._isPendingSync ? "Salvo offline" : undefined}
                               badge={
-                                <span className={cn("px-2 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 border", condBadge(calcCondicaoPneu(ins)))}>
-                                  {CONDICAO_LABEL[calcCondicaoPneu(ins)]}
-                                </span>
+                                <>
+                                  <span className={cn("px-2 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 border", condBadge(calcCondicaoPneu(ins)))}>
+                                    {CONDICAO_LABEL[calcCondicaoPneu(ins)]}
+                                  </span>
+                                  {(() => {
+                                    const v = validadeBoletim(ins.data_inspecao);
+                                    return (
+                                      <span className={cn("px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase shrink-0 border whitespace-nowrap", v.cls)}>
+                                        {v.texto}
+                                      </span>
+                                    );
+                                  })()}
+                                </>
                               }
                               onClick={() => setSelectedSchematic(ins)}
                               rightSlot={<ChevronDown size={16} className="text-zinc-600 -rotate-90" />}
