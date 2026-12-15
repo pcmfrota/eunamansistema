@@ -172,6 +172,9 @@ const syncTasks: Record<
       .select(`
         id, equipamento_id, data_inspecao, km_atual, condicao, observacoes, created_at,
         de, dd, tei, tee, tdi, tde, tei1, tee1, tdi1, tde1, estepe,
+        de_s1, de_s3, dd_s1, dd_s3, tei_s1, tei_s3, tee_s1, tee_s3, tdi_s1, tdi_s3, tde_s1, tde_s3,
+        tei1_s1, tei1_s3, tee1_s1, tee1_s3, tdi1_s1, tdi1_s3, tde1_s1, tde1_s3, estepe_s1, estepe_s3,
+        registrado_por, registrado_por_nome,
         equipamentos(placa, tipo, modulo, categoria)
       `)
       .order("data_inspecao", { ascending: false })
