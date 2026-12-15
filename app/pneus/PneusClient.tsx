@@ -604,7 +604,9 @@ export default function PneusClient({
               <ArrowLeft size={15} /> Voltar
             </button>
 
-            {/* Botão Filtros — retrátil, fechado por padrão pra manter a tela limpa */}
+            {/* Botão Filtros — retrátil, fechado por padrão pra manter a tela limpa. No painel
+                (pesados/leves) os filtros já ficam na barra compacta do próprio painel. */}
+            {tab !== "dashboard" && tab !== "leves" && (
             <button
               onClick={() => setShowFiltros(v => !v)}
               className={cn(
@@ -620,6 +622,7 @@ export default function PneusClient({
               )}
               <ChevronDown size={14} className={cn("transition-transform", showFiltros && "rotate-180")} />
             </button>
+            )}
 
             <button onClick={exportExcel} className="flex items-center gap-2 px-4 py-3 text-xs font-bold text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800 rounded-2xl hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all shadow-sm">
                <Download size={16} /> Exportar
@@ -746,7 +749,7 @@ export default function PneusClient({
         </div>
       )}
 
-      {showFiltros && (
+      {showFiltros && tab !== "dashboard" && tab !== "leves" && (
         <div className="flex flex-wrap items-center gap-3 bg-white dark:bg-zinc-950 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
             {/* Filtro por Placa */}
             <div className="relative group">
@@ -802,85 +805,123 @@ export default function PneusClient({
         {(tab === "dashboard" || tab === "leves") && (
           <div className="space-y-6">
 
-            {/* Dashboard Header: AI Report + Module Filter + Legend */}
-            <div className="bg-white dark:bg-zinc-950 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-sm p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 animate-in slide-in-from-bottom-4 duration-500">
-              <div className="flex flex-col md:flex-row items-start md:items-center gap-4">
-                <button 
-                  onClick={() => setIsAIReportOpen(true)}
-                  className="flex items-center gap-3 px-6 py-4 bg-zinc-900 dark:bg-orange-500/10 text-white dark:text-orange-400 border border-zinc-800 dark:border-orange-500/30 rounded-3xl text-sm font-black uppercase tracking-widest shadow-2xl hover:scale-105 active:scale-95 transition-all group overflow-hidden relative"
-                >
-                  <div className="absolute inset-0 bg-gradient-to-r from-orange-500/20 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000"></div>
-                  <Sparkles size={20} className="text-orange-500 animate-pulse" />
-                  RELATÓRIO IA
-                </button>
-                <div>
-                  <h3 className="font-black text-zinc-800 dark:text-zinc-200 tracking-tight text-lg">
-                    {tab === 'leves' ? '🚗 Painel — Carros Leves' : '🚛 Painel — Veículos Pesados'}
-                  </h3>
-                  <p className="text-[11px] font-bold text-zinc-400 uppercase flex items-center gap-2">
-                    <CalendarCheck size={14} className="text-emerald-500" />
-                    Última Atualização: <span className="text-zinc-900 dark:text-zinc-50">{fmtDate(globalLatestDate)}</span>
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                {/* Module Filter Tabs */}
-                <div className="flex flex-wrap gap-2">
-                  {modulosDisponiveis.map(mod => (
+            {/* Cabeçalho do painel: título + barra de filtros compacta (módulo, placa, período,
+                Pendentes, Dianteiros). Substitui a fileira de botões por módulo e a caixa de
+                filtros separada — mesmos estados, só a apresentação mudou. */}
+            {(() => {
+              const ctl = "h-9 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs font-bold text-zinc-700 dark:text-zinc-300 outline-none focus:border-orange-400 transition-colors";
+              const pill = (ativo: boolean, cor: string) => cn(
+                "h-9 px-3 rounded-xl border text-[11px] font-black uppercase tracking-wide transition-colors",
+                ativo ? cor : "bg-white dark:bg-zinc-950 text-zinc-500 border-zinc-200 dark:border-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-300"
+              );
+              const algumFiltro = !!search || searchStatus.length > 0 || moduloFiltro !== 'TODOS' || condicaoFiltro !== 'TODOS' || filtroDianteiroAtivo;
+              return (
+                <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm px-4 py-3 space-y-3 animate-in slide-in-from-bottom-4 duration-500">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="font-black text-zinc-800 dark:text-zinc-200 tracking-tight text-base">
+                        {tab === 'leves' ? '🚗 Painel — Carros Leves' : '🚛 Painel — Veículos Pesados'}
+                      </h3>
+                      <p className="text-[10px] font-bold text-zinc-400 uppercase flex items-center gap-1.5">
+                        <CalendarCheck size={12} className="text-emerald-500" />
+                        Última atualização: <span className="text-zinc-700 dark:text-zinc-200">{fmtDate(globalLatestDate)}</span>
+                      </p>
+                    </div>
                     <button
-                      key={mod}
-                      onClick={() => setModuloFiltro(mod)}
-                      className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all border ${
-                        moduloFiltro === mod
-                          ? "bg-orange-500 text-white border-orange-500 shadow-lg shadow-orange-500/20"
-                          : "bg-zinc-50 dark:bg-zinc-900 text-zinc-500 border-zinc-200 dark:border-zinc-800 hover:border-orange-300"
-                      }`}
+                      onClick={() => setIsAIReportOpen(true)}
+                      className="flex items-center gap-2 h-9 px-3 rounded-xl border border-orange-200 dark:border-orange-500/30 bg-orange-50 dark:bg-orange-500/10 text-orange-600 dark:text-orange-400 text-[11px] font-black uppercase tracking-wide hover:bg-orange-100 dark:hover:bg-orange-500/20 transition-colors"
                     >
-                      {mod}
+                      <Sparkles size={14} /> Relatório IA
                     </button>
-                  ))}
-                  {/* Atalho rápido pro filtro de status PENDENTE (mesmo filtro do card de KPI
-                      abaixo), direto ao lado dos módulos pra não precisar rolar a tela. */}
-                  <button
-                    type="button"
-                    onClick={() => handleClickCondicao('PENDENTE')}
-                    className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all border border-dashed ${
-                      condicaoFiltro === 'PENDENTE'
-                        ? "bg-zinc-700 text-white border-zinc-700 shadow-lg shadow-zinc-700/20 dark:bg-zinc-300 dark:text-zinc-900 dark:border-zinc-300"
-                        : "bg-zinc-50 dark:bg-zinc-900 text-zinc-500 border-zinc-300 dark:border-zinc-700 hover:border-zinc-400"
-                    }`}
-                  >
-                    Pendentes
-                  </button>
-                  {tab !== 'leves' && (
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <select
+                        value={moduloFiltro}
+                        onChange={e => setModuloFiltro(e.target.value)}
+                        className={cn(ctl, "appearance-none pl-3 pr-8 uppercase")}
+                        title="Módulo"
+                      >
+                        {modulosDisponiveis.map(mod => (
+                          <option key={mod} value={mod}>{mod === 'TODOS' ? 'Todos os módulos' : mod}</option>
+                        ))}
+                      </select>
+                      <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
+                    </div>
+
+                    <div className="relative">
+                      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
+                      <input
+                        type="text"
+                        placeholder="Placa"
+                        value={search}
+                        onChange={e => setSearch(e.target.value)}
+                        className={cn(ctl, "pl-8 pr-3 w-32 uppercase placeholder:normal-case placeholder:font-semibold placeholder:text-zinc-400")}
+                      />
+                    </div>
+
+                    <div className={cn(ctl, "flex items-center gap-1.5 px-2.5")} title="Período dos boletins">
+                      <input type="date" value={dateInicio} onChange={e => setDateInicio(e.target.value)} className="bg-transparent text-[11px] font-bold outline-none" />
+                      <span className="text-zinc-300">–</span>
+                      <input type="date" value={dateFim} onChange={e => setDateFim(e.target.value)} className="bg-transparent text-[11px] font-bold outline-none" />
+                    </div>
+
+                    <span className="hidden md:block w-px h-6 bg-zinc-200 dark:bg-zinc-800 mx-1" />
+
                     <button
                       type="button"
-                      onClick={() => {
-                        // Ligar já puxa os boletins com dianteiro CRÍTICO ou em RECAPAGEM (DE ou DD até 6mm);
-                        // os cartões continuam trocando o status. Desligar limpa o status.
-                        const ligar = !filtroDianteiroAtivo;
-                        setSoDianteiros(ligar);
-                        setCondicaoFiltro(ligar ? 'CRIT_RECAP' : 'TODOS');
-                      }}
-                      title="Mostrar só os pneus dianteiros (DE e DD)"
-                      className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all border ${
-                        filtroDianteiroAtivo
-                          ? "bg-sky-600 text-white border-sky-600 shadow-lg shadow-sky-600/20"
-                          : "bg-zinc-50 dark:bg-zinc-900 text-zinc-500 border-zinc-200 dark:border-zinc-800 hover:border-sky-300"
-                      }`}
+                      onClick={() => handleClickCondicao('PENDENTE')}
+                      className={pill(condicaoFiltro === 'PENDENTE', "bg-zinc-700 text-white border-zinc-700 dark:bg-zinc-300 dark:text-zinc-900 dark:border-zinc-300")}
                     >
-                      Pneus dianteiros
+                      Pendentes
                     </button>
-                  )}
+                    {tab !== 'leves' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          // Ligar já puxa os boletins com dianteiro CRÍTICO ou em RECAPAGEM (DE ou DD até 6mm);
+                          // os cartões continuam trocando o status. Desligar limpa o status.
+                          const ligar = !filtroDianteiroAtivo;
+                          setSoDianteiros(ligar);
+                          setCondicaoFiltro(ligar ? 'CRIT_RECAP' : 'TODOS');
+                        }}
+                        title="Mostrar só os pneus dianteiros (DE e DD)"
+                        className={pill(filtroDianteiroAtivo, "bg-sky-600 text-white border-sky-600")}
+                      >
+                        Dianteiros
+                      </button>
+                    )}
+
+                    {searchStatus.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchStatus([])}
+                        className="h-9 px-3 rounded-xl bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400 text-[10px] font-black uppercase tracking-wide"
+                        title="Limpar filtro de status"
+                      >
+                        Status: {searchStatus.join(', ')} ✕
+                      </button>
+                    )}
+
+                    {algumFiltro && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleClearFilters();
+                          setModuloFiltro('TODOS');
+                          setCondicaoFiltro('TODOS');
+                          setSoDianteiros(false);
+                        }}
+                        className="h-9 px-2 text-[11px] font-bold text-zinc-400 hover:text-red-500 transition-colors"
+                      >
+                        Limpar filtros
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="flex gap-3 text-[10px] font-black uppercase tracking-tighter text-zinc-400 ml-2">
-                  <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Bom</span>
-                  <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-yellow-400" /> Recapagem</span>
-                  <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-red-500" /> Crítico</span>
-                  <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-zinc-300" /> Pendente</span>
-                </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {/* Global KPI Cards — clique num cartão pra filtrar a tabela abaixo por aquele status; clique de novo pra limpar */}
             <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
