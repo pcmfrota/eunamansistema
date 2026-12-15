@@ -37,6 +37,7 @@ import { opcoesMecanicos, valorMecanico, resolverMecanico, idMecanicoPorNome, ty
 import { ControleTempoEtapa, ResumoTemposOS, SeloStatus, resumoEtapa } from "./TempoEtapa";
 import { statusAtividade } from "@/lib/tempoAtividades";
 import { codigosProdutivosMaoObra, etapaSemCodigoMaoObra, novoIdEtapa } from "@/lib/maoObraOS";
+import { ultimoApontamentoMaoObra, fimEmMinutos, hhmmParaMin, minParaHhmm } from "@/lib/ultimoApontamentoMaoObra";
 import { TIPOS_MANUTENCAO, MOTIVO_PREVENTIVA, classeDoTipo, normalizarMotivos } from "@/lib/tipoManutencao";
 import { EscolhaTipoOS } from "./EscolhaTipoOS";
 import {
@@ -367,6 +368,62 @@ export default function OSClient({
   // (botão "Concluir Descrição"), recolhe e abre o próximo — criando um novo em branco se
   // esse era o último. null = nenhum aberto (ex: ao editar uma OS já toda preenchida).
   const [descricaoExpandida, setDescricaoExpandida] = useState<number | null>(0);
+
+  // Último horário apontado do mecânico no dia (ficha de mão de obra + outras etapas desta OS).
+  // Ao escolher o mecânico da etapa, o Início já vem com esse horário se ainda estiver vazio.
+  // Só leitura: não mexe na ficha. Chave = etapa_id (não muda ao reordenar).
+  type UltimoMO = { nome: string; data: string; carregando: boolean; hora: string | null; fonte: string | null; emAberto: string | null; aplicado: boolean };
+  const [ultimoMO, setUltimoMO] = useState<Record<string, UltimoMO>>({});
+  const formRef = useRef(form);
+  formRef.current = form;
+  const buscarUltimoHorarioMecanico = async (idx: number, nome: string, matricula: string) => {
+    const etapa = formRef.current.descricoes_atividade[idx];
+    if (!etapa) return;
+    const chave = etapa.etapa_id || `i${idx}`;
+    const nomeN = nome.trim().toUpperCase();
+    if (!nomeN) {
+      setUltimoMO((p) => { const n = { ...p }; delete n[chave]; return n; });
+      return;
+    }
+    const data = (etapa.data || (formRef.current.data_abertura || "").slice(0, 10) || getCurrentLocalDatetime().slice(0, 10)).slice(0, 10);
+    setUltimoMO((p) => ({ ...p, [chave]: { nome, data, carregando: true, hora: null, fonte: null, emAberto: null, aplicado: false } }));
+
+    const r = await ultimoApontamentoMaoObra({ nome, matricula, data, online: isOnline });
+
+    // Outras etapas desta OS (ainda não gravadas) do mesmo mecânico no mesmo dia.
+    const atual = formRef.current;
+    let minOS: number | null = null;
+    atual.descricoes_atividade.forEach((d, j) => {
+      if (j === idx || (d.mecanico_nome || "").trim().toUpperCase() !== nomeN) return;
+      const dd = (d.data || (atual.data_abertura || "").slice(0, 10)).slice(0, 10);
+      if (dd !== data) return;
+      const fim = fimEmMinutos(d.hora_inicio, d.hora_fim);
+      if (fim != null && (minOS == null || fim > minOS)) minOS = fim;
+    });
+    const minFicha = hhmmParaMin(r.hora);
+    let hora: string | null = r.hora;
+    let fonte: string | null = r.ficha ? `ficha ${r.ficha}` : (r.hora ? "ficha de mão de obra" : null);
+    if (minOS != null && (minFicha == null || minOS > minFicha)) {
+      hora = minParaHhmm(minOS);
+      fonte = "outra etapa desta OS";
+    }
+
+    // Preenche o Início só se continuar vazio e o mecânico da etapa ainda for o mesmo.
+    let aplicado = false;
+    const alvo = atual.descricoes_atividade.findIndex((d) => (d.etapa_id || "") === (etapa.etapa_id || "") && !!etapa.etapa_id);
+    const iAlvo = alvo >= 0 ? alvo : idx;
+    const e2 = atual.descricoes_atividade[iAlvo];
+    if (hora && e2 && !e2.hora_inicio && (e2.mecanico_nome || "").trim().toUpperCase() === nomeN) {
+      aplicado = true;
+      setForm((p) => {
+        const arr = [...p.descricoes_atividade];
+        if (!arr[iAlvo] || arr[iAlvo].hora_inicio) return p;
+        arr[iAlvo] = { ...arr[iAlvo], hora_inicio: hora as string };
+        return { ...p, descricoes_atividade: arr };
+      });
+    }
+    setUltimoMO((p) => (p[chave]?.nome !== nome ? p : { ...p, [chave]: { nome, data, carregando: false, hora, fonte, emAberto: r.emAberto, aplicado } }));
+  };
 
   const [actionItem, setActionItem] = useState<any>(null);
   // Ficha oficial (mesmo layout do site, ver pdfFichaOS.ts) — visualizar/baixar/compartilhar.
@@ -1864,10 +1921,45 @@ export default function OSClient({
                           arr[idx] = { ...arr[idx], mecanico_id: r.id || "", mecanico_nome: r.nome, mecanico_matricula: r.id ? r.matricula : arr[idx].mecanico_matricula };
                           return { ...p, descricoes_atividade: arr };
                         });
+                        // depois do setForm: o formRef pega o mecânico novo no próximo render
+                        setTimeout(() => { void buscarUltimoHorarioMecanico(idx, r.nome, r.matricula || bloco.mecanico_matricula || ""); }, 0);
                       }}
                       options={opcoesMecanicos(colaboradores as Colaborador[], { atual: { id: bloco.mecanico_id, nome: bloco.mecanico_nome, matricula: bloco.mecanico_matricula } })}
                       placeholder="Buscar mecânico por nome ou matrícula..."
                     />
+                    {(() => {
+                      const u = ultimoMO[bloco.etapa_id || `i${idx}`];
+                      if (!u || !bloco.mecanico_nome.trim() || u.nome.trim().toUpperCase() !== bloco.mecanico_nome.trim().toUpperCase()) return null;
+                      const hoje = getCurrentLocalDatetime().slice(0, 10);
+                      const dia = u.data === hoje ? "hoje" : `em ${u.data.slice(8, 10)}/${u.data.slice(5, 7)}`;
+                      if (u.carregando) return <p className="text-[11px] text-zinc-500 px-1">Buscando último apontamento de mão de obra...</p>;
+                      return (
+                        <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 space-y-1">
+                          {u.hora ? (
+                            <>
+                              <p className="text-[11px] text-sky-300">
+                                Último apontamento {dia}: <b>{u.hora}</b>{u.fonte ? ` (${u.fonte})` : ""}.
+                                {u.aplicado && bloco.hora_inicio === u.hora ? " Início preenchido com esse horário." : ""}
+                              </p>
+                              {bloco.hora_inicio !== u.hora && (
+                                <button
+                                  type="button"
+                                  onClick={() => atualizar("hora_inicio", u.hora as string)}
+                                  className="text-[11px] font-black uppercase tracking-wide text-sky-300 underline"
+                                >
+                                  Usar {u.hora} no início
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <p className="text-[11px] text-zinc-400">Sem apontamento de mão de obra desse mecânico {dia}.</p>
+                          )}
+                          {u.emAberto && (
+                            <p className="text-[11px] text-amber-400">A ficha tem uma atividade sem término desde {u.emAberto}. Confira na ficha de mão de obra.</p>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {bloco.mecanico_nome.trim() && (
                       <p className="text-[11px] font-semibold text-zinc-400 px-1">
                         {bloco.mecanico_matricula ? `Matrícula ${bloco.mecanico_matricula}` : "Matrícula não cadastrada — atualize no cadastro de colaboradores (Base de Frotas)."}
