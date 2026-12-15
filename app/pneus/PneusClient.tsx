@@ -10,7 +10,7 @@ import PneusModal from "./PneusModal";
 import PneusImportModal from "./PneusImportModal";
 import PneusAIReport from "./PneusAIReport";
 import PneuEsquemaModal from "./PneuEsquemaModal";
-import { Sparkles, CalendarCheck, Archive, RefreshCw } from "lucide-react";
+import { Sparkles, CalendarCheck, Archive, RefreshCw, MoreVertical, Pencil, Trash2, Share2, FileDown } from "lucide-react";
 import { useOffline } from "@/components/offline-provider";
 import { localDb } from "@/lib/offline-db";
 import { cn } from "@/lib/utils";
@@ -179,6 +179,16 @@ export default function PneusClient({
   const [soDianteiros, setSoDianteiros] = useState(false);
   // Alerta de críticos no topo: clicar abre a lista de placas e pneus em alerta.
   const [alertaAberto, setAlertaAberto] = useState(false);
+  // Menu de ações (⋮) de cada boletim na tabela de veículos do painel. Posição fixa na tela
+  // porque a tabela tem rolagem horizontal e cortaria um menu absoluto.
+  const [menuAcoes, setMenuAcoes] = useState<{ ins: Inspecao; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!menuAcoes) return;
+    const fechar = () => setMenuAcoes(null);
+    window.addEventListener('scroll', fechar, true);
+    window.addEventListener('resize', fechar);
+    return () => { window.removeEventListener('scroll', fechar, true); window.removeEventListener('resize', fechar); };
+  }, [menuAcoes]);
   const filtroDianteiroAtivo = soDianteiros && tab !== 'leves';
   const condLinha = (ins: Inspecao) =>
     filtroDianteiroAtivo ? calcCondicaoPneu({ de: ins.de, dd: ins.dd }) : calcCondicaoPneu(ins);
@@ -1168,6 +1178,7 @@ export default function PneusClient({
                             </>
                           )}
                           <th className="px-4 py-3 font-black uppercase tracking-widest text-zinc-400 text-center">Status</th>
+                          <th className="px-2 py-3 font-black uppercase tracking-widest text-zinc-400 text-center w-10">Ações</th>
                         </tr>
                         <tr className="bg-zinc-50/30 dark:bg-zinc-900/30">
                           <th className="px-6 py-1.5" />
@@ -1177,6 +1188,7 @@ export default function PneusClient({
                             <th key={l} className="px-1 py-1.5 text-center text-orange-500/70 font-black">{l}</th>
                           ))}
                           <th className="px-4 py-1.5" />
+                          <th className="px-2 py-1.5" />
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-50 dark:divide-zinc-900 font-bold">
@@ -1229,6 +1241,19 @@ export default function PneusClient({
                                     {CONDICAO_LABEL[condLinha(ins)]}
                                   </span>
                                 </td>
+                                <td className="px-2 py-3 text-center">
+                                  <button
+                                    type="button"
+                                    onClick={e => {
+                                      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                                      setMenuAcoes(m => (m?.ins.id === ins.id ? null : { ins, x: r.right, y: r.bottom }));
+                                    }}
+                                    className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:hover:text-zinc-200 dark:hover:bg-zinc-800 transition-colors"
+                                    title="Ações do boletim"
+                                  >
+                                    <MoreVertical size={16} />
+                                  </button>
+                                </td>
                               </tr>
                             );
                           } else {
@@ -1272,13 +1297,14 @@ export default function PneusClient({
                                     PENDENTE
                                   </span>
                                 </td>
+                                <td className="px-2 py-3" />
                               </tr>
                             );
                           }
                         })}
                         {todosItensFiltrados.length === 0 && (
                           <tr>
-                            <td colSpan={filtroDianteiroAtivo ? 6 : 15} className="px-6 py-10 text-center text-zinc-400 text-xs font-bold uppercase tracking-widest">
+                            <td colSpan={filtroDianteiroAtivo ? 7 : 16} className="px-6 py-10 text-center text-zinc-400 text-xs font-bold uppercase tracking-widest">
                               Nenhum veículo encontrado.
                             </td>
                           </tr>
@@ -1290,7 +1316,7 @@ export default function PneusClient({
                           <td className="px-6 py-2 text-[9px] font-black text-zinc-400 uppercase tracking-widest" colSpan={3}>
                             Resumo ({items.length} veículos)
                           </td>
-                          <td colSpan={filtroDianteiroAtivo ? 3 : 12} className="px-4 py-2">
+                          <td colSpan={filtroDianteiroAtivo ? 4 : 13} className="px-4 py-2">
                             <div className="flex gap-2 flex-wrap">
                               {Object.entries(modCounts).filter(([,v]) => v > 0).map(([lbl, v]) => (
                                 <span key={lbl} className={`px-2 py-0.5 text-[8px] font-black rounded-full uppercase ${
@@ -1309,6 +1335,44 @@ export default function PneusClient({
                     </table>
                   </div>
                 </div>
+              );
+            })()}
+
+            {menuAcoes && (() => {
+              const ins = menuAcoes.ins;
+              const item = "w-full flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-left";
+              const fechar = () => setMenuAcoes(null);
+              return (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={fechar} />
+                  <div
+                    className="fixed z-50 w-48 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xl"
+                    style={{ top: Math.min(menuAcoes.y + 4, window.innerHeight - 230), left: Math.max(8, menuAcoes.x - 192) }}
+                  >
+                    <p className="px-3 pb-1.5 mb-1 border-b border-zinc-100 dark:border-zinc-800 text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                      {ins.equipamentos?.placa} · {fmtDate(ins.data_inspecao)}
+                    </p>
+                    <button type="button" className={item} onClick={() => { fechar(); setPreviewInspecao(ins); }}>
+                      <Eye size={14} /> Ver ficha
+                    </button>
+                    <button type="button" className={item} onClick={() => { fechar(); downloadBoletimPDF(ins); }}>
+                      <FileDown size={14} /> Baixar / imprimir PDF
+                    </button>
+                    <button type="button" className={item} onClick={() => { fechar(); gerarFichaPneusPDF(ins, 'share'); }}>
+                      <Share2 size={14} /> Compartilhar
+                    </button>
+                    {!isVisitante && (
+                      <>
+                        <button type="button" className={item} onClick={() => { fechar(); setEditingItem(ins); setIsModalOpen(true); }}>
+                          <Pencil size={14} /> Editar
+                        </button>
+                        <button type="button" className={cn(item, "text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30")} onClick={() => { fechar(); handleDelete(ins.id); }}>
+                          <Trash2 size={14} /> Excluir
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </>
               );
             })()}
 
