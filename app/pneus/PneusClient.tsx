@@ -882,51 +882,6 @@ export default function PneusClient({
               </div>
             </div>
 
-            {/* Explica a lógica de cálculo da condição geral (mesmo texto do formulário de
-                registro), aqui na aba principal do Boletim pra quem só está consultando. */}
-            <div className="bg-white dark:bg-zinc-950 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-sm p-5 space-y-2">
-              <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Como a condição geral é calculada</p>
-              <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] font-bold text-zinc-700 dark:text-zinc-300">
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" /> Crítico — sulco até 4mm</span>
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-yellow-400 shrink-0" /> Recapagem — sulco de 5 a 6mm</span>
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" /> Bom — sulco acima de 6mm</span>
-              </div>
-              <p className="text-[10px] text-zinc-400 dark:text-zinc-500 leading-relaxed">
-                Vale o <b>pior valor entre o Sulco 2 (meio)</b> de todas as posições — Sulco 1 (direito) e Sulco 3 (esquerdo) são só apoio visual, não entram nessa conta. <b>Exemplo:</b> se 10 posições estão com meio em 12mm e o TDE está com meio em 3mm, a condição geral vira <b>CRÍTICO</b>.
-              </p>
-            </div>
-
-            {/* Aviso: placas há mais de LIMITE_DIAS_BOLETIM dias sem nenhum boletim (independe
-                do período selecionado nos filtros de data acima — usa o histórico real). */}
-            {atrasados15d.length > 0 && (
-              <div className="flex items-start gap-3 p-4 rounded-2xl border-2 border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/20">
-                <AlertTriangle className="text-red-500 shrink-0 mt-0.5" size={18} />
-                <div className="min-w-0">
-                  <p className="text-xs font-black uppercase tracking-wide text-red-700 dark:text-red-400">
-                    {atrasados15d.length} placa{atrasados15d.length !== 1 ? "s" : ""} com boletim de pneus vencido (mais de {LIMITE_DIAS_BOLETIM} dias)
-                  </p>
-                  <p className="text-[11px] font-semibold text-red-600/90 dark:text-red-400/80 mt-1 break-words">
-                    {atrasados15d.map(({ eq, dias }) => `${eq.placa} (${dias == null ? "nunca teve boletim" : `vencido há ${dias - LIMITE_DIAS_BOLETIM}d`})`).join(" · ")}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* Aviso: boletins que vencem nos próximos AVISO_VENCER_DIAS dias. */}
-            {aVencer.length > 0 && (
-              <div className="flex items-start gap-3 p-4 rounded-2xl border-2 border-amber-300 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/20">
-                <CalendarCheck className="text-amber-500 shrink-0 mt-0.5" size={18} />
-                <div className="min-w-0">
-                  <p className="text-xs font-black uppercase tracking-wide text-amber-700 dark:text-amber-400">
-                    {aVencer.length} placa{aVencer.length !== 1 ? "s" : ""} com boletim de pneus perto de vencer
-                  </p>
-                  <p className="text-[11px] font-semibold text-amber-700/90 dark:text-amber-400/80 mt-1 break-words">
-                    {aVencer.map(({ eq, restante }) => `${eq.placa} (${restante === 0 ? "vence hoje" : `falta${restante !== 1 ? "m" : ""} ${restante} dia${restante !== 1 ? "s" : ""}`})`).join(" · ")}
-                  </p>
-                </div>
-              </div>
-            )}
-
             {/* Global KPI Cards — clique num cartão pra filtrar a tabela abaixo por aquele status; clique de novo pra limpar */}
             <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
               {Object.entries(counts).map(([label, val]) => {
@@ -1260,6 +1215,52 @@ export default function PneusClient({
                  </ResponsiveContainer>
                </div>
             </div>
+
+            {/* Informações de cálculo e avisos de validade, abaixo dos gráficos. */}
+            {/* Explica a lógica de cálculo da condição geral (mesmo texto do formulário de
+                registro), aqui na aba principal do Boletim pra quem só está consultando. */}
+            <div className="bg-white dark:bg-zinc-950 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-sm p-5 space-y-2">
+              <p className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">Como a condição geral é calculada</p>
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] font-bold text-zinc-700 dark:text-zinc-300">
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" /> Crítico — sulco até 4mm</span>
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-yellow-400 shrink-0" /> Recapagem — sulco de 5 a 6mm</span>
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" /> Bom — sulco acima de 6mm</span>
+              </div>
+              <p className="text-[10px] text-zinc-400 dark:text-zinc-500 leading-relaxed">
+                Vale o <b>pior valor entre o Sulco 2 (meio)</b> de todas as posições — Sulco 1 (direito) e Sulco 3 (esquerdo) são só apoio visual, não entram nessa conta. <b>Exemplo:</b> se 10 posições estão com meio em 12mm e o TDE está com meio em 3mm, a condição geral vira <b>CRÍTICO</b>.
+              </p>
+            </div>
+
+            {/* Aviso: placas há mais de LIMITE_DIAS_BOLETIM dias sem nenhum boletim (independe
+                do período selecionado nos filtros de data acima — usa o histórico real). */}
+            {atrasados15d.length > 0 && (
+              <div className="flex items-start gap-3 p-4 rounded-2xl border-2 border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/20">
+                <AlertTriangle className="text-red-500 shrink-0 mt-0.5" size={18} />
+                <div className="min-w-0">
+                  <p className="text-xs font-black uppercase tracking-wide text-red-700 dark:text-red-400">
+                    {atrasados15d.length} placa{atrasados15d.length !== 1 ? "s" : ""} com boletim de pneus vencido (mais de {LIMITE_DIAS_BOLETIM} dias)
+                  </p>
+                  <p className="text-[11px] font-semibold text-red-600/90 dark:text-red-400/80 mt-1 break-words">
+                    {atrasados15d.map(({ eq, dias }) => `${eq.placa} (${dias == null ? "nunca teve boletim" : `vencido há ${dias - LIMITE_DIAS_BOLETIM}d`})`).join(" · ")}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Aviso: boletins que vencem nos próximos AVISO_VENCER_DIAS dias. */}
+            {aVencer.length > 0 && (
+              <div className="flex items-start gap-3 p-4 rounded-2xl border-2 border-amber-300 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/20">
+                <CalendarCheck className="text-amber-500 shrink-0 mt-0.5" size={18} />
+                <div className="min-w-0">
+                  <p className="text-xs font-black uppercase tracking-wide text-amber-700 dark:text-amber-400">
+                    {aVencer.length} placa{aVencer.length !== 1 ? "s" : ""} com boletim de pneus perto de vencer
+                  </p>
+                  <p className="text-[11px] font-semibold text-amber-700/90 dark:text-amber-400/80 mt-1 break-words">
+                    {aVencer.map(({ eq, restante }) => `${eq.placa} (${restante === 0 ? "vence hoje" : `falta${restante !== 1 ? "m" : ""} ${restante} dia${restante !== 1 ? "s" : ""}`})`).join(" · ")}
+                  </p>
+                </div>
+              </div>
+            )}
 
           </div>
         )}
