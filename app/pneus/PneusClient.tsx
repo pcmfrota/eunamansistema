@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { createClient as createSupabaseBrowser } from "@/utils/supabase/client";
 import { useRouter } from "next/navigation";
 import { Download, Upload, Plus, Circle, ShieldAlert, AlertTriangle, Search, Printer, Eye, ArrowLeft, Filter, ChevronDown, ClipboardList, History, LayoutGrid } from "lucide-react";
 import { PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Legend } from "recharts";
@@ -270,44 +269,18 @@ export default function PneusClient({
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
   });
 
-  // ── Filtro de mês: períodos do calendário Suzano (RF'XX), igual ao resto do sistema.
-  // Sem calendário carregado (offline sem base), cai para os meses civis. Escolher um mês
+  // ── Filtro de mês: mês civil (dia 1 ao último dia), últimos 12 meses. Escolher um mês
   // só preenche as datas de início/fim; as datas continuam editáveis à mão.
-  const [calendarioSuzano, setCalendarioSuzano] = useState<{ ano: number; mes: number; data_inicio: string; data_fim: string }[]>([]);
-  useEffect(() => {
-    let ativo = true;
-    (async () => {
-      try {
-        const local = await localDb.getAll<any>("calendario_suzano");
-        if (ativo && local?.length) { setCalendarioSuzano(local); return; }
-      } catch { /* sem base local: tenta o servidor */ }
-      try {
-        const { data } = await createSupabaseBrowser().from("calendario_suzano").select("ano, mes, data_inicio, data_fim");
-        if (ativo && data?.length) setCalendarioSuzano(data as any);
-      } catch { /* fica com os meses civis */ }
-    })();
-    return () => { ativo = false; };
-  }, []);
   const opcoesMes = React.useMemo(() => {
     const hoje = new Date();
-    const hojeStr = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
-    const dm = (iso: string) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
-    if (calendarioSuzano.length) {
-      return calendarioSuzano
-        .filter(p => p.data_inicio && p.data_fim && String(p.data_inicio).slice(0, 10) <= hojeStr)
-        .map(p => ({ ini: String(p.data_inicio).slice(0, 10), fim: String(p.data_fim).slice(0, 10), ano: p.ano, mes: p.mes }))
-        .sort((a, b) => b.ini.localeCompare(a.ini))
-        .slice(0, 12)
-        .map(p => ({ ini: p.ini, fim: p.fim, label: `RF'${String(p.mes).padStart(2, '0')}/${p.ano} · ${dm(p.ini)} a ${dm(p.fim)}` }));
-    }
-    const nomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const nomes = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
     return Array.from({ length: 12 }, (_, i) => {
       const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
       const ult = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
       const mm = String(d.getMonth() + 1).padStart(2, '0');
       return { ini: `${d.getFullYear()}-${mm}-01`, fim: `${d.getFullYear()}-${mm}-${String(ult).padStart(2, '0')}`, label: `${nomes[d.getMonth()]}/${d.getFullYear()}` };
     });
-  }, [calendarioSuzano]);
+  }, []);
 
   // ── Helpers para verificação de status e categoria ──
   const isEquipamentoAtivo = (eq: any) => {
