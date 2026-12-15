@@ -364,9 +364,29 @@ export default function PneusClient({
   // (mais os boletins antigos sem essa marca, já que não dá pra saber de quem eram); admin
   // continua vendo tudo. Não mexe no Dashboard (Veículos) nem na Lista — essas são a visão
   // operacional da frota inteira, não um log de quem lançou, e precisam continuar globais.
-  const historicoVisivel = isAdmin
-    ? filteredInspecoesRows
-    : filteredInspecoesRows.filter(i => !i.registrado_por || i.registrado_por === user?.id);
+  //
+  // O Histórico é permanente: não usa o período do painel (que começa no mês atual e fazia
+  // os boletins "sumirem" na virada do mês). Tem filtros próprios de placa e mês, e por
+  // padrão mostra todos os meses.
+  const [histPlaca, setHistPlaca] = useState("");
+  const [histMes, setHistMes] = useState(""); // "" = todos os meses; senão "YYYY-MM"
+  const NOMES_MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const historicoBase = inspecoes.filter(i => {
+    const eq = i.equipamento_id ? equipamentos.find(e => e.id === i.equipamento_id) : null;
+    if (eq && !isEquipamentoAtivo(eq)) return false;
+    return isAdmin || !i.registrado_por || i.registrado_por === user?.id;
+  });
+  // Meses que têm boletim lançado (do mais recente pro mais antigo), com a quantidade.
+  const mesesHistorico = (() => {
+    const cont: Record<string, number> = {};
+    historicoBase.forEach(i => { const k = String(i.data_inspecao || '').slice(0, 7); if (k.length === 7) cont[k] = (cont[k] || 0) + 1; });
+    return Object.keys(cont).sort().reverse().map(k => ({ k, n: cont[k], label: `${NOMES_MES[Number(k.slice(5, 7)) - 1]}/${k.slice(0, 4)}` }));
+  })();
+  const historicoVisivel = historicoBase.filter(i => {
+    if (histPlaca && !String(i.equipamentos?.placa || '').toLowerCase().includes(histPlaca.toLowerCase().trim())) return false;
+    if (histMes && !String(i.data_inspecao || '').startsWith(histMes)) return false;
+    return true;
+  });
 
   const handleClearFilters = () => {
     setSearch("");
@@ -614,21 +634,9 @@ export default function PneusClient({
             onClick={() => handleSetTab("leves")}
           />
           <ListRow
-            icon={<ClipboardList size={18} />}
-            title="Lista"
-            subtitle="Todas as inspeções em formato de lista"
-            onClick={() => handleSetTab("lista")}
-          />
-          <ListRow
-            icon={<LayoutGrid size={18} />}
-            title="Sulcos Detalhados"
-            subtitle="Medição por lado direito, meio e esquerdo"
-            onClick={() => handleSetTab("sulcos")}
-          />
-          <ListRow
             icon={<History size={18} />}
             title="Histórico"
-            subtitle="Ciclos e alterações já encerrados"
+            subtitle="Todos os boletins lançados, por placa e mês"
             onClick={() => handleSetTab("historico")}
           />
         </div>
@@ -652,7 +660,7 @@ export default function PneusClient({
                tab === "lista" ? "Lista" :
                tab === "sulcos" ? "Sulcos Detalhados" : "Histórico"}
             </h2>
-            <button
+            {tab !== "historico" && <button
               onClick={() => setShowFiltros(v => !v)}
               aria-label="Filtros"
               className="relative flex items-center justify-center rounded-xl text-zinc-300 active:bg-zinc-800"
@@ -662,7 +670,7 @@ export default function PneusClient({
               {(search || searchStatus) && (
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500" />
               )}
-            </button>
+            </button>}
           </div>
 
           <div className="p-4 space-y-4 pb-24">
@@ -701,7 +709,7 @@ export default function PneusClient({
             </div>
           )}
 
-          {showFiltros && (
+          {showFiltros && tab !== "historico" && (
             <Card className="p-4 space-y-3">
               <div className="relative">
                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
@@ -1081,6 +1089,34 @@ export default function PneusClient({
                 Mostrando só os boletins que você registrou
               </p>
             )}
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  placeholder="PLACA..."
+                  value={histPlaca}
+                  onChange={e => setHistPlaca(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-xs font-black uppercase tracking-widest text-zinc-100 outline-none"
+                  style={{ minHeight: "var(--tap-min)" }}
+                />
+              </div>
+              <select
+                value={histMes}
+                onChange={e => setHistMes(e.target.value)}
+                className="flex-1 px-3 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-xs font-bold text-zinc-300 outline-none"
+                style={{ minHeight: "var(--tap-min)" }}
+              >
+                <option value="">Todos os meses</option>
+                {mesesHistorico.map(m => <option key={m.k} value={m.k}>{m.label} ({m.n})</option>)}
+              </select>
+            </div>
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[10px] font-bold text-zinc-500">{historicoVisivel.length} boletim(ns)</span>
+              {(histPlaca || histMes) && (
+                <button onClick={() => { setHistPlaca(""); setHistMes(""); }} className="text-[10px] font-black uppercase tracking-widest text-amber-400 px-2 py-1">Limpar</button>
+              )}
+            </div>
             {historicoVisivel.length === 0 && <EmptyState icon={History} title="Nenhum boletim encontrado" />}
             {historicoVisivel.map(ins => (
               <ListRow

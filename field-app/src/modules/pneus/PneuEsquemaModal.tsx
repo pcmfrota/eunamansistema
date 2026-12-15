@@ -62,25 +62,28 @@ function fmtDate(s: string | null) {
 }
 
 // ── Tire Cell ─────────────────────────────────────────────────────────────────
-function Tire({ label, value, small }: { label: string; value: number | null; small?: boolean }) {
-  const hasValue = value != null;
+// Mostra as 3 medições do pneu na ordem do lançamento: D = Dir. (Sulco 1), M = Meio
+// (Sulco 2) e E = Esq. (Sulco 3). Cada faixa tem a cor do próprio valor; o brilho segue
+// o Meio, que é o valor que define a condição. Células estreitas pra caber no celular.
+function Tire({ label, s1, value, s3 }: { label: string; s1?: number | null; value: number | null; s3?: number | null }) {
+  const cells: [string, number | null | undefined][] = [["D", s1], ["M", value], ["E", s3]];
+  const algum = cells.some(([, v]) => v != null);
   return (
     <div className="flex flex-col items-center gap-0.5">
       <div
-        className={`
-          ${small ? "w-9 h-12" : "w-10 h-14"}
-          flex flex-col items-center justify-center rounded-lg border-2 transition-all
-          ${hasValue
-            ? `${sulcoBg(value)} border-transparent ${sulcoGlow(value)} cursor-default`
-            : " bg-zinc-900 border-dashed border-zinc-700"}
-        `}
+        className={`flex rounded-lg overflow-hidden border-2 gap-px ${algum
+          ? `border-transparent bg-zinc-950 ${sulcoGlow(value)}`
+          : "border-dashed border-zinc-700 bg-zinc-900"}`}
       >
-        <span className={`font-black leading-none ${small ? "text-sm" : "text-base"}`}>
-          {hasValue ? value : "—"}
-        </span>
-        {hasValue && (
-          <span className="text-[8px] font-bold opacity-70 leading-tight">mm</span>
-        )}
+        {cells.map(([tag, v]) => (
+          <div
+            key={tag}
+            className={`${tag === "M" ? "w-[22px]" : "w-[18px]"} h-12 flex flex-col items-center justify-center ${v != null ? sulcoBg(v) : (algum ? "bg-zinc-800 text-zinc-500" : "text-zinc-500")}`}
+          >
+            <span className="text-[7px] font-bold opacity-70 leading-none">{tag}</span>
+            <span className={`font-black leading-tight ${tag === "M" ? "text-xs" : "text-[11px]"}`}>{v ?? "—"}</span>
+          </div>
+        ))}
       </div>
       <span className="text-[8px] font-black uppercase tracking-widest text-zinc-400">{label}</span>
     </div>
@@ -187,7 +190,7 @@ export default function PneuEsquemaModal({ inspecao, onClose }: Props) {
         </div>
 
         {/* Stats bar */}
-        <div className="px-6 py-3 bg-zinc-900/60 border-b border-zinc-800 flex items-center gap-6 text-xs font-bold shrink-0">
+        <div className="px-6 py-3 bg-zinc-900/60 border-b border-zinc-800 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-bold shrink-0">
           {avgSulco != null && (
             <div className="flex items-center gap-2">
               <div className={`w-2 h-2 rounded-full ${avgSulco >= 10 ? "bg-emerald-500" : avgSulco >= 6 ? "bg-yellow-400" : avgSulco >= 3 ? "bg-orange-400" : "bg-red-500"}`} />
@@ -199,7 +202,8 @@ export default function PneuEsquemaModal({ inspecao, onClose }: Props) {
             <span className="text-zinc-500">Posições:</span>
             <span className=" text-zinc-50">{allValues.length} preenchidas</span>
           </div>
-          <div className="flex gap-3 ml-auto text-[9px] font-black text-zinc-400">
+          <div className="flex flex-wrap gap-3 text-[9px] font-black text-zinc-400">
+            <span>D Dir. · M Meio · E Esq.</span>
             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-emerald-500 inline-block" /> &gt;6mm Bom</span>
             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-yellow-400 inline-block" /> 5-6mm Recap.</span>
             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-red-500 inline-block" /> ≤4mm Crít.</span>
@@ -207,7 +211,7 @@ export default function PneuEsquemaModal({ inspecao, onClose }: Props) {
         </div>
 
         {/* Schematic */}
-        <div className="p-8 flex-1 overflow-y-auto custom-scrollbar">
+        <div className="px-1 py-6 flex-1 overflow-y-auto custom-scrollbar">
           <div className="flex flex-col items-center gap-6">
 
             {/* ── FRENTE label */}
@@ -223,20 +227,20 @@ export default function PneuEsquemaModal({ inspecao, onClose }: Props) {
               <div className="flex items-end justify-center gap-0">
                 {/* Left side */}
                 <div className="flex items-center">
-                  <Tire label="DE" value={ins.de} />
-                  <div className="w-6 h-1 bg-zinc-700 rounded mx-1" />
+                  <Tire label="DE" s1={ins.de_s1} value={ins.de} s3={ins.de_s3} />
+                  <div className="w-2 h-1 bg-zinc-700 rounded mx-0.5" />
                 </div>
                 {/* Truck front */}
-                <div className="flex flex-col items-center w-32 relative">
+                <div className="flex flex-col items-center w-16 relative">
                   <div className="w-full h-8 bg-gradient-to-b from-zinc-700 to-zinc-600 rounded-t-3xl rounded-b-sm flex items-center justify-center shadow-inner">
-                    <div className="w-16 h-4 bg-zinc-500 rounded-sm opacity-70" />
+                    <div className="w-10 h-4 bg-zinc-500 rounded-sm opacity-70" />
                   </div>
-                  <div className="w-10 h-16 bg-zinc-700 rounded-sm mt-0" />
+                  <div className="w-6 h-16 bg-zinc-700 rounded-sm mt-0" />
                 </div>
                 {/* Right side */}
                 <div className="flex items-center">
-                  <div className="w-6 h-1 bg-zinc-700 rounded mx-1" />
-                  <Tire label="DD" value={ins.dd} />
+                  <div className="w-2 h-1 bg-zinc-700 rounded mx-0.5" />
+                  <Tire label="DD" s1={ins.dd_s1} value={ins.dd} s3={ins.dd_s3} />
                 </div>
               </div>
             </div>
@@ -247,19 +251,19 @@ export default function PneuEsquemaModal({ inspecao, onClose }: Props) {
               <div className="flex items-center justify-center">
                 {/* Left dual tires */}
                 <div className="flex items-center gap-0.5">
-                  <Tire label="TEE" value={ins.tee} />
-                  <Tire label="TEI" value={ins.tei} />
-                  <div className="w-6 h-1 bg-zinc-700 rounded mx-1" />
+                  <Tire label="TEE" s1={ins.tee_s1} value={ins.tee} s3={ins.tee_s3} />
+                  <Tire label="TEI" s1={ins.tei_s1} value={ins.tei} s3={ins.tei_s3} />
+                  <div className="w-2 h-1 bg-zinc-700 rounded mx-0.5" />
                 </div>
                 {/* Chassis bar */}
-                <div className="w-32 h-3 bg-zinc-600 rounded-sm flex items-center justify-center">
+                <div className="w-4 h-3 bg-zinc-600 rounded-sm flex items-center justify-center">
                   <div className="w-4 h-4 rounded-full bg-zinc-500 border-2 border-zinc-700 shadow" />
                 </div>
                 {/* Right dual tires */}
                 <div className="flex items-center gap-0.5">
-                  <div className="w-6 h-1 bg-zinc-700 rounded mx-1" />
-                  <Tire label="TDI" value={ins.tdi} />
-                  <Tire label="TDE" value={ins.tde} />
+                  <div className="w-2 h-1 bg-zinc-700 rounded mx-0.5" />
+                  <Tire label="TDI" s1={ins.tdi_s1} value={ins.tdi} s3={ins.tdi_s3} />
+                  <Tire label="TDE" s1={ins.tde_s1} value={ins.tde} s3={ins.tde_s3} />
                 </div>
               </div>
             </div>
@@ -271,19 +275,19 @@ export default function PneuEsquemaModal({ inspecao, onClose }: Props) {
                 <div className="flex items-center justify-center">
                   {/* Left dual tires */}
                   <div className="flex items-center gap-0.5">
-                    <Tire label="TEE1" value={ins.tee1} />
-                    <Tire label="TEI1" value={ins.tei1} />
-                    <div className="w-6 h-1 bg-zinc-700 rounded mx-1" />
+                    <Tire label="TEE1" s1={ins.tee1_s1} value={ins.tee1} s3={ins.tee1_s3} />
+                    <Tire label="TEI1" s1={ins.tei1_s1} value={ins.tei1} s3={ins.tei1_s3} />
+                    <div className="w-2 h-1 bg-zinc-700 rounded mx-0.5" />
                   </div>
                   {/* Chassis bar */}
-                  <div className="w-32 h-3 bg-zinc-600 rounded-sm flex items-center justify-center">
+                  <div className="w-4 h-3 bg-zinc-600 rounded-sm flex items-center justify-center">
                     <div className="w-4 h-4 rounded-full bg-zinc-500 border-2 border-zinc-700 shadow" />
                   </div>
                   {/* Right dual tires */}
                   <div className="flex items-center gap-0.5">
-                    <div className="w-6 h-1 bg-zinc-700 rounded mx-1" />
-                    <Tire label="TDI1" value={ins.tdi1} />
-                    <Tire label="TDE1" value={ins.tde1} />
+                    <div className="w-2 h-1 bg-zinc-700 rounded mx-0.5" />
+                    <Tire label="TDI1" s1={ins.tdi1_s1} value={ins.tdi1} s3={ins.tdi1_s3} />
+                    <Tire label="TDE1" s1={ins.tde1_s1} value={ins.tde1} s3={ins.tde1_s3} />
                   </div>
                 </div>
               </div>
@@ -299,15 +303,7 @@ export default function PneuEsquemaModal({ inspecao, onClose }: Props) {
             {/* ── Estepe */}
             <div className="flex flex-col items-center gap-2">
               <span className="text-[9px] font-black text-zinc-400 uppercase tracking-widest">Estepe</span>
-              <div className={`
-                w-14 h-14 rounded-full border-4 flex flex-col items-center justify-center transition-all
-                ${ins.estepe != null
-                  ? `${sulcoBg(ins.estepe)} border-transparent ${sulcoGlow(ins.estepe)}`
-                  : " bg-zinc-900 border-dashed border-zinc-700"}
-              `}>
-                <span className="font-black text-lg leading-none">{ins.estepe ?? "—"}</span>
-                {ins.estepe != null && <span className="text-[8px] font-bold opacity-70">mm</span>}
-              </div>
+              <Tire label="EST" s1={ins.estepe_s1} value={ins.estepe} s3={ins.estepe_s3} />
             </div>
 
           </div>
