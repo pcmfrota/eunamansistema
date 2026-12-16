@@ -28,6 +28,7 @@ import { LoginScreen } from "./screens/LoginScreen";
 import { MenuScreen } from "./screens/MenuScreen";
 import { EquipamentosScreen } from "./screens/EquipamentosScreen";
 import { SincronizacaoScreen } from "./screens/SincronizacaoScreen";
+import { PerfilScreen } from "./screens/PerfilScreen";
 import PneusPage from "./modules/pneus/PneusPage";
 import BacklogPage from "./modules/backlog/BacklogPage";
 import CaptacaoPage from "./modules/captacao/CaptacaoPage";
@@ -122,6 +123,7 @@ function Conteudo() {
         <Route path="/os" element={<RotaProtegida path="/os"><OSPage /></RotaProtegida>} />
         <Route path="/equipamentos" element={<EquipamentosScreen />} />
         <Route path="/sincronizacao" element={<SincronizacaoScreen />} />
+        <Route path="/perfil" element={<PerfilScreen />} />
         <Route path="*" element={<Navigate to="/menu" replace />} />
       </Routes>
     </AppShell>

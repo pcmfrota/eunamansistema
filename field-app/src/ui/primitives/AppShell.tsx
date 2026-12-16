@@ -20,6 +20,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/os": "Ordens de Serviço",
   "/equipamentos": "Equipamentos (teste)",
   "/sincronizacao": "Sincronização",
+  "/perfil": "Meu perfil",
 };
 
 export function AppShell({ children }: { children: ReactNode }) {

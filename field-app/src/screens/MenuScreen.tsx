@@ -64,15 +64,24 @@ export function MenuScreen() {
     <div className="p-5 space-y-6">
       {/* Saudação */}
       <div className="flex items-center gap-3">
-        <div className="h-11 w-11 shrink-0 rounded-full bg-[color:var(--brand-solid)] text-white text-sm font-black flex items-center justify-center shadow-sm">
-          {iniciais}
-        </div>
-        <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={() => navigate("/perfil")}
+          aria-label="Meu perfil"
+          className="h-11 w-11 shrink-0 rounded-full overflow-hidden bg-[color:var(--brand-solid)] text-white text-sm font-black flex items-center justify-center shadow-sm active:scale-95 transition-transform"
+        >
+          {profile?.avatar_url ? (
+            <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" />
+          ) : (
+            iniciais
+          )}
+        </button>
+        <button type="button" onClick={() => navigate("/perfil")} className="min-w-0 flex-1 text-left">
           <p className="text-[11px] font-semibold text-zinc-500 first-letter:uppercase truncate">{dataHoje}</p>
           <p className="text-base font-black text-zinc-50 truncate">
             {saudacao}{nomeExibido ? `, ${nomeExibido}` : ""}
           </p>
-        </div>
+        </button>
         <button
           onClick={() => signOut()}
           aria-label="Sair"
