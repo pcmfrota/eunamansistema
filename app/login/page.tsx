@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
 import { useRouter } from 'next/navigation'
-import { KeyRound, Mail, AlertCircle, Loader2, Eye, EyeOff } from 'lucide-react'
+import { KeyRound, Mail, AlertCircle, Loader2, Eye, EyeOff, ShieldCheck, Wrench, CircleDot, CloudOff, ArrowRight, Gauge } from 'lucide-react'
 import { registrarTentativaLogin } from '@/app/tentativas-acesso/actions'
 
 // Renderizamos aqui a UI Premium para Login
@@ -16,6 +16,12 @@ export default function LoginPage({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(searchParams?.error || null);
   const [showPassword, setShowPassword] = useState(false);
+  // Saudação pelo horário do aparelho (depois de montar, pra não divergir do HTML do servidor).
+  const [saudacao, setSaudacao] = useState("Olá");
+  useEffect(() => {
+    const h = new Date().getHours();
+    setSaudacao(h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite");
+  }, []);
   const supabase = createClient();
   const router = useRouter();
 
@@ -165,120 +171,184 @@ export default function LoginPage({
   };
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col bg-zinc-50 dark:bg-black p-4 items-center justify-center overflow-hidden">
-      {/* Background Image Oficial EUNAMAN */}
-      <div className="absolute inset-0 z-0 bg-zinc-950">
-        <img 
-          src="/bg-eunaman.png" 
-          alt="EUNAMAN Background" 
-          className="h-full w-full object-cover"
-          onError={(e) => {
-            const target = e.target as HTMLImageElement;
-            target.src = "https://images.unsplash.com/photo-1513836279014-a89f7a76ae86?q=80&w=2076&auto=format&fit=crop";
-          }}
-        />
-        <div className="absolute inset-0 bg-black/30 backdrop-blur-[1px]" />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent" />
-      </div>
+    <div className="relative min-h-screen w-full bg-[#03120a] lg:grid lg:grid-cols-[1.1fr_1fr]">
+      {/* ── LADO DA MARCA: floresta + engrenagem + SISTEMA EUNAMAN ── */}
+      <section className="relative overflow-hidden px-6 pt-10 pb-24 sm:px-10 lg:flex lg:flex-col lg:justify-between lg:px-14 lg:py-12">
+        <div className="absolute inset-0">
+          <img
+            src="/bg-eunaman.png"
+            alt=""
+            aria-hidden
+            className="h-full w-full object-cover scale-105"
+            onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+          />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#03120a]/95 via-[#063a1c]/85 to-[#0b5a2a]/70" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(74,222,128,0.18),transparent_55%)]" />
+        </div>
 
-      <div className="z-10 w-full max-w-md">
-        <div className="mb-10 flex flex-col items-center justify-center text-center">
-          <div className="flex items-center justify-center p-4 bg-white/95 rounded-3xl shadow-2xl border border-white/20 mb-4">
-            <img 
-              src="/logo-eunaman-full.png" 
-              alt="EUNAMAN" 
-              className="h-24 w-auto brightness-110 contrast-110"
-            />
+        {/* Engrenagem da marca girando devagar ao fundo */}
+        <GearMark className="pointer-events-none absolute -right-24 -bottom-24 h-[420px] w-[420px] text-[#4ade60]/[0.07] motion-safe:animate-[spin_90s_linear_infinite] lg:-right-32 lg:-bottom-32 lg:h-[620px] lg:w-[620px]" />
+
+        <div className="relative z-10 flex items-center gap-4">
+          <img
+            src="/logo-eunaman-icone.png"
+            alt="EUNAMAN"
+            className="h-16 w-16 rounded-2xl shadow-[0_0_40px_rgba(34,197,94,0.35)] ring-1 ring-white/20 sm:h-20 sm:w-20"
+          />
+          <div className="leading-tight">
+            <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#86e397]/90">Forest Support Expert</p>
+            <p className="text-sm font-semibold text-white/70">Manutenção de frotas florestais</p>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200 bg-white/70 backdrop-blur-xl p-8 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900/60 transition-all duration-300">
-          <h2 className="mb-6 text-xl font-semibold text-zinc-800 dark:text-zinc-200 text-center">
-            Bem-vindo de volta
-          </h2>
-          
-          <form onSubmit={handleSubmit} className="space-y-5" id="login-form">
-            <div className="space-y-2">
-              <label 
-                htmlFor="email" 
-                className="text-sm font-medium leading-none text-zinc-700 dark:text-zinc-300"
-              >
-                E-mail
-              </label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-2.5 h-5 w-5 text-zinc-400" />
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  placeholder="voce@exemplo.com"
-                  required
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-10 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 transition-colors focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label 
-                  htmlFor="password" 
-                  className="text-sm font-medium leading-none text-zinc-700 dark:text-zinc-300"
-                >
-                  Senha
-                </label>
-                <a 
-                  href="/login/forgot-password" 
-                  className="text-xs font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
-                >
-                  Esqueci minha senha
-                </a>
-              </div>
-              <div className="relative">
-                <KeyRound className="absolute left-3 top-2.5 h-5 w-5 text-zinc-400" />
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="••••••••"
-                  required
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-10 pr-10 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 transition-colors focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  tabIndex={-1}
-                  aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                  className="absolute right-3 top-2.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
-                >
-                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                </button>
-              </div>
-            </div>
-
-            {error && (
-              <div className="flex items-center gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-600 dark:bg-red-950/50 dark:text-red-400 border border-red-200 dark:border-red-900/50 animate-in fade-in duration-200">
-                <AlertCircle className="h-4 w-4" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <LoginButton isSubmitting={isSubmitting} />
-          </form>
-
-          <p className="mt-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
-            Não tem uma conta?{" "}
-            <Link href="/login/cadastro" className="font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300 transition-colors">
-              Criar cadastro
-            </Link>
+        <div className="relative z-10 mt-10 lg:mt-0 lg:max-w-xl">
+          <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#4ade60]/30 bg-[#4ade60]/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-[#bff0c6]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#4ade60] motion-safe:animate-pulse" />
+            {saudacao}, bem-vindo
           </p>
+          <h1 className="text-4xl font-black tracking-tight text-white sm:text-5xl lg:text-6xl">
+            SISTEMA
+            <span className="block bg-gradient-to-r from-[#86e397] via-[#4ade60] to-lime-300 bg-clip-text text-transparent">
+              EUNAMAN
+            </span>
+          </h1>
+          <p className="mt-4 max-w-md text-sm leading-relaxed text-white/75 sm:text-base">
+            Planejamento e controle da manutenção da frota, do pátio à frente de trabalho.
+          </p>
+
+          <ul className="mt-8 hidden gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            {[
+              { icon: Wrench, titulo: "Ordens de serviço", texto: "OS e mão de obra no mesmo fluxo" },
+              { icon: CircleDot, titulo: "Pneus e preventivas", texto: "Boletins, sulcos e programação" },
+              { icon: Gauge, titulo: "Indicadores", texto: "Horímetros, backlog e disponibilidade" },
+              { icon: CloudOff, titulo: "Online e offline", texto: "Lança no campo, sincroniza depois" },
+            ].map(({ icon: Icon, titulo, texto }) => (
+              <li key={titulo} className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-3.5 backdrop-blur-sm">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#22c55e]/15 text-[#86e397]">
+                  <Icon size={18} />
+                </span>
+                <span>
+                  <span className="block text-sm font-bold text-white">{titulo}</span>
+                  <span className="block text-xs text-white/60">{texto}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
 
-        <p className="mt-8 text-center text-xs text-zinc-500">
-          Esta é uma área restrita. O acesso não autorizado é proibido.
+        <p className="relative z-10 mt-10 hidden text-xs text-white/45 lg:block">
+          © {new Date().getFullYear()} EUNAMAN · Forest Support Expert
         </p>
-      </div>
+      </section>
+
+      {/* ── LADO DO ACESSO: logo oficial + formulário ── */}
+      <section className="relative -mt-16 flex items-start justify-center px-4 pb-10 lg:mt-0 lg:items-center lg:bg-zinc-50 lg:px-10 lg:py-12 dark:lg:bg-zinc-950">
+        <div className="w-full max-w-md">
+          <div className="rounded-3xl border border-zinc-200/80 bg-white p-7 shadow-2xl shadow-black/20 sm:p-9 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="-mx-2 mb-7 flex justify-center">
+              <img
+                src="/logo-eunaman-oficial.jpg"
+                alt="EUNAMAN Forest Support Expert"
+                className="h-auto w-full max-w-[320px] rounded-xl mix-blend-multiply dark:mix-blend-normal dark:bg-white dark:p-2"
+                onError={(e) => { (e.target as HTMLImageElement).src = "/logo-eunaman-full.png"; }}
+              />
+            </div>
+
+            <div className="mb-6 text-center">
+              <h2 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-zinc-50">Bem-vindo</h2>
+              <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Entre com seu e-mail e senha para acessar o sistema.</p>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-5" id="login-form">
+              <div className="space-y-2">
+                <label htmlFor="email" className="text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                  E-mail
+                </label>
+                <div className="relative">
+                  <Mail className="absolute left-3.5 top-3 h-5 w-5 text-zinc-400" />
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="voce@eunaman.com.br"
+                    required
+                    className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-11 py-3 text-sm text-zinc-900 placeholder-zinc-400 transition focus:border-[#0f8a32] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0f8a32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="password" className="text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                    Senha
+                  </label>
+                  <a href="/login/forgot-password" className="text-xs font-semibold text-[#0b7a2b] transition hover:text-[#0f8a32] dark:text-[#4ade60]">
+                    Esqueci minha senha
+                  </a>
+                </div>
+                <div className="relative">
+                  <KeyRound className="absolute left-3.5 top-3 h-5 w-5 text-zinc-400" />
+                  <input
+                    id="password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    placeholder="••••••••"
+                    required
+                    className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-11 py-3 text-sm text-zinc-900 placeholder-zinc-400 transition focus:border-[#0f8a32] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0f8a32]/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    tabIndex={-1}
+                    aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                    className="absolute right-3.5 top-3 text-zinc-400 transition hover:text-zinc-600 dark:hover:text-zinc-300"
+                  >
+                    {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600 animate-in fade-in duration-200 dark:border-red-900/50 dark:bg-red-950/50 dark:text-red-400">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <LoginButton isSubmitting={isSubmitting} />
+            </form>
+
+            <p className="mt-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
+              Não tem uma conta?{" "}
+              <Link href="/login/cadastro" className="font-semibold text-[#0b7a2b] transition hover:text-[#0f8a32] dark:text-[#4ade60]">
+                Criar cadastro
+              </Link>
+            </p>
+          </div>
+
+          <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-zinc-500">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#0f8a32]" />
+            Área restrita. O acesso não autorizado é proibido.
+          </p>
+        </div>
+      </section>
     </div>
   )
+}
+
+// Engrenagem da marca (mesmo desenho do "C" da logo), usada como marca d'água.
+function GearMark({ className }: { className?: string }) {
+  const dentes = Array.from({ length: 14 });
+  return (
+    <svg viewBox="0 0 200 200" className={className} aria-hidden fill="currentColor">
+      {dentes.map((_, i) => (
+        <rect key={i} x="91" y="2" width="18" height="30" rx="3" transform={`rotate(${(360 / dentes.length) * i} 100 100)`} />
+      ))}
+      <path fillRule="evenodd" d="M100 22a78 78 0 1 1 0 156a78 78 0 0 1 0-156Zm0 26a52 52 0 1 0 0 104a52 52 0 0 0 0-104Z" />
+    </svg>
+  );
 }
 
 function LoginButton({ isSubmitting }: { isSubmitting: boolean }) {
@@ -286,19 +356,22 @@ function LoginButton({ isSubmitting }: { isSubmitting: boolean }) {
     <button
       type="submit"
       disabled={isSubmitting}
-      className="group relative w-full overflow-hidden rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-md transition-all hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-70 dark:focus:ring-offset-zinc-900"
+      className="group relative w-full overflow-hidden rounded-xl bg-gradient-to-r from-[#0b7a2b] via-[#12962f] to-[#0f8a32] px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#04401a]/30 transition-all hover:shadow-[#0b7a2b]/40 hover:brightness-110 focus:outline-none focus:ring-4 focus:ring-[#0f8a32]/30 disabled:opacity-70"
     >
       <div className="absolute inset-0 flex h-full w-full justify-center [transform:skew(-12deg)_translateX(-100%)] group-hover:duration-1000 group-hover:[transform:skew(-12deg)_translateX(100%)]">
         <div className="relative h-full w-8 bg-white/20" />
       </div>
-      <span className="relative z-10 flex items-center justify-center gap-2">
+      <span className="relative z-10 flex items-center justify-center gap-2 text-white">
         {isSubmitting ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
             Entrando...
           </>
         ) : (
-          "Entrar no Sistema"
+          <>
+            Entrar no Sistema
+            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+          </>
         )}
       </span>
     </button>

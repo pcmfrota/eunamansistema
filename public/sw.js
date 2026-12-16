@@ -1,4 +1,4 @@
-const CACHE_NAME = "eunaman-cache-v25";
+const CACHE_NAME = "eunaman-cache-v26";
 const OFFLINE_URL = "/offline.html";
 
 // fetch() puro não tem timeout embutido: se a rede travar no meio do caminho
@@ -28,6 +28,8 @@ const PRECACHE_URLS = [
   OFFLINE_URL,
   "/manifest.json",
   "/logo-eunaman-full.png",
+  "/logo-eunaman-oficial.jpg",
+  "/logo-eunaman-icone.png",
   "/bg-eunaman.png",
   "/os",
   "/preventivas",
