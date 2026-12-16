@@ -49,6 +49,7 @@ import {
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
 import { useVoltarFecha } from "../../lib/backStack";
 import { ehErroTemporario } from "../../lib/errosSync";
+import { numeroBR, numeroBROu, temNumeroInvalido } from "../../lib/numero";
 import { useAuth } from "@/components/auth-context";
 import { useAutoSalvar, melhorRascunho, concluirRascunho, limparMarcadoresFoto } from "@/lib/rascunhos";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
@@ -739,6 +740,7 @@ function CabecalhoForm({ ficha, colaboradores, temTanque2, salvando, onSalvar }:
   ficha: FichaAbastecimento; colaboradores: Colaborador[]; temTanque2: boolean; salvando: boolean;
   onSalvar: (patch: Partial<FichaAbastecimento>) => void;
 }) {
+  const toast = useToast();
   const [turno, setTurno] = useState(ficha.turno);
   const [motoristaId, setMotoristaId] = useState("");
   const [motoristaNome, setMotoristaNome] = useState(ficha.motorista_nome || "");
@@ -808,13 +810,16 @@ function CabecalhoForm({ ficha, colaboradores, temTanque2, salvando, onSalvar }:
       </div>
       <button
         disabled={salvando}
-        onClick={() => onSalvar({
+        onClick={() => {
+          if (temNumeroInvalido(kmInicial, reguaT1, reguaT2)) { toast.show("Confira os números: use só dígitos e vírgula (ex.: 1234,5).", "error"); return; }
+          onSalvar({
           turno: turno as any, motorista_nome: motoristaNome || null, lubrificador_nome: lubrificadorNome || null,
-          km_horimetro_inicial: kmInicial ? Number(kmInicial) : null,
-          regua_tanque1_inicial_lts: reguaT1 ? Number(reguaT1) : null,
-          regua_tanque2_inicial_lts: reguaT2 ? Number(reguaT2) : null,
+          km_horimetro_inicial: numeroBR(kmInicial),
+          regua_tanque1_inicial_lts: numeroBR(reguaT1),
+          regua_tanque2_inicial_lts: numeroBR(reguaT2),
           observacoes: obs || null,
-        })}
+        });
+        }}
         className="w-full rounded-xl text-sm font-black text-white bg-amber-600 active:bg-amber-700 disabled:opacity-60"
         style={{ minHeight: "var(--tap-min)" }}
       >
@@ -933,19 +938,23 @@ function LinhaForm({ linhaInicial, equipamentos, temTanque2, salvando, onSalvar,
 
   function salvar() {
     if (!equipamentoId) { toast.show("Selecione o equipamento.", "error"); return; }
+    if (temNumeroInvalido(horimetro, dieselLitros, ...CAMPOS_INSUMO_LINHA.map((c) => valores[c.key as string]))) {
+      toast.show("Confira os números: use só dígitos e vírgula (ex.: 50,5).", "error");
+      return;
+    }
     const payload: Partial<LinhaAbastecimento> & { id: string } = {
       id: linhaInicial?.id || uid(),
       equipamento_id: equipamentoId,
       equipamento_texto: equipamentos.find((e) => e.id === equipamentoId)?.placa || null,
       hora_inicial: horaInicial || null,
       hora_final: horaFinal || null,
-      horimetro: horimetro ? Number(horimetro) : null,
+      horimetro: numeroBR(horimetro),
       tanque_diesel: tanqueDiesel,
-      diesel_litros: dieselLitros ? Number(dieselLitros) : 0,
+      diesel_litros: numeroBROu(dieselLitros, 0),
       matricula_operador: matriculaOperador || null,
       assinatura_operador_url: assinatura || null,
     };
-    CAMPOS_INSUMO_LINHA.forEach((c) => { (payload as any)[c.key] = valores[c.key as string] ? Number(valores[c.key as string]) : 0; });
+    CAMPOS_INSUMO_LINHA.forEach((c) => { (payload as any)[c.key] = numeroBROu(valores[c.key as string], 0); });
     if (userId) void concluirRascunho(userId, "insumos_linha", chaveRascunho, isOnline);
     setPronto(false);
     onSalvar(payload);
@@ -1053,6 +1062,7 @@ function FecharForm({ ficha, temTanque2, salvando, onFechar }: {
   onFechar: (f: { km_horimetro_final: number | null; regua_tanque1_final_cm: number | null; regua_tanque1_final_lts: number | null; regua_tanque2_final_cm: number | null; regua_tanque2_final_lts: number | null; observacoes: string | null }) => void;
 }) {
   const [kmFinal, setKmFinal] = useState(String(ficha.km_horimetro_final ?? ""));
+  const toast = useToast();
   const [reguaT1, setReguaT1] = useState(String(ficha.regua_tanque1_final_lts ?? ""));
   const [reguaT2, setReguaT2] = useState(String(ficha.regua_tanque2_final_lts ?? ""));
   const [obs, setObs] = useState(ficha.observacoes || "");
@@ -1085,12 +1095,15 @@ function FecharForm({ ficha, temTanque2, salvando, onFechar }: {
       </div>
       <button
         disabled={salvando}
-        onClick={() => onFechar({
-          km_horimetro_final: kmFinal ? Number(kmFinal) : null,
-          regua_tanque1_final_cm: null, regua_tanque1_final_lts: reguaT1 ? Number(reguaT1) : null,
-          regua_tanque2_final_cm: null, regua_tanque2_final_lts: reguaT2 ? Number(reguaT2) : null,
+        onClick={() => {
+          if (temNumeroInvalido(kmFinal, reguaT1, reguaT2)) { toast.show("Confira os números: use só dígitos e vírgula (ex.: 1234,5).", "error"); return; }
+          onFechar({
+          km_horimetro_final: numeroBR(kmFinal),
+          regua_tanque1_final_cm: null, regua_tanque1_final_lts: numeroBR(reguaT1),
+          regua_tanque2_final_cm: null, regua_tanque2_final_lts: numeroBR(reguaT2),
           observacoes: obs || null,
-        })}
+        });
+        }}
         className="w-full rounded-xl text-sm font-black text-white bg-emerald-600 active:bg-emerald-700 disabled:opacity-60"
         style={{ minHeight: "var(--tap-min)" }}
       >
@@ -1121,7 +1134,7 @@ function RecargaSheet({ comboio, modulos, materiais, colaboradores, equipamentos
   const [responsavelNome, setResponsavelNome] = useState("");
   const [observacao, setObservacao] = useState("");
   const [assinatura, setAssinatura] = useState("");
-  const [itens, setItens] = useState<(ItemRecargaInput & { key: string })[]>([]);
+  const [itens, setItens] = useState<(ItemRecargaInput & { key: string; quantidadeTexto?: string })[]>([]);
   const [salvando, setSalvando] = useState(false);
   const [skids, setSkids] = useState<Skid[]>([]);
 
@@ -1145,6 +1158,7 @@ function RecargaSheet({ comboio, modulos, materiais, colaboradores, equipamentos
 
   async function salvar() {
     if (!itens.length) { toast.show("Adicione pelo menos um item.", "error"); return; }
+    if (itens.some((i) => temNumeroInvalido(i.quantidadeTexto))) { toast.show("Confira as quantidades: use só dígitos e vírgula (ex.: 50,5).", "error"); return; }
     if (itens.some((i) => !i.material_id || !i.quantidade)) { toast.show("Preencha material e quantidade em todos os itens.", "error"); return; }
     if ((origem === "ALMOXARIFADO" || origem === "FORNECEDOR") && itens.some((i) => !i.req_nf?.trim())) {
       toast.show("REQ/NF é obrigatório pra origem Almoxarifado ou Fornecedor.", "error");
@@ -1160,7 +1174,7 @@ function RecargaSheet({ comboio, modulos, materiais, colaboradores, equipamentos
         origem_outro_texto: origem === "OUTRO" ? outroTexto || null : null,
         local_recarga: null, responsavel_nome: responsavelNome || null, responsavel_matricula: null,
         responsavel_assinatura_url: assinatura || null,
-        itens: itens.map(({ key, ...i }) => i),
+        itens: itens.map(({ key, quantidadeTexto, ...i }) => i),
       };
       if (isOnline) {
         const res = await criarRecargaFinalizada(input);
@@ -1226,8 +1240,12 @@ function RecargaSheet({ comboio, modulos, materiais, colaboradores, equipamentos
             />
             <div className="grid grid-cols-2 gap-2">
               <input
-                value={item.quantidade || ""}
-                onChange={(e) => setItens((p) => p.map((i) => (i.key === item.key ? { ...i, quantidade: Number(e.target.value) || 0 } : i)))}
+                value={item.quantidadeTexto ?? (item.quantidade || "")}
+                onChange={(e) => {
+                  const texto = e.target.value;
+                  const n = numeroBR(texto);
+                  setItens((p) => p.map((i) => (i.key === item.key ? { ...i, quantidadeTexto: texto, quantidade: n !== null && !Number.isNaN(n) ? n : 0 } : i)));
+                }}
                 placeholder="Quantidade" inputMode="decimal"
                 className="w-full px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-50 text-sm outline-none focus:border-amber-600 font-bold" style={{ minHeight: "var(--tap-min)" }}
               />

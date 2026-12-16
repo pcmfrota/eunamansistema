@@ -27,6 +27,10 @@ import { useToast } from "../../ui/primitives/Toast";
 import { registrarHorimetro, atualizarPreventiva, excluirPreventiva } from "./actions";
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
 import { useVoltarFecha } from "../../lib/backStack";
+import { numeroBR } from "../../lib/numero";
+
+// "1234,5" (teclado brasileiro) virava 1234 com parseFloat; vazio/ inválido = NaN.
+const numBR = (v: unknown): number => { const n = numeroBR(v); return n === null ? NaN : n; };
 
 type Equipamento = { id: string; placa: string; modelo?: string; tipo?: string; categoria?: string; modulo?: string };
 
@@ -168,8 +172,8 @@ export default function PreventivasClient({
       toast.show("Selecione o equipamento.", "error");
       return;
     }
-    const inicial = parseFloat(form.horimetro_inicial);
-    const final = parseFloat(form.horimetro_final);
+    const inicial = numBR(form.horimetro_inicial);
+    const final = numBR(form.horimetro_final);
     if (isNaN(inicial) || isNaN(final)) {
       toast.show("Informe os valores inicial e final.", "error");
       return;
@@ -184,8 +188,8 @@ export default function PreventivasClient({
       const fd = new FormData();
       fd.append("equipamento_id", form.equipamento_id);
       fd.append("data_referencia", form.data_referencia);
-      fd.append("horimetro_inicial", form.horimetro_inicial);
-      fd.append("horimetro_final", form.horimetro_final);
+      fd.append("horimetro_inicial", String(inicial));
+      fd.append("horimetro_final", String(final));
       fd.append("observacoes", form.observacoes);
 
       if (isOnline) {
@@ -242,9 +246,9 @@ export default function PreventivasClient({
   const handleSalvarEdicao = async () => {
     if (!editItem) return;
     const dados = {
-      ultimo_horimetro: parseFloat(editForm.ultimo_horimetro),
-      horimetro_atual: parseFloat(editForm.horimetro_atual),
-      intervalo_horas: parseFloat(editForm.intervalo_horas),
+      ultimo_horimetro: numBR(editForm.ultimo_horimetro),
+      horimetro_atual: numBR(editForm.horimetro_atual),
+      intervalo_horas: numBR(editForm.intervalo_horas),
       data_atualizacao: hoje(),
     };
     if (Object.values(dados).slice(0, 3).some((v) => isNaN(v as number))) {
@@ -425,7 +429,7 @@ export default function PreventivasClient({
                 inputMode="decimal"
                 value={form.horimetro_inicial}
                 onChange={(e) => setForm((p) => ({ ...p, horimetro_inicial: e.target.value }))}
-                placeholder="Ex: 1000.5"
+                placeholder="Ex: 1000,5"
                 className={inputCls}
               />
             </div>
@@ -435,16 +439,16 @@ export default function PreventivasClient({
                 inputMode="decimal"
                 value={form.horimetro_final}
                 onChange={(e) => setForm((p) => ({ ...p, horimetro_final: e.target.value }))}
-                placeholder="Ex: 1010.5"
+                placeholder="Ex: 1010,5"
                 className={inputCls}
               />
             </div>
           </div>
 
-          {form.horimetro_inicial && form.horimetro_final && !isNaN(parseFloat(form.horimetro_final) - parseFloat(form.horimetro_inicial)) && (
+          {form.horimetro_inicial && form.horimetro_final && !isNaN(numBR(form.horimetro_final) - numBR(form.horimetro_inicial)) && (
             <div className="p-3.5 bg-emerald-500/10 border border-emerald-800/50 rounded-xl flex justify-between items-center">
               <span className="text-xs font-bold text-emerald-300">Total no período:</span>
-              <span className="text-base font-black text-emerald-400">{(parseFloat(form.horimetro_final) - parseFloat(form.horimetro_inicial)).toFixed(1)}</span>
+              <span className="text-base font-black text-emerald-400">{(numBR(form.horimetro_final) - numBR(form.horimetro_inicial)).toFixed(1)}</span>
             </div>
           )}
 

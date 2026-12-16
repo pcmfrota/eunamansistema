@@ -212,6 +212,12 @@ public class EunamanActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         watchdogHandler.removeCallbacks(pageLoadWatchdogRunnable);
+        if (networkCallback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(networkCallback);
+            } catch (Exception ignored) {}
+            networkCallback = null;
+        }
         super.onDestroy();
     }
 
@@ -523,10 +529,14 @@ public class EunamanActivity extends AppCompatActivity {
         return cm.getActiveNetworkInfo() != null && cm.getActiveNetworkInfo().isConnected();
     }
 
+    // Guardado pra ser desregistrado no onDestroy: sem isso cada recriação da Activity deixava
+    // um callback vivo (segurando a Activity antiga na memória e disparando sync em dobro).
+    private ConnectivityManager.NetworkCallback networkCallback;
+
     private void setupNetworkMonitoring() {
         ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            cm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && networkCallback == null) {
+            networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(@NonNull Network network) {
                     runOnUiThread(() -> {
@@ -537,7 +547,12 @@ public class EunamanActivity extends AppCompatActivity {
                         }
                     });
                 }
-            });
+            };
+            try {
+                cm.registerDefaultNetworkCallback(networkCallback);
+            } catch (Exception e) {
+                networkCallback = null;
+            }
         }
     }
 

@@ -1,5 +1,10 @@
 import { localDb } from "./offline-db";
 
+// Data (YYYY-MM-DD) no fuso do aparelho. toISOString() usa UTC: no Brasil, depois das 21h
+// já devolvia o dia seguinte (e o período Suzano/semana errados no painel offline).
+const dataLocalISO = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 export type VeiculoDisp = {
   placa: string;
   disponibilidade: number;
@@ -170,7 +175,7 @@ export async function getOfflineDashboardData(filtros?: {
   let mesFiltro = filtros?.mes || 0;
   let anoFiltro = filtros?.ano || 0;
   let calSuzano: any = null;
-  const todayStr = agoraRef.toISOString().split('T')[0];
+  const todayStr = dataLocalISO(agoraRef);
 
   // Se o usuário selecionou um mês mas não um ano, assume o ano atual
   // para garantir que a busca no calendário Suzano sempre funcione
@@ -374,7 +379,7 @@ export async function getOfflineDashboardData(filtros?: {
   const diasMesInfo = Array.from({ length: diasReferencia }).map((_, d) => {
     const dC = new Date(periodoInicioObj(inicioFiltro));
     dC.setDate(dC.getDate() + d);
-    const dStr = dC.toISOString().split('T')[0];
+    const dStr = dataLocalISO(dC);
     const d0 = new Date(`${dStr}T00:00:00`).getTime();
     const d24 = d0 + 86400000;
     return { dStr, d0, d24 };
@@ -728,8 +733,8 @@ export async function getOfflineDashboardData(filtros?: {
   const totalSemanas = 4;
   for (let s = 0; s < totalSemanas; s++) {
     const diffDays = s * 7;
-    const semInicio = new Date(agoraRef.getTime() - (diffDays + 7) * 24 * 3600 * 1000).toISOString().split('T')[0];
-    const semFim = new Date(agoraRef.getTime() - diffDays * 24 * 3600 * 1000).toISOString().split('T')[0];
+    const semInicio = dataLocalISO(new Date(agoraRef.getTime() - (diffDays + 7) * 24 * 3600 * 1000));
+    const semFim = dataLocalISO(new Date(agoraRef.getTime() - diffDays * 24 * 3600 * 1000));
     dispSemanal.push({
       semana: `Semana ${totalSemanas - s}`,
       dm: dm, // simplificado
@@ -868,7 +873,7 @@ export async function getOfflineHistoricoMensal(
 ): Promise<{ mes: string; dm: number; doOp: number }[]> {
   const result = [];
   const hoje = new Date();
-  const todayStr = hoje.toISOString().split('T')[0];
+  const todayStr = dataLocalISO(hoje);
 
   const stores = await localDb.getManyStores<{ calendario_suzano: any[] }>(["calendario_suzano"]);
   const calendarioSuzano = stores?.calendario_suzano || [];

@@ -989,11 +989,15 @@ export default function MaoDeObraClient({
       await localDb.addToQueue("apontamento_mao_obra", isUpdate ? "update" : "create", payload);
       window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
 
+      let recusadaPeloServidor: string | null = null;
       if (isOnline) {
         try {
           const res = await salvarApontamento(payload);
           if (res && res.error) {
             console.warn("[Mão de Obra] Aviso ao sincronizar apontamento:", res.error);
+            // Continua na fila (fica visível em Sincronização), mas o mecânico é avisado em vez
+            // de ver "registrada" num lançamento que o servidor recusou.
+            if (!ehErroTemporario(res.error)) recusadaPeloServidor = res.error;
           } else if (res && res.data) {
             await localDb.put("apontamentos_mao_obra", res.data);
             setApontamentos(prev => [res.data, ...prev.filter((a: any) => a.id !== res.data.id)]);
@@ -1006,7 +1010,11 @@ export default function MaoDeObraClient({
       // Formulário volta limpo; o próximo início já vem com o término desta atividade.
       setDraftAtividade(null);
       setRegistrarAbertoManual(null);
-      toast.show(isUpdate ? "Atividade atualizada!" : "Atividade registrada!", "success");
+      if (recusadaPeloServidor) {
+        toast.show("Atividade guardada no aparelho, mas o servidor recusou: " + recusadaPeloServidor + ". Confira em Sincronização.", "error");
+      } else {
+        toast.show(isUpdate ? "Atividade atualizada!" : "Atividade registrada!", "success");
+      }
       setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
     } catch (err: any) {
       toast.show(`Erro ao gravar a atividade no aparelho: ${err?.message || String(err)}`, "error");

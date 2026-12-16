@@ -33,6 +33,7 @@ import { useToast } from "../../ui/primitives/Toast";
 import { saveLavagem, deleteLavagem, getLavagemImagens, Lavagem } from "./actions";
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
 import { useVoltarFecha } from "../../lib/backStack";
+import { ehErroTemporario } from "../../lib/errosSync";
 import { useRascunhoFormulario } from "../../lib/useRascunhoFormulario";
 import { FotoSlotProtegido } from "../../ui/primitives/FotoSlotProtegido";
 
@@ -257,8 +258,19 @@ export default function LavagensClient({
   };
 
   const handleExcluir = async (l: Lavagem) => {
+    // Antes o resultado online era ignorado: com erro do servidor aparecia "excluída" e o
+    // registro voltava na próxima atualização. Agora: recusa do servidor = aviso; falha de
+    // conexão = exclusão vai pra fila.
+    let excluidaOnline = false;
     if (isOnline) {
-      await deleteLavagem(l.id);
+      const res: any = await deleteLavagem(l.id).catch((e: any) => ({ error: e?.message || String(e) }));
+      if (res?.error) {
+        if (!ehErroTemporario(res.error)) { toast.show("Não foi possível excluir: " + res.error, "error"); return; }
+      } else {
+        excluidaOnline = true;
+      }
+    }
+    if (excluidaOnline) {
       await localDb.delete("lavagens", l.id);
     } else {
       await localDb.delete("lavagens", l.id);

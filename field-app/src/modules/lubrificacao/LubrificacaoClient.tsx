@@ -36,6 +36,7 @@ import {
 } from "./actions";
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
 import { useVoltarFecha } from "../../lib/backStack";
+import { ehErroTemporario } from "../../lib/errosSync";
 import { useRascunhoFormulario } from "../../lib/useRascunhoFormulario";
 import { FotoSlotProtegido } from "../../ui/primitives/FotoSlotProtegido";
 
@@ -267,8 +268,17 @@ export default function LubrificacaoClient({
   };
 
   const handleExcluir = async (f: FichaLubrificacao) => {
+    // Resultado online agora é conferido (antes um erro do servidor aparecia como "excluída").
+    let excluidaOnline = false;
     if (isOnline) {
-      await excluirFichaLubrificacao(f.id);
+      const res: any = await excluirFichaLubrificacao(f.id).catch((e: any) => ({ error: e?.message || String(e) }));
+      if (res?.error) {
+        if (!ehErroTemporario(res.error)) { toast.show("Não foi possível excluir: " + res.error, "error"); return; }
+      } else {
+        excluidaOnline = true;
+      }
+    }
+    if (excluidaOnline) {
       await localDb.delete("fichas_lubrificacao", f.id);
     } else {
       await localDb.delete("fichas_lubrificacao", f.id);
