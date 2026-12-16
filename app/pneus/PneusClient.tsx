@@ -170,8 +170,15 @@ export default function PneusClient({
   // "TODOS" ou um dos rótulos dos cartões de KPI (BOM/RECAPAGEM/CRITICO/PENDENTE) —
   // clicar num cartão filtra a tabela de veículos abaixo por aquele status; clicar de novo limpa.
   const [condicaoFiltro, setCondicaoFiltro] = useState<string>("TODOS");
+  // Crítico e Recapagem se somam: com um ativo, clicar no outro mostra os dois juntos
+  // (CRIT_RECAP); com os dois ativos, clicar num deles tira só aquele.
   const handleClickCondicao = (label: string) => {
-    setCondicaoFiltro(prev => (prev === label ? "TODOS" : label));
+    setCondicaoFiltro(prev => {
+      const par = label === "CRITICO" || label === "RECAPAGEM";
+      if (par && prev === "CRIT_RECAP") return label === "CRITICO" ? "RECAPAGEM" : "CRITICO";
+      if (par && (prev === "CRITICO" || prev === "RECAPAGEM") && prev !== label) return "CRIT_RECAP";
+      return prev === label ? "TODOS" : label;
+    });
   };
   // Filtro "Pneus dianteiros" (só no painel de pesados): mostra apenas DE e DD de cada
   // boletim, e a condição/contagem passa a considerar só esses dois pneus. Não grava nada,
@@ -1025,6 +1032,7 @@ export default function PneusClient({
                     type="button"
                     key={label}
                     onClick={() => handleClickCondicao(label)}
+                    title={label === "CRITICO" || label === "RECAPAGEM" ? "Clique para filtrar. Com Crítico e Recapagem marcados, mostra os dois juntos." : "Clique para filtrar por este status"}
                     className={`text-left bg-white dark:bg-zinc-950 p-5 rounded-2xl border shadow-sm hover:shadow-md transition-all group ${
                       isActive
                         ? "border-orange-500 ring-2 ring-orange-500/30"
