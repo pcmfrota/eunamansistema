@@ -473,10 +473,44 @@ export default function MaoDeObraClient({
   // antes de um apontamento poder referenciá-la — essencial pra ordem de sincronização
   // funcionar quando o colaborador começa direto apontando uma atividade, sem antes
   // clicar em "Salvar Rascunho".
+  // Uma ficha por colaborador por dia (mesma regra do app de campo): antes de criar uma ficha
+  // nova, procura a que já existe (mesmo nome ou matrícula, mesma data), inclusive a gerada pela
+  // OS. A aberta tem prioridade sobre a finalizada. Sem isso, o site deixava abrir uma segunda
+  // ficha no mesmo dia e as horas do colaborador contavam em dobro.
+  const fichaDoDiaExistente = (): FichaMaoObraItem | undefined => {
+    const nome = mecanicoNome.trim().toUpperCase();
+    const matr = String(mecanicoMatricula || "").trim();
+    if (!nome || !dataJornada) return undefined;
+    return fichas
+      .filter(f =>
+        f.id !== editingId &&
+        (f.data_jornada || f.created_at?.split("T")[0]) === dataJornada &&
+        ((matr && String(f.mecanico_matricula || "").trim() === matr) || String(f.mecanico_nome || "").trim().toUpperCase() === nome))
+      .sort((a, b) => (a.status === "Finalizado" ? 1 : 0) - (b.status === "Finalizado" ? 1 : 0))[0];
+  };
+  const fichaExistenteAviso = !editingId ? fichaDoDiaExistente() : undefined;
+  const dataBRFicha = (d: string) => (d ? d.split("-").reverse().join("/") : "");
+  // Abre a ficha do dia que já existe no lugar de criar outra. Devolve false se ela está
+  // finalizada e o usuário não pode lançar nela (só a gestão reabre).
+  const usarFichaExistente = (ex: FichaMaoObraItem): boolean => {
+    handleEditFicha(ex, { navigate: false });
+    if (ex.status === "Finalizado" && !veTodos) {
+      alert(`${ex.mecanico_nome} já tem a ficha ${ex.numero_ficha} de ${dataBRFicha(dataJornada)} finalizada. Para lançar mais, peça à gestão para reabrir.`);
+      return false;
+    }
+    alert(`Já existe a ficha ${ex.numero_ficha} de ${dataBRFicha(dataJornada)} para ${ex.mecanico_nome}. Os lançamentos continuam nela.`);
+    return true;
+  };
+
   const ensureJornadaPersisted = async (): Promise<{ id: string; created_at: string }> => {
     if (editingId) {
       const existente = fichas.find(f => f.id === editingId);
       return { id: editingId, created_at: existente?.created_at || new Date().toISOString() };
+    }
+    const exDia = fichaDoDiaExistente();
+    if (exDia) {
+      if (!usarFichaExistente(exDia)) throw new Error(`ficha ${exDia.numero_ficha} finalizada`);
+      return { id: exDia.id, created_at: exDia.created_at || new Date().toISOString() };
     }
 
     const novoId = gerarId();
@@ -556,6 +590,14 @@ export default function MaoDeObraClient({
     if (finalizar && apontamentosDaJornada.length === 0) {
       alert("Adicione ao menos uma atividade antes de finalizar a jornada.");
       return false;
+    }
+
+    if (!editingId) {
+      const exDia = fichaDoDiaExistente();
+      if (exDia) {
+        usarFichaExistente(exDia);
+        return false;
+      }
     }
 
     const { id: jornadaId, created_at } = allocateJornadaId();
@@ -974,7 +1016,8 @@ export default function MaoDeObraClient({
       // Formulário volta limpo; o próximo início já vem com o término desta atividade.
       setTimeout(() => document.getElementById("apontar-atividade")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
     } catch (err: any) {
-      alert(`Erro ao gravar a atividade: ${err?.message || String(err)}`);
+      // Ficha do dia finalizada: o aviso já foi mostrado em usarFichaExistente.
+      if (!/^ficha .* finalizada$/.test(String(err?.message || ""))) alert(`Erro ao gravar a atividade: ${err?.message || String(err)}`);
     } finally {
       registrandoRef.current = false;
       setSavingAtividade(false);
@@ -1483,6 +1526,17 @@ export default function MaoDeObraClient({
                 />
               </div>
             </div>
+            )}
+            {fichaExistenteAviso && (
+              <div className="rounded-xl border border-sky-300 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 px-3 py-2 space-y-1">
+                <p className="text-[11px] text-sky-800 dark:text-sky-300">
+                  {fichaExistenteAviso.mecanico_nome} já tem a ficha <b>{fichaExistenteAviso.numero_ficha}</b> em {dataBRFicha(dataJornada)}
+                  {fichaExistenteAviso.status === "Finalizado" ? " (finalizada)" : ""}. É uma ficha por dia: os lançamentos vão para ela.
+                </p>
+                <button type="button" onClick={() => usarFichaExistente(fichaExistenteAviso)} className="text-[11px] font-black uppercase tracking-wide text-sky-700 dark:text-sky-300 underline">
+                  Abrir ficha {fichaExistenteAviso.numero_ficha}
+                </button>
+              </div>
             )}
             {editingId && (
               <p className="text-[10px] text-slate-400 font-semibold flex items-center gap-1.5">
