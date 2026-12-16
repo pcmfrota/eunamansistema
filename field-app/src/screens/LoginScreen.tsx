@@ -33,13 +33,13 @@ export function LoginScreen() {
       {/* Topo da marca: floresta + engrenagem + SISTEMA EUNAMAN */}
       <section className="relative overflow-hidden px-6 pb-24 pt-[calc(var(--safe-top,0px)+2.5rem)]">
         <div className="absolute inset-0">
-          <img src="/bg-eunaman.png" alt="" aria-hidden className="h-full w-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+          <img src="./bg-eunaman.png" alt="" aria-hidden className="h-full w-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
           <div className="absolute inset-0 bg-gradient-to-br from-[#03120a]/95 via-[#063a1c]/85 to-[#0b5a2a]/70" />
         </div>
         <GearMark className="pointer-events-none absolute -right-24 -top-16 h-80 w-80 text-[#4ade60]/[0.08] motion-safe:animate-[spin_90s_linear_infinite]" />
 
         <div className="relative z-10 flex items-center gap-3.5">
-          <img src="/logo-eunaman-icone.png" alt="EUNAMAN" className="h-14 w-14 rounded-2xl shadow-[0_0_32px_rgba(34,197,94,0.35)] ring-1 ring-white/20" />
+          <img src="./logo-eunaman-icone.png" alt="EUNAMAN" className="h-14 w-14 rounded-2xl shadow-[0_0_32px_rgba(34,197,94,0.35)] ring-1 ring-white/20" />
           <div className="leading-tight">
             <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#86e397]">Forest Support Expert</p>
             <p className="text-xs font-semibold text-white/70">EUNAMAN Campo</p>
@@ -63,9 +63,14 @@ export function LoginScreen() {
 
       {/* Cartão de acesso */}
       <section className="relative -mt-16 px-4 pb-10">
-        <form onSubmit={handleSubmit} className="mx-auto w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl shadow-black/30">
+        {/* Cartão sempre claro: fixa as cores dos campos (o CSS global segue o tema escuro do aparelho). */}
+        <form
+          onSubmit={handleSubmit}
+          className="mx-auto w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl shadow-black/30"
+          style={{ ["--bg-input" as any]: "#fafafa", ["--text-primary" as any]: "#18181b", ["--border-input" as any]: "#d4d4d8", ["--text-placeholder" as any]: "#a1a1aa" }}
+        >
           <div className="mb-5 flex justify-center">
-            <img src="/logo-eunaman-oficial.jpg" alt="EUNAMAN Forest Support Expert" className="h-auto w-full max-w-[260px]" />
+            <img src="./logo-eunaman-oficial.jpg" alt="EUNAMAN Forest Support Expert" className="h-auto w-full max-w-[260px]" />
           </div>
 
           <div className="mb-5 text-center">
