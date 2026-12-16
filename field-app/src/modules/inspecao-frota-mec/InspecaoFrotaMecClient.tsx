@@ -147,7 +147,13 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
   const [aba, setAba] = useState<"placas" | "lancadas">("placas");
   const [busca, setBusca] = useState("");
   const [ultimas, setUltimas] = useState<Record<string, string>>(() => lerCache(CACHE_ULTIMAS, {}));
-  const [recentes, setRecentes] = useState<InspecaoMecResumo[]>(() => lerCache(CACHE_RECENTES, []));
+  // Cada usuário só vê as inspeções que lançou (RLS no banco); o cache da lista também é por
+  // usuário, pra um celular compartilhado não mostrar o histórico de outra pessoa.
+  const cacheRecentes = `${CACHE_RECENTES}:${userId || "anon"}`;
+  const [recentes, setRecentes] = useState<InspecaoMecResumo[]>(() => {
+    try { localStorage.removeItem(CACHE_RECENTES); } catch {}
+    return lerCache(cacheRecentes, []);
+  });
   const [pendentes, setPendentes] = useState<InspecaoMecResumo[]>([]);
 
   // Inspeções ainda na fila deste aparelho (sem internet): contam como feitas e aparecem na lista.
@@ -172,7 +178,7 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
     if (!isOnline) return;
     const [u, r] = await Promise.all([buscarUltimasInspecoes(), buscarInspecoesRecentes()]);
     if (u) { setUltimas(u); gravarCache(CACHE_ULTIMAS, u); }
-    if (r) { setRecentes(r); gravarCache(CACHE_RECENTES, r); }
+    if (r) { setRecentes(r); gravarCache(cacheRecentes, r); }
   };
 
   useEffect(() => {
@@ -574,7 +580,7 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
           )}
         </>
       ) : listaLancadas.length === 0 ? (
-        <p className="text-center text-xs font-semibold text-zinc-500 py-10">Nenhuma inspeção nos últimos 60 dias.</p>
+        <p className="text-center text-xs font-semibold text-zinc-500 py-10">Nenhuma inspeção sua nos últimos 60 dias.</p>
       ) : (
         listaLancadas.map((i) => (
           <button type="button" key={i.id} onClick={() => void abrirFichaLancada(i)} className="w-full text-left rounded-2xl border border-zinc-800 bg-zinc-900 p-3 active:bg-zinc-800">

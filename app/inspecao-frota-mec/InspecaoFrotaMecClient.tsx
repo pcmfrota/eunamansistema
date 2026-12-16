@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Download, History, Loader2, PenLine, Search, Truck, X, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/components/auth-context";
 import {
   AVISO_VENCIMENTO_DIAS,
   CICLO_INSPECAO_DIAS,
@@ -52,6 +53,7 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
   const [aba, setAba] = useState<"vencimento" | "lancadas" | "historico">("vencimento");
   const [busca, setBusca] = useState("");
   const [detalheId, setDetalheId] = useState<string | null>(null);
+  const { isAdmin } = useAuth();
 
   const frota = useMemo(
     () =>
@@ -95,6 +97,11 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
         <p className="text-zinc-500 text-sm">
           Checklist de inspeção de campo a cada {CICLO_INSPECAO_DIAS} dias por placa, lançado pelo app do celular. Cada inspeção marca o calendário da
           Programação Mecânica e cada item não conforme vira um backlog (origem MVE).
+        </p>
+        <p className="text-xs text-zinc-500 mt-1">
+          {isAdmin
+            ? "Administrador: você vê as inspeções de todos os usuários."
+            : "Nas abas de inspeções e no histórico você vê só as inspeções que você lançou. O vencimento por placa considera todas."}
         </p>
       </div>
 
