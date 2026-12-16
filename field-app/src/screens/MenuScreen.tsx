@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/components/auth-context";
 import { SyncStatusCard } from "../ui/primitives/SyncStatusCard";
 import { AparenciaSelector } from "../ui/primitives/ThemeControls";
-import { Fuel, Truck, Circle, ListChecks, Droplets, Clock, Globe, Gauge, Wrench, ClipboardCheck, Hammer } from "lucide-react";
+import { Fuel, Truck, Circle, ListChecks, Droplets, Clock, Globe, Gauge, Wrench, ClipboardCheck, Hammer, ChevronRight, LogOut } from "lucide-react";
 
 // 5 módulos de maior uso em campo — mesma prioridade da barra fixa (BottomNav.tsx).
 const MODULOS_PRIORITARIOS: { chave: string; nome: string; icone: typeof Circle; cor: string }[] = [
@@ -45,83 +45,114 @@ export function MenuScreen() {
   const prioritarios = MODULOS_PRIORITARIOS.filter((m) => autorizado(m.chave));
   const outros = OUTROS_MODULOS.filter((m) => autorizado(m.chave));
 
+  // Saudação: primeiro nome + data de hoje.
+  const nomeCompleto = (profile?.full_name || profile?.email || "").trim();
+  const primeiroNome = nomeCompleto.split(/[\s@]/)[0] || "";
+  const nomeExibido = primeiroNome ? primeiroNome.charAt(0).toUpperCase() + primeiroNome.slice(1).toLowerCase() : "";
+  const iniciais = nomeCompleto
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p: string) => p.charAt(0).toUpperCase())
+    .join("") || "E";
+  const agora = new Date();
+  const h = agora.getHours();
+  const saudacao = h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+  const dataHoje = agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+
   return (
-    <div className="p-5">
-      <div className="flex items-center justify-between mb-5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="p-2 bg-amber-500/10 rounded-xl shrink-0">
-            <Fuel size={20} className="text-amber-500" />
-          </div>
-          <p className="text-xs text-zinc-500 truncate">{profile?.full_name || profile?.email}</p>
+    <div className="p-5 space-y-6">
+      {/* Saudação */}
+      <div className="flex items-center gap-3">
+        <div className="h-11 w-11 shrink-0 rounded-full bg-[color:var(--brand-solid)] text-white text-sm font-black flex items-center justify-center shadow-sm">
+          {iniciais}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-semibold text-zinc-500 first-letter:uppercase truncate">{dataHoje}</p>
+          <p className="text-base font-black text-zinc-50 truncate">
+            {saudacao}{nomeExibido ? `, ${nomeExibido}` : ""}
+          </p>
         </div>
         <button
           onClick={() => signOut()}
-          className="px-3 rounded-lg bg-zinc-800 text-xs font-bold text-zinc-300 shrink-0"
+          aria-label="Sair"
+          className="flex items-center gap-1.5 px-3 rounded-xl border border-zinc-800 bg-zinc-900 text-xs font-bold text-zinc-400 active:bg-zinc-800 shrink-0"
           style={{ minHeight: "var(--tap-min)" }}
         >
+          <LogOut size={15} />
           Sair
         </button>
       </div>
 
-      <div className="mb-4">
-        <SyncStatusCard />
-      </div>
+      <SyncStatusCard />
 
-      <div className="space-y-2">
-        {prioritarios.map((m) => {
-          const Icone = m.icone;
-          return (
-            <button
-              key={m.chave}
-              onClick={() => navigate(`/${m.chave}`)}
-              className="w-full flex items-center gap-3 p-4 bg-zinc-900 border border-zinc-800 rounded-2xl text-left active:border-amber-600/50"
-              style={{ minHeight: "var(--tap-min)" }}
-            >
-              <div className={`p-2 rounded-xl ${m.cor}`}>
-                <Icone size={18} />
-              </div>
-              <span className="font-bold text-sm text-zinc-100">{m.nome}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {outros.length > 0 && (
-        <p className="text-[10px] font-black text-zinc-600 uppercase tracking-widest mt-6 mb-2 ml-1">Outros Módulos</p>
-      )}
-      <div className="space-y-2">
-        {outros.map((m) => {
-          const Icone = m.icone;
-          return (
-            <button
-              key={m.chave}
-              onClick={() => navigate(`/${m.chave}`)}
-              className="w-full flex items-center gap-3 p-4 bg-zinc-900 border border-zinc-800 rounded-2xl text-left active:border-amber-600/50"
-              style={{ minHeight: "var(--tap-min)" }}
-            >
-              <div className={`p-2 rounded-xl ${m.cor}`}>
-                <Icone size={18} />
-              </div>
-              <span className="font-bold text-sm text-zinc-100">{m.nome}</span>
-            </button>
-          );
-        })}
-
-        <button
-          onClick={abrirModulosDeEscritorio}
-          className="w-full flex items-center gap-3 p-4 bg-zinc-900 border border-zinc-800 rounded-2xl text-left active:border-amber-600/50"
-          style={{ minHeight: "var(--tap-min)" }}
-        >
-          <div className="p-2 rounded-xl text-amber-500 bg-amber-500/10">
-            <Globe size={18} />
+      {/* Acesso rápido: os módulos de campo mais usados */}
+      {prioritarios.length > 0 && (
+        <section>
+          <h2 className="text-[11px] font-black uppercase tracking-widest text-zinc-500 mb-2.5 ml-1">Acesso rápido</h2>
+          <div className="grid grid-cols-2 gap-2.5">
+            {prioritarios.map((m, idx) => {
+              const Icone = m.icone;
+              // Número ímpar de módulos: o último ocupa a linha inteira.
+              const largo = idx === prioritarios.length - 1 && prioritarios.length % 2 === 1;
+              return (
+                <button
+                  key={m.chave}
+                  onClick={() => navigate(`/${m.chave}`)}
+                  className={`flex ${largo ? "col-span-2 flex-row items-center" : "flex-col items-start"} gap-3 p-4 bg-zinc-900 border border-zinc-800 rounded-2xl text-left active:scale-[0.98] transition-transform`}
+                  style={{ minHeight: largo ? "var(--tap-min)" : 104 }}
+                >
+                  <div className="h-10 w-10 shrink-0 rounded-xl bg-[color:var(--brand-soft)] text-[color:var(--brand)] flex items-center justify-center">
+                    <Icone size={20} />
+                  </div>
+                  <span className="font-bold text-sm leading-tight text-zinc-50">{m.nome}</span>
+                </button>
+              );
+            })}
           </div>
-          <span className="font-bold text-sm text-zinc-100">Módulos de Escritório</span>
-        </button>
-      </div>
+        </section>
+      )}
 
-      <div className="mt-6">
-        <AparenciaSelector />
-      </div>
+      {/* Demais módulos em lista */}
+      <section>
+        <h2 className="text-[11px] font-black uppercase tracking-widest text-zinc-500 mb-2.5 ml-1">Outros módulos</h2>
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-900 overflow-hidden divide-y divide-zinc-800">
+          {outros.map((m) => {
+            const Icone = m.icone;
+            return (
+              <button
+                key={m.chave}
+                onClick={() => navigate(`/${m.chave}`)}
+                className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-zinc-800"
+                style={{ minHeight: "var(--tap-min)" }}
+              >
+                <div className="h-8 w-8 shrink-0 rounded-lg bg-[color:var(--brand-soft)] text-[color:var(--brand)] flex items-center justify-center">
+                  <Icone size={16} />
+                </div>
+                <span className="flex-1 font-semibold text-sm text-zinc-100">{m.nome}</span>
+                <ChevronRight size={16} className="text-zinc-600 shrink-0" />
+              </button>
+            );
+          })}
+          <button
+            onClick={abrirModulosDeEscritorio}
+            className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-zinc-800"
+            style={{ minHeight: "var(--tap-min)" }}
+          >
+            <div className="h-8 w-8 shrink-0 rounded-lg bg-[color:var(--brand-soft)] text-[color:var(--brand)] flex items-center justify-center">
+              <Globe size={16} />
+            </div>
+            <span className="flex-1 font-semibold text-sm text-zinc-100">Módulos de Escritório</span>
+            <ChevronRight size={16} className="text-zinc-600 shrink-0" />
+          </button>
+        </div>
+      </section>
+
+      <AparenciaSelector />
+
+      <p className="pb-2 text-center text-[10px] font-bold uppercase tracking-[0.25em] text-zinc-600">
+        EUNAMAN · Forest Support Expert
+      </p>
     </div>
   );
 }

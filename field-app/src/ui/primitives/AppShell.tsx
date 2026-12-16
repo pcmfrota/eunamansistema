@@ -24,7 +24,14 @@ const ROUTE_TITLES: Record<string, string> = {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  const title = ROUTE_TITLES[pathname] ?? "";
+  // Início mostra a marca (ícone + EUNAMAN); as demais telas, o nome do módulo.
+  const title = pathname === "/menu" ? (
+    <span className="flex items-center gap-2">
+      <img src="./logo-eunaman-icone.png" alt="" aria-hidden className="h-7 w-7 rounded-lg ring-1 ring-black/5" />
+      <span className="text-sm font-black tracking-wide text-zinc-50">EUNAMAN</span>
+      <span className="text-[10px] font-black uppercase tracking-widest text-[color:var(--brand)]">Campo</span>
+    </span>
+  ) : (ROUTE_TITLES[pathname] ?? "");
   const showBack = pathname !== "/menu";
 
   return (

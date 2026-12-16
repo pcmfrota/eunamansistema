@@ -31,14 +31,20 @@ export function BottomNav() {
           key={to}
           to={to}
           className={({ isActive }) =>
-            `flex-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold ${
-              isActive ? "text-amber-500" : "text-zinc-500"
+            `flex-1 flex flex-col items-center justify-center gap-1 text-[10px] font-bold ${
+              isActive ? "text-[color:var(--brand)]" : "text-zinc-500"
             }`
           }
           style={{ minHeight: "var(--tap-min)" }}
         >
-          <Icon size={20} />
-          {label}
+          {({ isActive }) => (
+            <>
+              <span className={`flex items-center justify-center rounded-full px-4 py-1 transition-colors ${isActive ? "bg-[color:var(--brand-soft)]" : ""}`}>
+                <Icon size={20} />
+              </span>
+              {label}
+            </>
+          )}
         </NavLink>
       ))}
     </nav>

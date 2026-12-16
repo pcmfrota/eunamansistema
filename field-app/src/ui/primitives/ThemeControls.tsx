@@ -45,7 +45,7 @@ export function AparenciaSelector() {
               onClick={() => definir(v)}
               aria-pressed={ativo}
               className={`flex flex-col items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-bold transition-colors ${
-                ativo ? "bg-amber-600 text-white shadow" : "text-zinc-400 active:bg-zinc-800"
+                ativo ? "bg-[color:var(--brand-solid)] text-white shadow" : "text-zinc-400 active:bg-zinc-800"
               }`}
               style={{ minHeight: 52 }}
             >

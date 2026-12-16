@@ -11,8 +11,15 @@
   --native-border: #27272a;         /* zinc-800 */
   --native-text: #fafafa;           /* zinc-50 */
   --native-text-muted: #71717a;     /* zinc-500 */
-  --native-accent: #d97706;         /* amber-600 — ação/interativo */
-  --native-accent-strong: #b45309;  /* amber-700 — active/pressed */
+  --native-accent: #12962f;         /* verde EUNAMAN — ação/interativo */
+  --native-accent-strong: #0b7a2b;  /* verde EUNAMAN escuro — active/pressed */
+
+  /* Verde da logo EUNAMAN (engrenagem/"E"). No escuro usa o tom vivo, no claro o tom fechado
+     (contraste em fundo branco). --brand = ícone/texto, --brand-soft = fundo suave do ícone,
+     --brand-solid = fundo cheio (botão/avatar, sempre com texto branco). */
+  --brand: #4ade60;
+  --brand-soft: rgba(74, 222, 96, 0.12);
+  --brand-solid: #12962f;
 
   /* Cores de status são reservadas e distintas da cor de ação/marca (sempre
      com ícone+label, nunca só cor) — ver nota no plano sobre ambiguidade
@@ -47,6 +54,9 @@
    cada modo — antes, no app (sempre escuro e sem a classe .dark), isso deixava texto
    cinza-escuro em fundo preto e campos brancos. A paleta zinc/destaques vem de theme.css. */
 html:not(.dark) {
+  --brand: #0f8a32;
+  --brand-soft: rgba(15, 138, 50, 0.10);
+  --brand-solid: #0f8a32;
   --bg-primary: #f4f4f5;
   --bg-secondary: #ffffff;
   --bg-card: #ffffff;

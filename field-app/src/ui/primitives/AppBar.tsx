@@ -7,7 +7,7 @@ export function AppBar({
   showBack = false,
   right,
 }: {
-  title?: string;
+  title?: ReactNode;
   showBack?: boolean;
   right?: ReactNode;
 }) {

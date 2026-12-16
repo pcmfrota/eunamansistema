@@ -30,7 +30,7 @@ export function ListRow({
       }`}
       style={{ minHeight: "var(--tap-min)" }}
     >
-      {icon && <div className="shrink-0 p-2 rounded-xl bg-zinc-800 text-amber-500">{icon}</div>}
+      {icon && <div className="shrink-0 p-2 rounded-xl bg-[color:var(--brand-soft)] text-[color:var(--brand)]">{icon}</div>}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <p className="font-bold text-sm text-zinc-50 truncate">{title}</p>
