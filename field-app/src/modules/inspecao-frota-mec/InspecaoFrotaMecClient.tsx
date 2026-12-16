@@ -748,7 +748,7 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
               <div style={{ width: "100%", overflow: "hidden" }}>
                 {/* A ficha é desenhada em 800px (igual ao PDF) e reduzida pra caber na largura do celular. */}
                 <div style={{ width: 800, zoom: Math.min(1, (window.innerWidth - 34) / 800) } as React.CSSProperties} className="ficha-conferencia"
-                  dangerouslySetInnerHTML={{ __html: htmlFichaInspecaoMec(revisao, { aguardandoAssinatura: true }) }} />
+                  dangerouslySetInnerHTML={{ __html: htmlFichaInspecaoMec({ ...revisao, assinatura_mecanico: assinatura || null }, { aguardandoAssinatura: true }) }} />
               </div>
             </div>
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3 space-y-3">

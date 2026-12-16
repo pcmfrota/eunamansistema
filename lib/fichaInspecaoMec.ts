@@ -6,6 +6,8 @@ import { gerarBlobPaginasFicha, pecasFicha } from "./fichaOS";
 import { TIPOS_INSPECAO_MEC, secoesInspecaoMec, type TipoInspecaoMec } from "./inspecaoFrotaMec";
 
 const { esc, COR, secao, campo, linhaCampos } = pecasFicha;
+// Todo <span> leva a cor inline: o CSS global do sistema pinta span de cinza-claro (globals.css)
+// e, sem isso, o texto some quando a ficha é exibida dentro do app.
 
 export type InspecaoMecParaFicha = {
   id?: string | null;
@@ -95,7 +97,7 @@ export function htmlFichaInspecaoMec(i: InspecaoMecParaFicha, opt: { logoUrl?: s
     <div style="break-inside:avoid;">
       <div style="padding:4px 10px;background:#f3f4f6;font-size:9px;font-weight:900;text-transform:uppercase;color:#374151;border-top:1px solid ${COR.linha};">${esc(s.id === "seg" ? s.titulo : `${s.id}. ${s.titulo}`)}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:12px;padding:3px 10px 5px;">
-        ${s.itens.map((it) => `<div style="display:flex;gap:6px;align-items:flex-start;padding:2px 0;font-size:9.5px;color:${COR.texto};line-height:1.25;">${selo(resp[it.id]?.r)}<span>${s.id === "seg" ? "" : `<b>${esc(it.id)}</b> `}${esc(it.texto)}</span></div>`).join("")}
+        ${s.itens.map((it) => `<div style="display:flex;gap:6px;align-items:flex-start;padding:2px 0;font-size:9.5px;color:${COR.texto};line-height:1.25;">${selo(resp[it.id]?.r)}<span style="color:${COR.texto};">${s.id === "seg" ? "" : `<b>${esc(it.id)}</b> `}${esc(it.texto)}</span></div>`).join("")}
       </div>
     </div>`).join("");
 
@@ -150,7 +152,7 @@ export function htmlFichaInspecaoMec(i: InspecaoMecParaFicha, opt: { logoUrl?: s
         </div>
       </div>
       <div style="display:flex;justify-content:space-between;padding:4px 10px;background:#f9fafb;border-top:1px solid ${COR.linha};font-size:8.5px;color:#9ca3af;">
-        <span>Gerado em: ${new Date().toLocaleString("pt-BR")}</span>
+        <span style="color:#9ca3af;">Gerado em: ${new Date().toLocaleString("pt-BR")}</span>
         <span style="color:${COR.sub};font-weight:700;">EUNAMAN — Sistema de Controle de Manutenção</span>
       </div>
     </div>
