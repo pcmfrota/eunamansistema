@@ -222,8 +222,8 @@ export default function MaoDeObraClient({
 
   // Jornada do Dia
   const [dataJornada, setDataJornada] = useState(hojeStr());
-  const [horaInicioJornada, setHoraInicioJornada] = useState("07:00");
-  const [horaFimJornada, setHoraFimJornada] = useState("17:00");
+  const [horaInicioJornada, setHoraInicioJornada] = useState("08:00");
+  const [horaFimJornada, setHoraFimJornada] = useState("18:18");
 
   // Rascunho da atividade sendo apontada agora (uma por vez — registrada imediatamente ao confirmar)
   const [draftAtividade, setDraftAtividade] = useState<AtividadeJornada | null>(null);
@@ -295,8 +295,8 @@ export default function MaoDeObraClient({
       setModulo(d.modulo || "");
       setFrenteTrabalho(d.frenteTrabalho || "");
       setDataJornada(d.dataJornada || hojeStr());
-      setHoraInicioJornada(d.horaInicioJornada || "07:00");
-      setHoraFimJornada(d.horaFimJornada || "17:00");
+      setHoraInicioJornada(d.horaInicioJornada || "08:00");
+      setHoraFimJornada(d.horaFimJornada || "18:18");
       setDraftAtividade(d.draftAtividade || null);
       setObservacoes(d.observacoes || "");
       autoLoadedRef.current = true; // não deixa a retomada automática sobrescrever o rascunho
@@ -531,8 +531,8 @@ export default function MaoDeObraClient({
     setNumeroFicha(gerarNumeroFicha());
     setStatusFicha("Em andamento");
     setDataJornada(hojeStr());
-    setHoraInicioJornada("07:00");
-    setHoraFimJornada("17:00");
+    setHoraInicioJornada("08:00");
+    setHoraFimJornada("18:18");
     setDraftAtividade(null);
     setObservacoes("");
     // Módulo/frente agora são de cada atividade: jornada nova não herda o da anterior.
@@ -641,8 +641,8 @@ export default function MaoDeObraClient({
     setModulo(f.modulo || "");
     setFrenteTrabalho(f.frente_trabalho || "");
     setDataJornada(f.data_jornada || f.created_at?.split("T")[0] || hojeStr());
-    setHoraInicioJornada(f.hora_inicio_jornada || "07:00");
-    setHoraFimJornada(f.hora_fim_jornada || "17:00");
+    setHoraInicioJornada(f.hora_inicio_jornada || "08:00");
+    setHoraFimJornada(f.hora_fim_jornada || "18:18");
     setDraftAtividade(null);
     setObservacoes(f.observacoes || "");
     if (options?.navigate !== false) setActiveTab("form");
