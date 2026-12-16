@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Download, Loader2, PenLine, Search, Truck, X, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Download, History, Loader2, PenLine, Search, Truck, X, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   AVISO_VENCIMENTO_DIAS,
@@ -17,6 +17,7 @@ import {
   type TipoInspecaoMec,
 } from "@/lib/inspecaoFrotaMec";
 import { getInspecaoFrotaMec } from "./actions";
+import HistoricoInspecoesMec from "./HistoricoInspecoesMec";
 import { gerarBlobFichaInspecaoMec, numeroInspecaoMec } from "@/lib/fichaInspecaoMec";
 import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
 
@@ -48,7 +49,7 @@ function Tile({ label, value, cls }: { label: string; value: number; cls?: strin
 }
 
 export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultimas }: { equipamentos: any[]; inspecoes: Resumo[]; ultimas: { placa: string; ultima: string }[] }) {
-  const [aba, setAba] = useState<"vencimento" | "lancadas">("vencimento");
+  const [aba, setAba] = useState<"vencimento" | "lancadas" | "historico">("vencimento");
   const [busca, setBusca] = useState("");
   const [detalheId, setDetalheId] = useState<string | null>(null);
 
@@ -106,22 +107,24 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-px">
-        {[{ k: "vencimento", t: "Vencimento por placa", I: Truck }, { k: "lancadas", t: `Inspeções lançadas (${(inspecoes || []).length})`, I: ClipboardCheck }].map((x) => (
+        {[{ k: "vencimento", t: "Vencimento por placa", I: Truck }, { k: "lancadas", t: `Inspeções lançadas (${(inspecoes || []).length})`, I: ClipboardCheck }, { k: "historico", t: "Histórico completo", I: History }].map((x) => (
           <button key={x.k} onClick={() => setAba(x.k as any)}
             className={cn("flex items-center gap-2 px-4 py-2.5 text-sm font-bold border-b-2 transition-colors",
               aba === x.k ? "border-green-600 text-green-600" : "border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300")}>
             <x.I size={16} /> {x.t}
           </button>
         ))}
-        <div className="relative ml-auto">
+        {aba !== "historico" && <div className="relative ml-auto">
           <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar placa, tipo, mecânico..."
             className="pl-7 pr-3 py-2 text-xs bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg outline-none focus:ring-2 focus:ring-green-500 dark:text-white min-w-[220px]" />
-        </div>
+        </div>}
       </div>
 
       <div className="bg-white dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-x-auto">
-        {aba === "vencimento" ? (
+        {aba === "historico" ? (
+          <HistoricoInspecoesMec frota={frota} onAbrir={setDetalheId} />
+        ) : aba === "vencimento" ? (
           <table className="w-full text-left text-sm text-zinc-600 dark:text-zinc-400">
             <thead className="bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-semibold border-b dark:border-zinc-800 uppercase text-[10px] tracking-wider">
               <tr><th className="px-3 py-2">Placa</th><th className="px-3 py-2">Tipo</th><th className="px-3 py-2">Módulo</th><th className="px-3 py-2">Última inspeção</th><th className="px-3 py-2">Próxima</th><th className="px-3 py-2">Situação</th></tr>
