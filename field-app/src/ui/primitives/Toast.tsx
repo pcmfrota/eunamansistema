@@ -13,7 +13,7 @@ const KIND_STYLE: Record<ToastKind, string> = {
 
 const KIND_ICON = { success: CheckCircle2, error: AlertTriangle, info: Info };
 
-const ToastContext = createContext<{ show: (message: string, kind?: ToastKind) => void } | undefined>(undefined);
+const ToastContext = createContext<{ show: (message: string, kind?: ToastKind, durationMs?: number) => void } | undefined>(undefined);
 
 export function useToast() {
   const ctx = useContext(ToastContext);
@@ -24,10 +24,10 @@ export function useToast() {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
 
-  const show = useCallback((message: string, kind: ToastKind = "info") => {
+  const show = useCallback((message: string, kind: ToastKind = "info", durationMs = 3500) => {
     const id = Date.now() + Math.random();
     setItems((prev) => [...prev, { id, kind, message }]);
-    setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), 3500);
+    setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), durationMs);
   }, []);
 
   return (

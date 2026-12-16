@@ -1239,6 +1239,25 @@ export default function OSClient({
     return { ...f, foto_horimetro, foto_km, fotos, descricoes_atividade };
   };
 
+  // Depois de gravar a OS online: o banco já gerou a mão de obra das etapas. Se alguma etapa
+  // não entrou inteira na ficha (horário já apontado em outra atividade, atividade em andamento
+  // encerrada etc.), mostra o motivo. Só leitura; qualquer falha aqui é ignorada.
+  const avisarPendenciasMaoObra = async (osId: string) => {
+    try {
+      const { createClient } = await import("@/utils/supabase/client");
+      const { data } = await createClient()
+        .from("mao_obra_os_pendencias")
+        .select("etapa, mecanico, mensagem")
+        .eq("os_id", osId)
+        .order("etapa");
+      if (!data?.length) return;
+      const texto = data
+        .map((p: any) => `Etapa ${String(p.etapa ?? "").padStart(2, "0")}${p.mecanico ? ` (${p.mecanico})` : ""}: ${p.mensagem}`)
+        .join("  ·  ");
+      toast.show(`Mão de obra: ${texto}`, "info", 12000);
+    } catch { /* aviso opcional */ }
+  };
+
   const handleSalvar = async () => {
     if (!editingId && !form.tipo_manutencao) {
       toast.show("Escolha o tipo de manutenção da OS.", "error");
@@ -1298,6 +1317,7 @@ export default function OSClient({
         setOrdens((prev) => (editingId ? prev.map((o) => (o.id === editingId ? saved : o)) : [saved, ...prev]));
         toast.show(editingId ? "OS atualizada!" : "OS criada!", "success");
         await encerrarBacklogsDaOS(saved.numero_os);
+        if (saved?.id) void avisarPendenciasMaoObra(String(saved.id));
       } else if (editingId) {
         const current = ordens.find((o) => o.id === editingId);
         // fields.descricoes_atividade é uma STRING (JSON.stringify, ver buildFields — é o

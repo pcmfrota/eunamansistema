@@ -1206,12 +1206,31 @@ export default function OSFormModal({
           }
 
           window.dispatchEvent(new CustomEvent("offline-db-updated-ordens_servico"));
+          // Avisos da mão de obra gerada pela OS (etapa que não entrou inteira na ficha etc.). Só leitura.
+          let avisoMaoObra = "";
+          try {
+            const osId = res && typeof res === "object" && "id" in res ? String((res as any).id) : "";
+            if (osId) {
+              const { createClient } = await import("@/utils/supabase/client");
+              const { data: pend } = await createClient()
+                .from("mao_obra_os_pendencias")
+                .select("etapa, mecanico, mensagem")
+                .eq("os_id", osId)
+                .order("etapa");
+              if (pend?.length) {
+                avisoMaoObra = "Atenção na mão de obra:\n" + pend
+                  .map((p: any) => `• Etapa ${String(p.etapa ?? "").padStart(2, "0")}${p.mecanico ? ` (${p.mecanico})` : ""}: ${p.mensagem}`)
+                  .join("\n");
+              }
+            }
+          } catch { /* aviso opcional */ }
           await clearDraft("concluido");
           onClose();
           if (res && typeof res === "object" && (res as any).status === "Fechada" && onSavedFechada) {
             onSavedFechada(res);
+            if (avisoMaoObra) alert(avisoMaoObra);
           } else {
-            alert("Ordem de serviço salva com sucesso!");
+            alert("Ordem de serviço salva com sucesso!" + (avisoMaoObra ? "\n\n" + avisoMaoObra : ""));
           }
         } catch (err: any) {
           console.error("[OS] Erro critico no salvamento online, caindo para offline:", err);

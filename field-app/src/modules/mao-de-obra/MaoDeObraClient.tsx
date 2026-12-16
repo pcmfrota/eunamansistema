@@ -2032,7 +2032,14 @@ export default function MaoDeObraClient({
         onClose={() => setPendingConfirm(null)}
         onConfirm={() => { if (pendingConfirm?.kind === "excluir-ficha") handleDeleteFicha(pendingConfirm.id); }}
         title="Excluir jornada?"
-        description={pendingConfirm?.kind === "excluir-ficha" ? `A jornada ${pendingConfirm.numero} e todas as atividades registradas nela serão removidas.` : undefined}
+        description={pendingConfirm?.kind === "excluir-ficha" ? (() => {
+          // Atividades que vieram de OS somem junto e só voltam se a OS for salva de novo.
+          const osDaFicha = Array.from(new Set(apontamentos
+            .filter((a: any) => a.jornada_id === pendingConfirm.id && (a.origem === "OS" || a.os_id))
+            .map((a: any) => a.numero_os || "OS sem número")));
+          return `A jornada ${pendingConfirm.numero} e todas as atividades registradas nela serão removidas.`
+            + (osDaFicha.length ? ` ATENÇÃO: ela tem atividades lançadas pela(s) ${osDaFicha.join(", ")}; elas também somem e só voltam se a OS for aberta e salva de novo.` : "");
+        })() : undefined}
         confirmLabel="Excluir"
         destructive
       />

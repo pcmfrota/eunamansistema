@@ -1073,7 +1073,14 @@ export default function MaoDeObraClient({
 
   // Excluir Jornada
   const handleDeleteFicha = async (id: string) => {
-    if (!confirm("Deseja realmente excluir este apontamento de mão de obra? Todas as atividades registradas nele também serão removidas.")) return;
+    // Atividades que vieram de OS somem junto e só voltam se a OS for editada e salva de novo.
+    const osDaFicha = Array.from(new Set(apontamentos
+      .filter(a => a.jornada_id === id && ((a as any).origem === "OS" || (a as any).os_id))
+      .map(a => (a as any).numero_os || "OS sem número")));
+    const avisoOS = osDaFicha.length
+      ? `\n\nATENÇÃO: esta ficha tem atividades lançadas pela(s) ${osDaFicha.join(", ")}. Elas também serão removidas e só voltam se a OS for aberta e salva de novo.`
+      : "";
+    if (!confirm("Deseja realmente excluir este apontamento de mão de obra? Todas as atividades registradas nele também serão removidas." + avisoOS)) return;
     try {
       await localDb.delete("fichas_mao_obra", id);
       setFichas(prev => prev.filter(f => f.id !== id));
