@@ -407,9 +407,19 @@ export default function OSFormModal({
 
   const draftKey = initialData ? `os_draft_edit_${initialData.id}` : "os_draft_new";
 
+  // Rascunho só nasce de alteração de verdade. Antes, o auto-salvamento rodava assim que o
+  // formulário abria (efeito de fotos/assinaturas com isInitialized), então só ABRIR uma OS
+  // pra editar/conferir e fechar no X já deixava um rascunho "Em preenchimento" pra sempre.
+  // Até o usuário interagir, o estado atual vira a referência (absorve os ajustes automáticos
+  // da abertura); depois, só grava se o conteúdo diferir dela. Rascunho restaurado sempre grava.
+  const rascRestauradoRef = useRef(false);
+  const rascInteragiuRef = useRef(false);
+  const rascBaseRef = useRef<string | null>(null);
+
   // Aplica no formulário um rascunho (formato do site). Campos de texto são não-controlados,
   // então são escritos direto nos inputs depois do render.
   const aplicarDraftWeb = (d: any) => {
+          rascRestauradoRef.current = true;
           if (Array.isArray(d.etapas) && d.etapas.length) setEtapas(d.etapas);
           if (d.equipamento_id) {
             const eq = equipamentos.find(e => e.id === d.equipamento_id) || null;
@@ -588,6 +598,14 @@ export default function OSFormModal({
       fotoHorimetro,
       fotoKm,
     };
+    if (!rascRestauradoRef.current) {
+      const atual = JSON.stringify(draftData);
+      if (!rascInteragiuRef.current || rascBaseRef.current === null) {
+        rascBaseRef.current = atual;
+        return;
+      }
+      if (atual === rascBaseRef.current) return;
+    }
     if (!userId) {
       localDb.put("aux_config", { id: draftKey, draftData }).catch(err => {
         console.warn("Falha ao salvar rascunho no IndexedDB:", err);
@@ -699,6 +717,15 @@ export default function OSFormModal({
     document.addEventListener("visibilitychange", agora);
     return () => document.removeEventListener("visibilitychange", agora);
   });
+
+  // Primeira interação do usuário (digitar, tocar, escolher): a partir daqui, diferença em
+  // relação à referência é alteração de verdade e vira rascunho.
+  useEffect(() => {
+    const marcar = () => { rascInteragiuRef.current = true; };
+    const eventos = ["input", "change", "pointerdown", "keydown"];
+    eventos.forEach((e) => document.addEventListener(e, marcar, true));
+    return () => eventos.forEach((e) => document.removeEventListener(e, marcar, true));
+  }, []);
 
   // Auto-salvamento com debounce para inputs de texto e seleções rápidas
   useEffect(() => {

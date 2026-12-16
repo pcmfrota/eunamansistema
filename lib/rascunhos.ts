@@ -104,6 +104,8 @@ type MetaAnexo = {
 const BUCKET = "rascunhos-anexos";
 const MAX_HISTORICO_LOCAL = 10;
 const LIXEIRA_DIAS = 15;
+/** Rascunho sem nenhuma alteração há mais que isto vai sozinho pra lixeira (recuperável). */
+const EXPIRA_RASCUNHO_MS = 24 * 3600_000;
 
 export function idDispositivo(): string {
   try {
@@ -513,6 +515,7 @@ async function ciclo() {
       }
     }
     await coletarLixo(userId);
+    await expirarRascunhosParados(userId);
   };
   try {
     const locks = (navigator as any)?.locks;
@@ -874,6 +877,71 @@ async function coletarLixo(userId: string) {
     }
   } catch (e) {
     console.warn("[rascunhos] limpeza:", e);
+  }
+}
+
+/** Chaves dos formulários abertos agora (ponteiros que reabrem o formulário após recarregar). */
+function chavesAbertasAgora(): Set<string> {
+  const s = new Set<string>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || "";
+      if (k !== "eunaman_os_rascunho_aberto" && !k.startsWith("eunaman_rasc_aberto_")) continue;
+      try {
+        const v = JSON.parse(localStorage.getItem(k) || "null");
+        if (v?.chave) s.add(String(v.chave));
+      } catch {}
+    }
+  } catch {}
+  return s;
+}
+
+/**
+ * Validade (no máx. a cada 1 h, só online): rascunho sem nenhuma alteração há mais de 1 dia
+ * vai pra lixeira — aparelho 15 dias, servidor 30 dias, recuperável na Central de
+ * sincronização. NÃO entra: rascunho com alteração ainda não enviada (trabalho offline em
+ * trânsito; expira depois de sincronizar), em conflito, ou com o formulário aberto agora.
+ */
+async function expirarRascunhosParados(userId: string) {
+  try {
+    const chaveMarca = `eunaman_rasc_validade_${userId}`;
+    if (Date.now() - Number(localStorage.getItem(chaveMarca) || 0) < 3600_000) return;
+    localStorage.setItem(chaveMarca, String(Date.now()));
+    const limite = Date.now() - EXPIRA_RASCUNHO_MS;
+    const abertas = chavesAbertasAgora();
+    const locais = new Map<string, Rascunho>();
+    for (const reg of await regsDoUsuario(userId)) locais.set(`${reg.draftData.tipo}|${reg.draftData.chave}`, reg.draftData);
+
+    // Nuvem: todos os rascunhos deste usuário (de qualquer aparelho ou do site). Sem resposta
+    // do servidor não expira nada — a nuvem pode ter versão mais nova de outro aparelho.
+    const { data, error } = await createClient()
+      .from("rascunhos_formularios")
+      .select("tipo, chave, atualizado_em_cliente")
+      .eq("user_id", userId);
+    if (error) return;
+    const nuvem = new Map<string, number>();
+    for (const row of (data || []) as any[]) nuvem.set(`${row.tipo}|${row.chave}`, Number(row.atualizado_em_cliente) || 0);
+
+    const expirar = new Map<string, { tipo: string; chave: string }>();
+    // Só expira se TODAS as cópias conhecidas (aparelho e nuvem) estiverem paradas.
+    locais.forEach((r, k) => {
+      if (r.statusSync !== "sincronizado") return;
+      if (abertas.has(r.chave) || r.atualizadoEm > limite) return;
+      if ((nuvem.get(k) ?? 0) > limite) return;
+      expirar.set(k, { tipo: r.tipo, chave: r.chave });
+    });
+    nuvem.forEach((em, k) => {
+      if (locais.has(k) || em > limite) return;
+      const i = k.indexOf("|");
+      const tipo = k.slice(0, i);
+      const chave = k.slice(i + 1);
+      if (abertas.has(chave)) return;
+      expirar.set(k, { tipo, chave });
+    });
+
+    for (const { tipo, chave } of Array.from(expirar.values())) await descartarRascunho(userId, tipo, chave, true, "descartado");
+  } catch (e) {
+    console.warn("[rascunhos] validade:", e);
   }
 }
 
