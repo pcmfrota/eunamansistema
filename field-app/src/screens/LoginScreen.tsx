@@ -12,9 +12,6 @@ export function LoginScreen() {
   const [enviando, setEnviando] = useState(false);
   const [verSenha, setVerSenha] = useState(false);
 
-  const h = new Date().getHours();
-  const saudacao = h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErro(null);
@@ -29,40 +26,15 @@ export function LoginScreen() {
   }
 
   return (
-    <div className="relative min-h-screen w-full bg-[#03120a]">
-      {/* Topo da marca: floresta + engrenagem + SISTEMA EUNAMAN */}
-      <section className="relative overflow-hidden px-6 pb-24 pt-[calc(var(--safe-top,0px)+2.5rem)]">
-        <div className="absolute inset-0">
-          <img src="./bg-eunaman.png" alt="" aria-hidden className="h-full w-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
-          <div className="absolute inset-0 bg-gradient-to-br from-[#03120a]/95 via-[#063a1c]/85 to-[#0b5a2a]/70" />
-        </div>
-        <GearMark className="pointer-events-none absolute -right-24 -top-16 h-80 w-80 text-[#4ade60]/[0.08] motion-safe:animate-[spin_90s_linear_infinite]" />
+    <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#03120a] px-4 pb-8 pt-[calc(var(--safe-top,0px)+1.5rem)]">
+      {/* Fundo: floresta + engrenagem da marca */}
+      <div className="absolute inset-0">
+        <img src="./bg-eunaman.png" alt="" aria-hidden className="h-full w-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#03120a]/90 via-[#063a1c]/80 to-[#03120a]/95" />
+      </div>
+      <GearMark className="pointer-events-none absolute -right-24 -top-16 h-80 w-80 text-[#4ade60]/[0.08] motion-safe:animate-[spin_90s_linear_infinite]" />
 
-        <div className="relative z-10 flex items-center gap-3.5">
-          <img src="./logo-eunaman-icone.png" alt="EUNAMAN" className="h-14 w-14 rounded-2xl shadow-[0_0_32px_rgba(34,197,94,0.35)] ring-1 ring-white/20" />
-          <div className="leading-tight">
-            <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#86e397]">Forest Support Expert</p>
-            <p className="text-xs font-semibold text-white/70">EUNAMAN Campo</p>
-          </div>
-        </div>
-
-        <div className="relative z-10 mt-8">
-          <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#4ade60]/30 bg-[#4ade60]/10 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[#bff0c6]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#4ade60] motion-safe:animate-pulse" />
-            {saudacao}, bem-vindo
-          </p>
-          <h1 className="text-4xl font-black tracking-tight text-white">
-            SISTEMA
-            <span className="block bg-gradient-to-r from-[#86e397] via-[#4ade60] to-[#bef264] bg-clip-text text-transparent">EUNAMAN</span>
-          </h1>
-          <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/75">
-            Manutenção da frota na palma da mão, do pátio à frente de trabalho.
-          </p>
-        </div>
-      </section>
-
-      {/* Cartão de acesso */}
-      <section className="relative -mt-16 px-4 pb-10">
+      <section className="relative z-10 w-full">
         {/* Cartão sempre claro: fixa as cores dos campos (o CSS global segue o tema escuro do aparelho). */}
         <form
           onSubmit={handleSubmit}
