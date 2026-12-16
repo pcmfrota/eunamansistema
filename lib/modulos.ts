@@ -17,6 +17,7 @@ export const MODULOS_SISTEMA: Modulo[] = [
   { path: '/os',                      label: 'Controle de OS',            concedivel: true },
   { path: '/checklist-mecanicos',     label: 'Checklist Mecânicos',       concedivel: true },
   { path: '/programacao-mecanica',    label: 'Programação Mecânica',      concedivel: true },
+  { path: '/inspecao-frota-mec',      label: 'Inspeção de Frota MEC',     concedivel: true },
   { path: '/preventivas',             label: 'Controle de Horímetros',    concedivel: true },
   { path: '/horimetro',               label: 'Horímetro (consulta)',      concedivel: true },
   { path: '/pneus',                   label: 'Boletim de Pneus',          concedivel: true },

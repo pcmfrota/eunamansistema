@@ -39,13 +39,14 @@ import LubrificacaoPage from "./modules/lubrificacao/LubrificacaoPage";
 import InsumosPage from "./modules/insumos/InsumosPage";
 import ChecklistMecanicosPage from "./modules/checklist-mecanicos/ChecklistMecanicosPage";
 import OSPage from "./modules/os/OSPage";
+import InspecaoFrotaMecPage from "./modules/inspecao-frota-mec/InspecaoFrotaMecPage";
 
 // Rotas que valem a pena restaurar quando o app reabre sem hash nenhum na URL (ex: depois
 // que o Android mata o processo em segundo plano e o WebView força um reload do zero —
 // nesse caminho o restoreState() nativo nem sempre preserva o hash de fato, então sem isso
 // o usuário sempre cai de volta no Menu em vez de continuar de onde parou).
 const LAST_ROUTE_KEY = "field-app:last-route";
-const ROTAS_RESTAURAVEIS = ["/pneus", "/backlog", "/captacao", "/mao-de-obra", "/lavagens", "/preventivas", "/lubrificacao", "/insumos", "/checklist-mecanicos", "/os", "/equipamentos"];
+const ROTAS_RESTAURAVEIS = ["/pneus", "/backlog", "/captacao", "/mao-de-obra", "/lavagens", "/preventivas", "/lubrificacao", "/insumos", "/checklist-mecanicos", "/inspecao-frota-mec", "/os", "/equipamentos"];
 
 function lerUltimaRota(): string {
   try {
@@ -120,6 +121,7 @@ function Conteudo() {
         <Route path="/lubrificacao" element={<RotaProtegida path="/lubrificacao"><LubrificacaoPage /></RotaProtegida>} />
         <Route path="/insumos" element={<RotaProtegida path="/insumos"><InsumosPage /></RotaProtegida>} />
         <Route path="/checklist-mecanicos" element={<RotaProtegida path="/checklist-mecanicos"><ChecklistMecanicosPage /></RotaProtegida>} />
+        <Route path="/inspecao-frota-mec" element={<RotaProtegida path="/inspecao-frota-mec"><InspecaoFrotaMecPage /></RotaProtegida>} />
         <Route path="/os" element={<RotaProtegida path="/os"><OSPage /></RotaProtegida>} />
         <Route path="/equipamentos" element={<EquipamentosScreen />} />
         <Route path="/sincronizacao" element={<SincronizacaoScreen />} />

@@ -17,6 +17,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/lubrificacao": "Lubrificação",
   "/insumos": "Insumos",
   "/checklist-mecanicos": "Checklist Mecânico",
+  "/inspecao-frota-mec": "Inspeção de Frota MEC",
   "/os": "Ordens de Serviço",
   "/equipamentos": "Equipamentos (teste)",
   "/sincronizacao": "Sincronização",

@@ -64,6 +64,7 @@ import {
   salvarChecklistMecanico,
   excluirChecklistMecanico,
 } from "../modules/checklist-mecanicos/actions";
+import { salvarInspecaoMec } from "../modules/inspecao-frota-mec/actions";
 import {
   criarOrdemServico,
   atualizarOrdemServico,
@@ -389,6 +390,15 @@ export async function replaySyncItem(item: SyncItem): Promise<{ success: boolean
       } else if (action === "delete") {
         const res = await excluirChecklistMecanico(payload);
         if (res && "error" in res) throw new Error(res.error);
+      }
+    }
+
+    else if (entity === "inspecao_frota_mec") {
+      // Inserção única; o banco marca o calendário e gera os backlogs. Reenvio do que já
+      // chegou volta como sucesso (id gerado no aparelho).
+      if (action === "create") {
+        const res = await salvarInspecaoMec(payload);
+        if (res.error) throw new Error(res.error);
       }
     }
 

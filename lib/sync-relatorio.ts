@@ -33,6 +33,7 @@ export const ROTULO_ENTIDADE_SYNC: Record<string, string> = {
   lubrificacao: "Lubrificação",
   checklists_mecanicos: "Checklist Mecânico",
   checklist_frota: "Checklist de Frota",
+  inspecao_frota_mec: "Inspeção de Frota MEC",
   custos_manutencao: "Controle de Custos",
   controle_baterias: "Controle de Baterias",
   controle_filtros_implemento: "Controle de Filtros",

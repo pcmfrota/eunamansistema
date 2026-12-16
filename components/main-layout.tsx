@@ -71,6 +71,7 @@ const ICON_POR_MODULO: Record<string, React.ElementType> = {
   '/os': ClipboardList,
   '/checklist-mecanicos': ClipboardList,
   '/programacao-mecanica': Gauge,
+  '/inspecao-frota-mec': ClipboardCheck,
   '/preventivas': Calendar,
   '/horimetro': Timer,
   '/pneus': CircleDot,
@@ -97,7 +98,7 @@ const ICON_POR_MODULO: Record<string, React.ElementType> = {
 
 // Módulos sem fallback de leitura offline nem fila de sincronização de escrita —
 // somem do menu quando sem internet (hoje: Checklist Mecânicos e Programação Mecânica).
-const SEM_SUPORTE_OFFLINE = ['/checklist-mecanicos', '/programacao-mecanica'];
+const SEM_SUPORTE_OFFLINE = ['/checklist-mecanicos', '/programacao-mecanica', '/inspecao-frota-mec'];
 
 const navigation = MODULOS_SISTEMA
   .filter(m => m.path !== '/admin/usuarios')

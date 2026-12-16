@@ -19,6 +19,7 @@ const MODULOS_PRIORITARIOS: { chave: string; nome: string; icone: typeof Circle;
 // Demais módulos — mesma função, só não ficam na barra fixa nem no topo do Início por
 // serem de uso menos frequente em campo.
 const OUTROS_MODULOS: { chave: string; nome: string; icone: typeof Circle; cor: string }[] = [
+  { chave: "inspecao-frota-mec", nome: "Inspeção de Frota MEC", icone: ClipboardCheck, cor: "text-emerald-500 bg-emerald-500/10" },
   { chave: "mao-de-obra", nome: "Mão de Obra", icone: Clock, cor: "text-violet-500 bg-violet-500/10" },
   { chave: "lavagens", nome: "Lavagens", icone: Droplets, cor: "text-cyan-500 bg-cyan-500/10" },
   { chave: "preventivas", nome: "Preventivas", icone: Gauge, cor: "text-orange-500 bg-orange-500/10" },
