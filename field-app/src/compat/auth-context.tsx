@@ -59,6 +59,41 @@ function usuarioDaSessaoGuardada(): User | null {
   }
 }
 
+/**
+ * Encerra a sessão SÓ deste app no aparelho: sessão do Supabase e cache de perfil/permissões.
+ * Não toca na fila offline, fotos não enviadas, rascunhos nem no id do aparelho (antes era
+ * localStorage.clear() e, no APK, WebStorage.deleteAllData() — perdia trabalho offline).
+ */
+function limparSessaoLocal() {
+  if (typeof window === "undefined") return;
+  try {
+    const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string) || "";
+    const projectRef = supabaseUrl.split(".")[0].split("//")[1];
+    const remover: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || "";
+      if (
+        (projectRef && k.startsWith(`sb-${projectRef}-`)) ||
+        k.startsWith("eunaman_profile_") ||
+        k.startsWith("eunaman_perms_") ||
+        k === "eunaman_last_user_id" ||
+        k === "field-app:last-route"
+      ) remover.push(k);
+    }
+    remover.forEach((k) => localStorage.removeItem(k));
+    sessionStorage.clear();
+  } catch (e) {
+    console.warn("[Auth] Erro ao limpar sessão local:", e);
+  }
+}
+
+// Logout nativo (EunamanActivity.performNativeLogout) reabre o app com ?sair=1: encerra a
+// sessão local aqui, antes do AuthProvider ler a sessão guardada.
+if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("sair") === "1") {
+  limparSessaoLocal();
+  try { window.history.replaceState(null, "", window.location.pathname + window.location.hash); } catch {}
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const getInitialAuth = () => {
     if (typeof window === "undefined") return { user: null, profile: null, permissions: [] as string[], loading: true };
@@ -100,6 +135,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const usuarioAtualRef = useRef<User | null>(initial.user);
   usuarioAtualRef.current = user;
   const [profile, setProfile] = useState<Profile | null>(initial.profile);
+  const perfilAtualRef = useRef<Profile | null>(initial.profile);
+  perfilAtualRef.current = profile;
   const [permissions, setPermissions] = useState<string[]>(initial.permissions);
   const [loading, setLoading] = useState(initial.loading);
   const supabase = createClient();
@@ -166,6 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const syncWithDatabase = async (u: any, isMasterAdmin: boolean, currentProfile: Profile) => {
     let profileData: any = null;
     let userPerms: any[] = [];
+    let consultaOk = false;
 
     try {
       const dbPromise = Promise.all([
@@ -177,8 +215,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (profileRes && !profileRes.error) profileData = profileRes.data;
       if (permRes && !permRes.error) userPerms = permRes.data || [];
+      consultaOk = !!profileRes && !profileRes.error && !!permRes && !permRes.error;
     } catch (err) {
       console.warn("[Auth] Erro ou Timeout na sincronização com o Supabase. Usando fallbacks locais:", err);
+    }
+
+    // Sem resposta válida do servidor (offline, sinal fraco, timeout): NÃO troca o perfil nem
+    // as permissões. Antes, a falha virava "sem permissões" e isso era gravado no cache — offline,
+    // o mecânico perdia todos os módulos até a internet voltar.
+    if (!consultaOk) {
+      let temCache = false;
+      try { temCache = !!localStorage.getItem(`eunaman_profile_${u.id}`); } catch {}
+      if (perfilAtualRef.current?.id === u.id || temCache) {
+        if (!perfilAtualRef.current && temCache) {
+          try {
+            setProfile(JSON.parse(localStorage.getItem(`eunaman_profile_${u.id}`) || "null"));
+            setPermissions(JSON.parse(localStorage.getItem(`eunaman_perms_${u.id}`) || "[]"));
+          } catch {}
+        }
+        setLoading(false);
+        return;
+      }
+      // Primeiro acesso sem cache e sem servidor: perfil provisório, só em memória (não grava).
+      setProfile(currentProfile);
+      setPermissions(currentProfile.role === "admin" ? MODULOS_ADMIN : []);
+      setLoading(false);
+      return;
     }
 
     // Cadastro autoservido ainda pendente/rejeitado, ou usuário bloqueado pelo admin, não
@@ -361,7 +423,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // não está aprovado) — a diferença pro signOut público é só essa, pra não forçar uma
   // navegação de URL que não existe neste app.
   const signOutInternal = async () => {
-    if (typeof window !== "undefined") { localStorage.clear(); sessionStorage.clear(); }
+    limparSessaoLocal();
     setUser(null);
     setProfile(null);
     setPermissions([]);

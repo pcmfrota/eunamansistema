@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ConfirmDialog } from "../ui/primitives/ConfirmDialog";
+import { contarPendenciasDoAparelho, descreverPendencias, type PendenciasAparelho } from "../lib/pendencias";
 import { useAuth } from "@/components/auth-context";
 import { SyncStatusCard } from "../ui/primitives/SyncStatusCard";
 import { AparenciaSelector } from "../ui/primitives/ThemeControls";
@@ -36,7 +39,22 @@ function abrirModulosDeEscritorio() {
 
 export function MenuScreen() {
   const navigate = useNavigate();
-  const { profile, signOut, permissions, isAdmin } = useAuth();
+  const { user, profile, signOut, permissions, isAdmin } = useAuth();
+  // Sair com trabalho ainda não enviado: bloqueia (envio pendente) ou pede confirmação (só falhas).
+  const [pendSaida, setPendSaida] = useState<PendenciasAparelho | null>(null);
+  const [verificandoSaida, setVerificandoSaida] = useState(false);
+  const pedirSaida = async () => {
+    if (verificandoSaida) return;
+    setVerificandoSaida(true);
+    try {
+      const p = await contarPendenciasDoAparelho(user?.id || profile?.id);
+      if (p.total === 0) { await signOut(); return; }
+      setPendSaida(p);
+    } finally {
+      setVerificandoSaida(false);
+    }
+  };
+  const bloqueiaSaida = !!pendSaida && pendSaida.fila + pendSaida.fotos + pendSaida.rascunhos > 0;
 
   // Camada 1: só mostra o que o usuário realmente tem permissão de abrir — "equipamentos"
   // é uma tela de teste/dev sem entrada em user_module_permissions, por isso fica de fora
@@ -83,7 +101,8 @@ export function MenuScreen() {
           </p>
         </button>
         <button
-          onClick={() => signOut()}
+          onClick={() => void pedirSaida()}
+          disabled={verificandoSaida}
           aria-label="Sair"
           className="flex items-center gap-1.5 px-3 rounded-xl border border-zinc-800 bg-zinc-900 text-xs font-bold text-zinc-400 active:bg-zinc-800 shrink-0"
           style={{ minHeight: "var(--tap-min)" }}
@@ -158,6 +177,23 @@ export function MenuScreen() {
       </section>
 
       <AparenciaSelector />
+
+      <ConfirmDialog
+        open={!!pendSaida}
+        onClose={() => setPendSaida(null)}
+        onConfirm={() => { if (bloqueiaSaida) navigate("/sincronizacao"); else void signOut(); }}
+        title={bloqueiaSaida ? "Ainda há dados não enviados" : "Sair com envios com falha?"}
+        description={
+          pendSaida
+            ? bloqueiaSaida
+              ? `Neste aparelho: ${descreverPendencias(pendSaida)}. Conecte-se à internet e aguarde a sincronização terminar antes de sair da conta, para não deixar trabalho pendente.`
+              : `Neste aparelho: ${descreverPendencias(pendSaida)}. Eles continuam guardados no aparelho e podem ser corrigidos na Central de sincronização. Deseja sair mesmo assim?`
+            : ""
+        }
+        confirmLabel={bloqueiaSaida ? "Abrir sincronização" : "Sair mesmo assim"}
+        cancelLabel="Cancelar"
+        destructive={!bloqueiaSaida}
+      />
 
       <p className="pb-2 text-center text-[10px] font-bold uppercase tracking-[0.25em] text-zinc-600">
         EUNAMAN · Forest Support Expert

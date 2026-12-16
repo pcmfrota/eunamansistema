@@ -98,6 +98,41 @@ const blankDescricaoAtividade = (): DescricaoAtividadeForm => ({
   etapa_id: novoIdEtapa(),
 });
 
+// ── Detalhes da OS guardados no aparelho ──────────────────────────────────────
+// A lista de OS não traz etapas, fotos e assinaturas (economia de dados). Para editar offline
+// sem apagar esses campos no servidor, a última versão conhecida de cada OS aberta fica em
+// aux_config (os_detalhes:<id>). Só leitura de apoio: nunca é enviada sozinha.
+const CAMPOS_DETALHE_OS = ["descricoes_atividade", "fotos", "foto_horimetro", "foto_km", "assinatura_mecanico"] as const;
+async function guardarDetalhesOS(id: string, origem: any) {
+  try {
+    if (!id || String(id).startsWith("temp_") || !origem) return;
+    const dados: Record<string, any> = {};
+    for (const c of CAMPOS_DETALHE_OS) if (c in origem) dados[c] = origem[c];
+    if (!("descricoes_atividade" in dados)) return;
+    await localDb.put("aux_config", { id: `os_detalhes:${id}`, dados, em: Date.now() });
+  } catch (e) {
+    console.warn("[OS] guardar detalhes:", e);
+  }
+}
+async function lerDetalhesOS(id: string): Promise<any | null> {
+  try {
+    const r = await localDb.get<any>("aux_config", `os_detalhes:${id}`);
+    return r?.dados && "descricoes_atividade" in r.dados ? r.dados : null;
+  } catch {
+    return null;
+  }
+}
+/** Criação de OS offline ainda na fila (inclusive com falha), pelo número provisório. */
+async function acharCriacaoPendenteOS(numeroOs: string | null | undefined): Promise<any | null> {
+  if (!numeroOs) return null;
+  try {
+    const fila = await localDb.getAll<any>("sync_queue");
+    return fila.find((q) => q.entity === "os" && q.action === "create" && q.payload?.temp_numero_os === numeroOs) || null;
+  } catch {
+    return null;
+  }
+}
+
 // Qual bloco de "Descrições da Atividade" deve abrir primeiro: o primeiro ainda sem texto
 // (continua de onde parou), ou o último se todos já estiverem preenchidos.
 function indexPrimeiraDescricaoIncompleta(blocos: DescricaoAtividadeForm[]): number {
@@ -516,6 +551,25 @@ export default function OSClient({
 
   useEffect(() => setOrdens(ordensIniciais), [ordensIniciais]);
 
+  // Online: guarda no aparelho os detalhes das OS ainda não fechadas — as que o mecânico pode
+  // precisar fechar/editar depois, sem sinal. Uma busca por OS enquanto a tela estiver aberta.
+  const detalhesBuscadosRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!isOnline) return;
+    const alvo = ordens
+      .filter((o) => o?.id && !String(o.id).startsWith("temp_") && o.status !== "Fechada" && !detalhesBuscadosRef.current.has(String(o.id)))
+      .slice(0, 30);
+    if (!alvo.length) return;
+    alvo.forEach((o) => detalhesBuscadosRef.current.add(String(o.id)));
+    void (async () => {
+      for (const o of alvo) {
+        const res = await getOSImagensClient(o.id);
+        if (res && "data" in res && res.data) await guardarDetalhesOS(o.id, res.data);
+        else detalhesBuscadosRef.current.delete(String(o.id));
+      }
+    })();
+  }, [isOnline, ordens]);
+
   // OS é só da frota pesada (mesma regra do site, app/os/NovoModal.tsx: categoria PESADA).
   // A placa já gravada numa OS antiga continua na lista, pra edição não perder o valor.
   const placasOptions = useMemo(
@@ -809,15 +863,39 @@ export default function OSClient({
       toast.show("Continuando o rascunho desta OS.", "info");
       return;
     }
+    // Etapas, fotos e assinaturas não vêm na lista (economia de dados): sem elas, salvar
+    // mandaria esses campos VAZIOS pro servidor e apagaria o que já existe (e os apontamentos
+    // de mão de obra gerados pela OS). Só abre a edição com os detalhes em mãos: do servidor,
+    // do próprio registro (OS criada/editada neste aparelho) ou da cópia guardada no aparelho.
+    let fotosExtra: any = {};
+    const ehTemp = String(o.id).startsWith("temp_");
+    let detalhesOk = ehTemp || Array.isArray(o.descricoes_atividade);
+    if (isOnline && !ehTemp) {
+      const res = await getOSImagensClient(o.id);
+      if (res && "data" in res && res.data) {
+        fotosExtra = res.data;
+        detalhesOk = true;
+        void guardarDetalhesOS(o.id, res.data);
+      }
+    }
+    if (!ehTemp && !("descricoes_atividade" in fotosExtra) && !Array.isArray(o.descricoes_atividade)) {
+      const guardado = await lerDetalhesOS(o.id);
+      if (guardado) { fotosExtra = guardado; detalhesOk = true; }
+    }
+    if (!detalhesOk) {
+      toast.show(
+        isOnline
+          ? "Não foi possível carregar as etapas e fotos desta OS. Tente de novo."
+          : "Sem internet: as etapas, fotos e assinaturas desta OS não estão neste aparelho. Conecte-se para editar.",
+        "error",
+        6000
+      );
+      return;
+    }
     setChaveRascunho(`edit:${o.id}`);
     setEditingId(o.id);
     setEscolhaInicial(false);
     setCargoExpandido(null);
-    let fotosExtra: any = {};
-    if (isOnline && !String(o.id).startsWith("temp_")) {
-      const res = await getOSImagensClient(o.id);
-      if (res && "data" in res && res.data) fotosExtra = res.data;
-    }
     let assinaturasSalvas: string[] = [];
     let matriculasSalvas: string[] = [];
     let cargosSalvos: Record<string, CargoDado> = blankCargos();
@@ -1303,7 +1381,33 @@ export default function OSClient({
       // Registro gravado (servidor ou local) — usado pra abrir a ficha ao finalizar a OS.
       let registroSalvo: any = null;
 
-      if (isOnline) {
+      if (editingId && String(editingId).startsWith("temp_os_")) {
+        // OS criada offline e ainda não enviada: a alteração entra na própria criação que está
+        // na fila (o id temporário não existe no servidor — um "update" separado era recusado
+        // e a edição, ex. o fechamento, se perdia).
+        const current = ordens.find((o) => o.id === editingId);
+        const itemCriacao = await acharCriacaoPendenteOS(current?.numero_os);
+        if (!itemCriacao) {
+          toast.show("Esta OS acabou de ser enviada ao servidor. Feche, atualize a lista e edite de novo.", "error", 6000);
+          setSalvando(false);
+          return;
+        }
+        const { failed: _f, errorMessage: _e, failedAt: _fa, ...semFalha } = itemCriacao;
+        await localDb.put("sync_queue", { ...semFalha, payload: { ...itemCriacao.payload, ...fields, temp_numero_os: itemCriacao.payload.temp_numero_os } });
+        const updated = {
+          ...current,
+          ...fields,
+          descricoes_atividade: parseDescricoesAtividadeJSON(fields.descricoes_atividade),
+          mecanicos: mecanicosArray,
+          _isPendingSync: true,
+        };
+        registroSalvo = updated;
+        await localDb.put("ordens_servico", updated);
+        setOrdens((prev) => prev.map((o) => (o.id === editingId ? updated : o)));
+        window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
+        toast.show("OS atualizada — será enviada junto com a criação.", "success");
+        await encerrarBacklogsDaOS(current?.numero_os || "");
+      } else if (isOnline) {
         const fd = deserializeToFormData(fields);
         const res = editingId ? await atualizarOrdemServico(editingId, fd) : await criarOrdemServico(fd);
         if (res && "error" in res) {
@@ -1314,6 +1418,7 @@ export default function OSClient({
         const saved = res as any;
         registroSalvo = saved;
         await localDb.put("ordens_servico", saved);
+        if (saved?.id && Array.isArray(saved.descricoes_atividade)) void guardarDetalhesOS(saved.id, saved);
         setOrdens((prev) => (editingId ? prev.map((o) => (o.id === editingId ? saved : o)) : [saved, ...prev]));
         toast.show(editingId ? "OS atualizada!" : "OS criada!", "success");
         await encerrarBacklogsDaOS(saved.numero_os);
@@ -1334,6 +1439,7 @@ export default function OSClient({
         };
         registroSalvo = updated;
         await localDb.put("ordens_servico", updated);
+        void guardarDetalhesOS(editingId, updated);
         await localDb.addToQueue("os", "update", { id: editingId, ...fields });
         setOrdens((prev) => prev.map((o) => (o.id === editingId ? updated : o)));
         window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
@@ -1378,6 +1484,10 @@ export default function OSClient({
   };
 
   const handleAprovar = async (o: any) => {
+    if (String(o.id).startsWith("temp_os_")) {
+      toast.show("Esta OS ainda não foi enviada ao servidor. Aprove depois que ela sincronizar.", "error", 6000);
+      return;
+    }
     const etapa = minhaEtapaAprovacao();
     if (isOnline) {
       const res = await aprovarOrdemServico(o.id, etapa);
@@ -1408,8 +1518,7 @@ export default function OSClient({
   const handleExcluir = async (o: any) => {
     const isTempLocal = String(o.id).startsWith("temp_os_");
     if (isTempLocal) {
-      const queue = await localDb.getQueue();
-      const queueItem = queue.find((q: any) => q.entity === "os" && q.action === "create" && q.payload?.temp_numero_os === o.numero_os);
+      const queueItem = await acharCriacaoPendenteOS(o.numero_os);
       if (queueItem?.id !== undefined) await localDb.removeFromQueue(queueItem.id);
     } else if (isOnline) {
       const res = await excluirOrdemServico(o.id);

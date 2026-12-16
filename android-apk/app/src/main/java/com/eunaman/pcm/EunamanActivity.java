@@ -818,16 +818,26 @@ public class EunamanActivity extends AppCompatActivity {
         sendCameraResultToWeb(jsonResponse);
     }
 
+    // Origem do site ao vivo (ex.: https://eunamansistema.vercel.app) — só ela é apagada no logout.
+    private String origemSiteAoVivo() {
+        Uri u = Uri.parse(getString(R.string.launch_url));
+        return u.getScheme() + "://" + u.getHost();
+    }
+
     private void performNativeLogout() {
         isLoggingOut = true;
         CookieManager.getInstance().removeAllCookies(success -> {
-            WebStorage.getInstance().deleteAllData();
+            // NUNCA WebStorage.deleteAllData(): apagava também o IndexedDB do app de campo
+            // (file://) — fila de envio, fotos ainda não enviadas e rascunhos feitos offline.
+            // Só a sessão do site ao vivo é apagada; o app de campo encerra a própria sessão
+            // (supabase signOut local) ao abrir com ?sair=1, mantendo o que não sincronizou.
+            WebStorage.getInstance().deleteOrigin(origemSiteAoVivo());
             runOnUiThread(() -> {
                 webView.clearCache(true);
                 // Logout sempre volta pro app de campo (home padrão, Fase 3) — nunca pro
                 // site ao vivo, mesmo que o logout tenha sido disparado de lá.
                 estaNoSiteAoVivo = false;
-                webView.loadUrl(getString(R.string.field_app_url));
+                webView.loadUrl(getString(R.string.field_app_url) + "?sair=1");
                 isLoggingOut = false;
             });
         });
@@ -952,9 +962,10 @@ public class EunamanActivity extends AppCompatActivity {
         @JavascriptInterface
         public void clearCache() {
             runOnUiThread(() -> {
+                // Só o cache HTTP (arquivos baixados). NÃO apaga armazenamento: antes rodava
+                // WebStorage.deleteAllData(), que levava junto a fila offline e as fotos não
+                // enviadas do app de campo e do site. Sessão (cookies) também fica.
                 webView.clearCache(true);
-                WebStorage.getInstance().deleteAllData();
-                CookieManager.getInstance().removeAllCookies(null);
                 Toast.makeText(EunamanActivity.this, "Lixo de sistema removido. Reiniciando...", Toast.LENGTH_LONG).show();
                 // Recarrega o mesmo modo em que o usuario estava (site ao vivo ou app de
                 // campo embutido), em vez de sempre voltar pro site ao vivo.
