@@ -5,9 +5,10 @@
 // Tela 2 (Lançadas): inspeções dos últimos 60 dias.
 //
 // Formulário: seções em sanfona com C / NC / NA em botões grandes e "Tudo conforme" por seção.
-// Item NC pede a descrição do defeito, a criticidade e a foto: ao salvar, cada NC vira um
-// backlog (origem MVE, "a completar" pelo PCM) e a placa é marcada no calendário da
-// Programação Mecânica — as duas coisas feitas pelo banco, na mesma gravação da inspeção.
+// Item NC pede a descrição do defeito, a criticidade e a foto. "Finalizar" abre a ficha com tudo
+// o que foi lançado; o mecânico confere, declara que concorda e assina — só então grava. Ao
+// gravar, cada NC vira um backlog (origem MVE, "a completar" pelo PCM) e a placa é marcada no
+// calendário da Programação Mecânica — as duas coisas feitas pelo banco, na mesma gravação.
 //
 // Offline primeiro: rascunho automático (com fotos), fotos na fila de envio e a inspeção na
 // fila de sincronização quando sem internet. O id da inspeção e de cada backlog nasce no
@@ -18,9 +19,14 @@ import { useAuth } from "@/components/auth-context";
 import { useOffline } from "@/components/offline-provider";
 import { localDb } from "@/lib/offline-db";
 import { SearchableSelect } from "@/components/SearchableSelect";
-import { guardarFotoParaEnvio } from "@/lib/fotosEnvio";
+import { guardarFotoParaEnvio, resolverFotoParaFicha } from "@/lib/fotosEnvio";
 import { rotuloColaborador } from "@/lib/colaboradores";
 import { cn } from "@/lib/utils";
+import { SignaturePad } from "@/components/SignaturePad";
+import FichaPreviewModal from "@/components/FichaPreviewModal";
+import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
+import { createClient } from "@/utils/supabase/client";
+import { gerarBlobFichaInspecaoMec, htmlFichaInspecaoMec, numeroInspecaoMec, type InspecaoMecParaFicha } from "@/lib/fichaInspecaoMec";
 import {
   CICLO_INSPECAO_DIAS,
   ORDEM_SITUACAO,
@@ -78,23 +84,23 @@ type FormInspecao = {
   mecanico_id: string;
   turno: string;
   respostas: Record<string, RespostaForm>;
-  resultado: "" | "aprovado" | "com_pendencia" | "reprovado";
-  veiculo_liberado: "" | "sim" | "nao";
-  prioridade_nc: "" | "baixa" | "media" | "alta" | "critica";
-  servico_executado: string;
-  pecas_utilizadas: string;
-  pendencias_retorno: string;
-  data_prevista: string;
-  observacoes: string;
-  supervisor: string;
 };
 
 const FORM_VAZIO: FormInspecao = {
   id: "", placa: "", equipamento_id: null, tipo: "", data_inspecao: "", hora_inicio: "", hora_fim: "",
   frota_prefixo: "", numero_os: "", km_inicial: "", km_final: "", horimetro: "", motorista: "", mecanico_id: "",
-  turno: "", respostas: {}, resultado: "", veiculo_liberado: "", prioridade_nc: "", servico_executado: "",
-  pecas_utilizadas: "", pendencias_retorno: "", data_prevista: "", observacoes: "", supervisor: "",
+  turno: "", respostas: {},
 };
+
+/** Ficha pronta pra exibir: fotos (e assinatura) trocadas pela cópia local quando existir. */
+async function fichaComFotosLocais(d: InspecaoMecParaFicha): Promise<InspecaoMecParaFicha> {
+  const respostas: InspecaoMecParaFicha["respostas"] = {};
+  for (const [k, r] of Object.entries(d.respostas || {})) {
+    respostas[k] = r?.fotos?.length ? { ...r, fotos: await Promise.all(r.fotos.map(async (f) => (await resolverFotoParaFicha(f)) || f)) } : r;
+  }
+  const assinatura = d.assinatura_mecanico ? (await resolverFotoParaFicha(d.assinatura_mecanico)) || d.assinatura_mecanico : d.assinatura_mecanico;
+  return { ...d, respostas, assinatura_mecanico: assinatura };
+}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -259,7 +265,7 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
       return { ...p, respostas: r };
     });
     const i = secoes.findIndex((x) => x.id === secaoId);
-    setSecaoAberta(secoes[i + 1]?.id || "resumo");
+    setSecaoAberta(secoes[i + 1]?.id || null);
   };
 
   const { openCamera } = useNativeCamera("eunaman_inspecao_mec_foto", (itemId, dataUrl) => {
@@ -318,29 +324,66 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
     setSheetOpen(true);
   };
 
-  const salvar = async () => {
+  const veiculoForm = frota.find((v) => v.placa === form.placa);
+
+  // ── Finalizar → conferir a ficha → concordar e assinar → gravar ──
+  const [revisao, setRevisao] = useState<InspecaoMecParaFicha | null>(null);
+  const [concordo, setConcordo] = useState(false);
+  const [assinatura, setAssinatura] = useState("");
+  const [fichaAberta, setFichaAberta] = useState<InspecaoMecParaFicha | null>(null);
+
+  /** Confere o formulário; em erro mostra o aviso, abre a seção e devolve null. */
+  const validar = () => {
     const tipo = form.tipo as TipoInspecaoMec;
-    if (!form.placa || !tipo) { toast.show("Placa sem checklist.", "error"); return; }
-    if (!form.data_inspecao) { toast.show("Informe a data da inspeção.", "error"); setSecaoAberta("cab"); return; }
-    if (form.data_inspecao > hojeISO()) { toast.show("A data da inspeção não pode ser futura.", "error"); setSecaoAberta("cab"); return; }
+    if (!form.placa || !tipo) { toast.show("Placa sem checklist.", "error"); return null; }
+    if (!form.data_inspecao) { toast.show("Informe a data da inspeção.", "error"); setSecaoAberta("cab"); return null; }
+    if (form.data_inspecao > hojeISO()) { toast.show("A data da inspeção não pode ser futura.", "error"); setSecaoAberta("cab"); return null; }
     const mec = mecanicos.find((m) => m.id === form.mecanico_id);
     const nomeMecanico = mec?.nome || String(profile?.full_name || "").trim();
-    if (mecanicos.length && !mec) { toast.show("Selecione o mecânico responsável.", "error"); setSecaoAberta("cab"); return; }
+    if (mecanicos.length && !mec) { toast.show("Selecione o mecânico responsável.", "error"); setSecaoAberta("cab"); return null; }
     const kmI = numeroBR(form.km_inicial), kmF = numeroBR(form.km_final), hor = numeroBR(form.horimetro);
-    if ([kmI, kmF, hor].some((n) => n !== null && Number.isNaN(n))) { toast.show("KM ou horímetro inválido. Use só números (ex.: 12345,6).", "error"); setSecaoAberta("cab"); return; }
-    if (kmI !== null && kmF !== null && kmF < kmI) { toast.show("O KM final não pode ser menor que o KM inicial.", "error"); setSecaoAberta("cab"); return; }
-
+    if ([kmI, kmF, hor].some((n) => n !== null && Number.isNaN(n))) { toast.show("KM ou horímetro inválido. Use só números (ex.: 12345,6).", "error"); setSecaoAberta("cab"); return null; }
+    if (kmI !== null && kmF !== null && kmF < kmI) { toast.show("O KM final não pode ser menor que o KM inicial.", "error"); setSecaoAberta("cab"); return null; }
     // Todos os itens respondidos; NC com descrição e foto.
     for (const s of secoes) {
       for (const it of s.itens) {
         const r = form.respostas[it.id];
-        if (!r?.r) { toast.show(`Falta responder: ${s.id === "seg" ? s.titulo : `${it.id} ${it.texto}`}`, "error"); setSecaoAberta(s.id); return; }
-        if (r.r === "NC" && !String(r.obs || "").trim()) { toast.show(`Descreva o defeito do item ${it.id === "seg" ? "de segurança" : it.id}.`, "error"); setSecaoAberta(s.id); return; }
-        if (r.r === "NC" && !(r.fotos || []).length) { toast.show(`Tire a foto do item ${it.id === "seg" ? "de segurança" : it.id} (não conforme).`, "error"); setSecaoAberta(s.id); return; }
+        if (!r?.r) { toast.show(`Falta responder: ${s.id === "seg" ? s.titulo : `${it.id} ${it.texto}`}`, "error"); setSecaoAberta(s.id); return null; }
+        if (r.r === "NC" && !String(r.obs || "").trim()) { toast.show(`Descreva o defeito do item ${it.id === "seg" ? "de segurança" : it.id}.`, "error"); setSecaoAberta(s.id); return null; }
+        if (r.r === "NC" && !(r.fotos || []).length) { toast.show(`Tire a foto do item ${it.id === "seg" ? "de segurança" : it.id} (não conforme).`, "error"); setSecaoAberta(s.id); return null; }
       }
     }
-    if (contResp.nc > 0 && form.resultado === "aprovado") { toast.show("Com item não conforme o resultado não pode ser Aprovado.", "error"); setSecaoAberta("resumo"); return; }
-    if (!form.veiculo_liberado) { toast.show("Informe se o veículo foi liberado.", "error"); setSecaoAberta("resumo"); return; }
+    return { tipo, mec, nomeMecanico, kmI, kmF, hor };
+  };
+
+  const finalizar = () => {
+    const v = validar();
+    if (!v) return;
+    const respostas: InspecaoMecParaFicha["respostas"] = {};
+    for (const s of secoes) for (const it of s.itens) {
+      const r = form.respostas[it.id];
+      respostas[it.id] = r.r === "NC" ? { r: "NC", obs: String(r.obs || "").trim(), crit: r.crit === "A" ? "A" : "B", fotos: r.fotos || [] } : { r: r.r };
+    }
+    setConcordo(false);
+    setAssinatura("");
+    setRevisao({
+      id: form.id, placa: form.placa, tipo_checklist: v.tipo, data_inspecao: form.data_inspecao,
+      hora_inicio: form.hora_inicio || null, hora_fim: form.hora_fim || agoraHora(),
+      frota_prefixo: form.frota_prefixo.trim() || null, numero_os: form.numero_os.trim() || null,
+      km_inicial: v.kmI, km_final: v.kmF, horimetro: v.hor, motorista: form.motorista.trim() || null,
+      mecanico: v.nomeMecanico, mecanico_matricula: v.mec?.matricula || null, turno: form.turno || null,
+      modulo: veiculoForm?.modulo || null, respostas,
+      qtd_conforme: contResp.c, qtd_nc: contResp.nc, qtd_na: contResp.na, total_itens: totalItens,
+    });
+  };
+
+  const salvar = async () => {
+    if (!revisao) return;
+    if (!concordo) { toast.show("Marque que conferiu a ficha e concorda com os dados.", "error"); return; }
+    if (!assinatura) { toast.show("Falta a assinatura do mecânico.", "error"); return; }
+    const v = validar();
+    if (!v) { setRevisao(null); return; }
+    const { tipo } = v;
 
     setSalvando(true);
     try {
@@ -360,7 +403,8 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
           };
         }
       }
-      const resultado = form.resultado || (contResp.nc > 0 ? "com_pendencia" : "aprovado");
+      const assinaturaUrl = await guardarFotoParaEnvio(assinatura, { modulo: "inspecao-frota-mec", placa: form.placa, campo: "Assinatura do mecânico", registro: "Inspeção MEC", usuarioId: userId });
+      const concordouEm = new Date().toISOString();
       const payload: InspecaoMecPayload = {
         id: form.id || novoUuid(),
         placa: form.placa,
@@ -368,26 +412,23 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
         tipo_checklist: tipo,
         versao_checklist: VERSAO_CHECKLIST_MEC,
         data_inspecao: form.data_inspecao,
-        hora_inicio: form.hora_inicio || null,
-        hora_fim: form.hora_fim || agoraHora(),
-        frota_prefixo: form.frota_prefixo.trim() || null,
-        numero_os: form.numero_os.trim() || null,
-        km_inicial: kmI, km_final: kmF, horimetro: hor,
-        motorista: form.motorista.trim() || null,
-        mecanico: nomeMecanico,
-        mecanico_matricula: mec?.matricula || null,
+        hora_inicio: revisao.hora_inicio || null,
+        hora_fim: revisao.hora_fim || agoraHora(),
+        frota_prefixo: revisao.frota_prefixo || null,
+        numero_os: revisao.numero_os || null,
+        km_inicial: v.kmI, km_final: v.kmF, horimetro: v.hor,
+        motorista: revisao.motorista || null,
+        mecanico: v.nomeMecanico,
+        mecanico_matricula: v.mec?.matricula || null,
         turno: form.turno || null,
         respostas,
         total_itens: totalItens, qtd_conforme: contResp.c, qtd_nc: contResp.nc, qtd_na: contResp.na,
-        resultado,
-        veiculo_liberado: form.veiculo_liberado === "sim",
-        prioridade_nc: contResp.nc > 0 ? form.prioridade_nc || null : null,
-        servico_executado: form.servico_executado.trim() || null,
-        pecas_utilizadas: form.pecas_utilizadas.trim() || null,
-        pendencias_retorno: form.pendencias_retorno.trim() || null,
-        data_prevista: form.data_prevista || null,
-        observacoes: form.observacoes.trim() || null,
-        supervisor: form.supervisor.trim() || null,
+        // Resumo/liberação saiu do formulário: o resultado é só o reflexo das NC.
+        resultado: contResp.nc > 0 ? "com_pendencia" : "aprovado",
+        veiculo_liberado: null, prioridade_nc: null, servico_executado: null, pecas_utilizadas: null,
+        pendencias_retorno: null, data_prevista: null, observacoes: null, supervisor: null,
+        assinatura_mecanico: assinaturaUrl,
+        concordou_em: concordouEm,
         criado_por_nome: String(profile?.full_name || "").trim() || null,
         filial_id: filialId || "MATRIZ",
       };
@@ -406,7 +447,10 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
         window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
       }
       await rascunho.concluir();
+      const fichaFinal = { ...revisao, id: payload.id, assinatura_mecanico: assinatura, concordou_em: concordouEm };
+      setRevisao(null);
       setSheetOpen(false);
+      setFichaAberta(fichaFinal);
       const nBacklogs = contResp.nc;
       toast.show(
         (enviado ? "Inspeção registrada" : "Inspeção salva no celular, envia quando a internet voltar") +
@@ -429,6 +473,29 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
     }
   };
 
+  // Ficha de uma inspeção da lista: a que está no celular vem da fila; a enviada, do servidor.
+  const abrirFichaLancada = async (i: InspecaoMecResumo) => {
+    try {
+      let dados: any = null;
+      if (i._pendente) {
+        const fila = await localDb.getAll<any>("sync_queue");
+        dados = fila.find((q) => q?.entity === "inspecao_frota_mec" && q?.payload?.id === i.id)?.payload || null;
+      } else if (isOnline) {
+        const { data, error } = await createClient().from("inspecao_frota_mec").select("*").eq("id", i.id).maybeSingle();
+        if (error) throw error;
+        dados = data;
+      } else {
+        toast.show("Sem internet: a ficha das inspeções já enviadas abre quando a conexão voltar.", "info");
+        return;
+      }
+      if (!dados) { toast.show("Inspeção não encontrada.", "error"); return; }
+      const modulo = frota.find((v) => v.placa === dados.placa)?.modulo || null;
+      setFichaAberta(await fichaComFotosLocais({ ...dados, modulo }));
+    } catch (e: any) {
+      toast.show("Não foi possível abrir a ficha: " + (e?.message || String(e)), "error");
+    }
+  };
+
   const opcoesMecanicos = useMemo(
     () => mecanicos.slice().sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).map((c) => ({ value: c.id, label: rotuloColaborador({ nome: c.nome, matricula: c.matricula }) })),
     [mecanicos]
@@ -436,7 +503,6 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
 
   const inputCls = "w-full px-3 py-3 bg-zinc-900 border border-zinc-800 rounded-xl text-sm font-bold text-zinc-100 outline-none focus:ring-2 focus:ring-indigo-500";
   const labelCls = "block text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-1.5";
-  const veiculoForm = frota.find((v) => v.placa === form.placa);
 
   const CabecalhoSecao = ({ id, titulo, info, extra }: { id: string; titulo: string; info?: React.ReactNode; extra?: React.ReactNode }) => (
     <button type="button" onClick={() => setSecaoAberta((s) => (s === id ? null : id))} className="w-full flex items-center gap-2 p-3 text-left">
@@ -511,7 +577,7 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
         <p className="text-center text-xs font-semibold text-zinc-500 py-10">Nenhuma inspeção nos últimos 60 dias.</p>
       ) : (
         listaLancadas.map((i) => (
-          <div key={i.id} className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3">
+          <button type="button" key={i.id} onClick={() => void abrirFichaLancada(i)} className="w-full text-left rounded-2xl border border-zinc-800 bg-zinc-900 p-3 active:bg-zinc-800">
             <div className="flex items-center gap-2">
               <span className="text-sm font-black text-zinc-100 font-mono">{i.placa}</span>
               <span className="text-[10px] font-bold text-zinc-500 uppercase">{TIPOS_INSPECAO_MEC[i.tipo_checklist as TipoInspecaoMec] || i.tipo_checklist}</span>
@@ -524,8 +590,9 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
               </span>
               {i.veiculo_liberado === false && <span className="px-1.5 py-0.5 rounded-md bg-red-600/15 text-red-400 text-[10px] font-black">Veículo não liberado</span>}
               {i._pendente && <span className="px-1.5 py-0.5 rounded-md bg-zinc-800 text-zinc-300 text-[10px] font-black">No celular · aguardando envio</span>}
+              <span className="ml-auto px-1.5 py-0.5 rounded-md bg-indigo-600/15 text-indigo-300 text-[10px] font-black">Ver ficha</span>
             </div>
-          </div>
+          </button>
         ))
       )}
 
@@ -662,71 +729,74 @@ export default function InspecaoFrotaMecClient({ frota, mecanicos }: { frota: Ve
             );
           })}
 
-          {/* Resumo e liberação */}
           {form.tipo && (
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900 overflow-hidden">
-              <CabecalhoSecao id="resumo" titulo="Resumo da inspeção e liberação" info={<ClipboardCheck size={16} className="text-zinc-500" />} />
-              {secaoAberta === "resumo" && (
-                <div className="p-3 pt-0 space-y-3">
-                  <div>
-                    <label className={labelCls}>Resultado geral</label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {[{ v: "aprovado", t: "Aprovado" }, { v: "com_pendencia", t: "C/ pendência" }, { v: "reprovado", t: "Reprovado" }].map((o) => {
-                        const atual = form.resultado || (contResp.nc > 0 ? "com_pendencia" : "aprovado");
-                        const bloqueado = o.v === "aprovado" && contResp.nc > 0;
-                        return (
-                          <button key={o.v} type="button" disabled={bloqueado} onClick={() => setForm((p) => ({ ...p, resultado: o.v as any }))}
-                            className={cn("py-2.5 rounded-lg border text-[11px] font-black disabled:opacity-30", atual === o.v ? "bg-indigo-600 border-indigo-500 text-white" : "bg-zinc-900 border-zinc-800 text-zinc-400")}>
-                            {o.t}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div>
-                    <label className={labelCls}>Veículo liberado? *</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {[{ v: "sim", t: "Sim", on: "bg-emerald-600 border-emerald-500 text-white" }, { v: "nao", t: "Não", on: "bg-red-600 border-red-500 text-white" }].map((o) => (
-                        <button key={o.v} type="button" onClick={() => setForm((p) => ({ ...p, veiculo_liberado: o.v as any }))}
-                          className={cn("py-2.5 rounded-lg border text-[12px] font-black", form.veiculo_liberado === o.v ? o.on : "bg-zinc-900 border-zinc-800 text-zinc-400")}>
-                          {o.t}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {contResp.nc > 0 && (
-                    <div>
-                      <label className={labelCls}>Prioridade das NC ({contResp.nc})</label>
-                      <div className="grid grid-cols-4 gap-2">
-                        {[{ v: "baixa", t: "Baixa" }, { v: "media", t: "Média" }, { v: "alta", t: "Alta" }, { v: "critica", t: "Crítica" }].map((o) => (
-                          <button key={o.v} type="button" onClick={() => setForm((p) => ({ ...p, prioridade_nc: o.v as any }))}
-                            className={cn("py-2.5 rounded-lg border text-[11px] font-black", form.prioridade_nc === o.v ? "bg-amber-600 border-amber-500 text-white" : "bg-zinc-900 border-zinc-800 text-zinc-400")}>
-                            {o.t}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  <div><label className={labelCls}>Serviço executado</label><textarea rows={2} value={form.servico_executado} onChange={(e) => setForm((p) => ({ ...p, servico_executado: e.target.value }))} className={inputCls + " resize-none"} /></div>
-                  <div><label className={labelCls}>Peças / insumos utilizados</label><textarea rows={2} value={form.pecas_utilizadas} onChange={(e) => setForm((p) => ({ ...p, pecas_utilizadas: e.target.value }))} className={inputCls + " resize-none"} /></div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="col-span-2"><label className={labelCls}>Pendências para retorno</label><input value={form.pendencias_retorno} onChange={(e) => setForm((p) => ({ ...p, pendencias_retorno: e.target.value }))} className={inputCls} /></div>
-                    <div><label className={labelCls}>Data prevista</label><input type="date" value={form.data_prevista} onChange={(e) => setForm((p) => ({ ...p, data_prevista: e.target.value }))} className={inputCls} /></div>
-                    <div><label className={labelCls}>Hora término</label><input type="time" value={form.hora_fim} onChange={(e) => setForm((p) => ({ ...p, hora_fim: e.target.value }))} className={inputCls} /></div>
-                  </div>
-                  <div><label className={labelCls}>Supervisor / encarregado</label><input value={form.supervisor} onChange={(e) => setForm((p) => ({ ...p, supervisor: e.target.value }))} className={inputCls} /></div>
-                  <div><label className={labelCls}>Observações gerais</label><textarea rows={3} value={form.observacoes} onChange={(e) => setForm((p) => ({ ...p, observacoes: e.target.value }))} className={inputCls + " resize-none"} /></div>
-                </div>
-              )}
-            </div>
+            <>
+              <button type="button" onClick={finalizar} disabled={salvando} className="w-full py-4 rounded-2xl bg-indigo-600 text-white text-sm font-black disabled:opacity-50">
+                Finalizar inspeção
+              </button>
+              <p className="text-[11px] font-semibold text-zinc-500 text-center">Abre a ficha com tudo o que foi lançado para o mecânico conferir, concordar e assinar.</p>
+            </>
           )}
-
-          <button type="button" onClick={salvar} disabled={salvando} className="w-full py-4 rounded-2xl bg-indigo-600 text-white text-sm font-black disabled:opacity-50">
-            {salvando ? "Salvando..." : contResp.nc > 0 ? `Salvar inspeção e gerar ${contResp.nc} backlog${contResp.nc > 1 ? "s" : ""}` : "Salvar inspeção"}
-          </button>
-          <p className="text-[11px] font-semibold text-zinc-500 text-center">Ao salvar, a placa é marcada no calendário de Inspeção da Frota.</p>
         </div>
       </BottomSheet>
+
+      {/* Conferência: ficha completa + aceite + assinatura. Só aqui a inspeção é gravada. */}
+      <BottomSheet open={!!revisao} onClose={() => { if (!salvando) setRevisao(null); }} title={revisao ? `Conferir ficha · ${revisao.placa}` : "Conferir ficha"} fullHeight>
+        {revisao && (
+          <div className="space-y-3 pb-6">
+            <div className="rounded-2xl border border-zinc-800 bg-white overflow-hidden">
+              <div style={{ width: "100%", overflow: "hidden" }}>
+                {/* A ficha é desenhada em 800px (igual ao PDF) e reduzida pra caber na largura do celular. */}
+                <div style={{ width: 800, zoom: Math.min(1, (window.innerWidth - 34) / 800) } as React.CSSProperties} className="ficha-conferencia"
+                  dangerouslySetInnerHTML={{ __html: htmlFichaInspecaoMec(revisao, { aguardandoAssinatura: true }) }} />
+              </div>
+            </div>
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-3 space-y-3">
+              <div className="grid grid-cols-4 gap-2 text-center">
+                <div className="rounded-xl bg-zinc-950 p-2"><p className="text-lg font-black text-zinc-100">{(revisao.qtd_conforme || 0) + (revisao.qtd_nc || 0) + (revisao.qtd_na || 0)}</p><p className="text-[9px] font-black uppercase text-zinc-500">Itens</p></div>
+                <div className="rounded-xl bg-zinc-950 p-2"><p className="text-lg font-black text-emerald-400">{revisao.qtd_conforme}</p><p className="text-[9px] font-black uppercase text-zinc-500">C</p></div>
+                <div className="rounded-xl bg-zinc-950 p-2"><p className="text-lg font-black text-red-400">{revisao.qtd_nc}</p><p className="text-[9px] font-black uppercase text-zinc-500">NC / backlog</p></div>
+                <div className="rounded-xl bg-zinc-950 p-2"><p className="text-lg font-black text-zinc-300">{revisao.qtd_na}</p><p className="text-[9px] font-black uppercase text-zinc-500">NA</p></div>
+              </div>
+              <label className="flex items-start gap-3 p-3 rounded-xl bg-zinc-950 border border-zinc-800">
+                <input type="checkbox" checked={concordo} onChange={(e) => setConcordo(e.target.checked)} className="mt-0.5 w-5 h-5 accent-emerald-600 shrink-0" />
+                <span className="text-[12px] font-bold text-zinc-200 leading-snug">
+                  Eu, {revisao.mecanico || "mecânico responsável"}, conferi a ficha e concordo com todos os dados lançados nesta inspeção.
+                </span>
+              </label>
+              <SignaturePad value={assinatura} onChange={setAssinatura} label="Assinatura do mecânico" required />
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" disabled={salvando} onClick={() => setRevisao(null)} className="py-3.5 rounded-2xl border border-zinc-700 bg-zinc-900 text-zinc-200 text-xs font-black disabled:opacity-50">
+                  Voltar e corrigir
+                </button>
+                <button type="button" disabled={salvando || !concordo || !assinatura} onClick={salvar} className="py-3.5 rounded-2xl bg-emerald-600 text-white text-xs font-black disabled:opacity-40">
+                  {salvando ? "Salvando..." : (revisao.qtd_nc || 0) > 0 ? `Assinar e salvar (${revisao.qtd_nc} backlog${(revisao.qtd_nc || 0) > 1 ? "s" : ""})` : "Assinar e salvar"}
+                </button>
+              </div>
+              <p className="text-[11px] font-semibold text-zinc-500 text-center">Ao salvar, a placa é marcada no calendário de Inspeção da Frota.</p>
+            </div>
+          </div>
+        )}
+      </BottomSheet>
+
+      {fichaAberta && (
+        <FichaPreviewModal
+          html={htmlFichaInspecaoMec(fichaAberta)}
+          onClose={() => setFichaAberta(null)}
+          onDownload={async () => {
+            try {
+              const blob = await gerarBlobFichaInspecaoMec(fichaAberta);
+              await salvarOuCompartilharBlob(blob, `Inspecao_${fichaAberta.placa}_${fichaAberta.data_inspecao}_${numeroInspecaoMec(fichaAberta)}.pdf`, "Ficha de Inspeção de Frota", `Inspeção ${fichaAberta.placa}`, "download");
+            } catch (e: any) { toast.show("Erro ao gerar o PDF: " + (e?.message || String(e)), "error"); }
+          }}
+          onShare={async () => {
+            try {
+              const blob = await gerarBlobFichaInspecaoMec(fichaAberta);
+              await salvarOuCompartilharBlob(blob, `Inspecao_${fichaAberta.placa}_${fichaAberta.data_inspecao}_${numeroInspecaoMec(fichaAberta)}.pdf`, "Ficha de Inspeção de Frota", `Inspeção ${fichaAberta.placa}`, "share");
+            } catch (e: any) { toast.show("Erro ao gerar o PDF: " + (e?.message || String(e)), "error"); }
+          }}
+        />
+      )}
 
       <FotoExpandidaOverlay foto={fotoExpandida} onClose={() => setFotoExpandida(null)} />
       {rascunho.dialogos}

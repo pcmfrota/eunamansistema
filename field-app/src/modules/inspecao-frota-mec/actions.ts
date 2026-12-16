@@ -38,6 +38,9 @@ export type InspecaoMecPayload = {
   data_prevista: string | null;
   observacoes: string | null;
   supervisor: string | null;
+  /** Assinatura do mecânico (URL na fila de fotos) e momento em que concordou com a ficha. */
+  assinatura_mecanico: string | null;
+  concordou_em: string | null;
   criado_por_nome: string | null;
   filial_id?: string | null;
 };

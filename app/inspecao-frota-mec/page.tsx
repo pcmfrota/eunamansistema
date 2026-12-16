@@ -18,7 +18,7 @@ export default async function InspecaoFrotaMecPage() {
     supabase.from("equipamentos").select("id, placa, tipo, modelo, modulo, area, categoria, status"),
     supabase
       .from("inspecao_frota_mec")
-      .select("id, placa, tipo_checklist, data_inspecao, hora_inicio, hora_fim, mecanico, qtd_conforme, qtd_nc, qtd_na, total_itens, resultado, veiculo_liberado, prioridade_nc, created_at")
+      .select("id, placa, tipo_checklist, data_inspecao, hora_inicio, hora_fim, mecanico, qtd_conforme, qtd_nc, qtd_na, total_itens, resultado, veiculo_liberado, prioridade_nc, concordou_em, created_at")
       .gte("data_inspecao", desde)
       .order("data_inspecao", { ascending: false })
       .order("created_at", { ascending: false })

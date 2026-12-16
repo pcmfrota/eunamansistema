@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Loader2, Search, Truck, X, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Download, Loader2, PenLine, Search, Truck, X, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   AVISO_VENCIMENTO_DIAS,
@@ -17,11 +17,13 @@ import {
   type TipoInspecaoMec,
 } from "@/lib/inspecaoFrotaMec";
 import { getInspecaoFrotaMec } from "./actions";
+import { gerarBlobFichaInspecaoMec, numeroInspecaoMec } from "@/lib/fichaInspecaoMec";
+import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
 
 type Resumo = {
   id: string; placa: string; tipo_checklist: string; data_inspecao: string; hora_inicio: string | null; hora_fim: string | null;
   mecanico: string | null; qtd_conforme: number; qtd_nc: number; qtd_na: number; total_itens: number;
-  resultado: string | null; veiculo_liberado: boolean | null; prioridade_nc: string | null; created_at: string;
+  resultado: string | null; veiculo_liberado: boolean | null; prioridade_nc: string | null; concordou_em?: string | null; created_at: string;
 };
 
 const fmtBR = (iso?: string | null) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[3]}/${m[2]}/${m[1]}` : "-"; };
@@ -150,7 +152,7 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
         ) : (
           <table className="w-full text-left text-sm text-zinc-600 dark:text-zinc-400">
             <thead className="bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-semibold border-b dark:border-zinc-800 uppercase text-[10px] tracking-wider">
-              <tr><th className="px-3 py-2">Data</th><th className="px-3 py-2">Placa</th><th className="px-3 py-2">Checklist</th><th className="px-3 py-2">Mecânico</th><th className="px-3 py-2 text-center">C</th><th className="px-3 py-2 text-center">NC</th><th className="px-3 py-2 text-center">NA</th><th className="px-3 py-2">Resultado</th><th className="px-3 py-2">Liberado</th></tr>
+              <tr><th className="px-3 py-2">Data</th><th className="px-3 py-2">Placa</th><th className="px-3 py-2">Checklist</th><th className="px-3 py-2">Mecânico</th><th className="px-3 py-2 text-center">C</th><th className="px-3 py-2 text-center">NC</th><th className="px-3 py-2 text-center">NA</th><th className="px-3 py-2">Resultado</th><th className="px-3 py-2">Assinada</th></tr>
             </thead>
             <tbody>
               {lancadas.map((i) => (
@@ -163,7 +165,7 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
                   <td className={cn("px-3 py-2 text-center font-bold", i.qtd_nc > 0 ? "text-red-600" : "")}>{i.qtd_nc}</td>
                   <td className="px-3 py-2 text-center">{i.qtd_na}</td>
                   <td className="px-3 py-2">{ROTULO_RESULTADO[i.resultado || ""] || "-"}</td>
-                  <td className="px-3 py-2">{i.veiculo_liberado === true ? "Sim" : i.veiculo_liberado === false ? <span className="text-red-600 font-bold">Não</span> : "-"}</td>
+                  <td className="px-3 py-2">{i.concordou_em ? <span className="text-green-600 font-bold">Sim</span> : "-"}</td>
                 </tr>
               ))}
               {lancadas.length === 0 && <tr><td colSpan={9} className="text-center py-8 text-zinc-500">Nenhuma inspeção lançada nos últimos 180 dias.</td></tr>}
@@ -181,6 +183,20 @@ function DetalheInspecao({ id, onClose }: { id: string; onClose: () => void }) {
   const [dados, setDados] = useState<any>(null);
   const [erro, setErro] = useState("");
   const [todos, setTodos] = useState(false);
+  const [gerando, setGerando] = useState(false);
+
+  const baixarPdf = async () => {
+    if (!dados) return;
+    setGerando(true);
+    try {
+      const blob = await gerarBlobFichaInspecaoMec(dados, { logoUrl: "/logo-eunaman-full.png" });
+      await salvarOuCompartilharBlob(blob, `Inspecao_${dados.placa}_${dados.data_inspecao}_${numeroInspecaoMec(dados)}.pdf`, `Inspeção ${dados.placa}`, "Ficha de Inspeção de Frota", "download");
+    } catch (e: any) {
+      alert("Erro ao gerar o PDF: " + (e?.message || String(e)));
+    } finally {
+      setGerando(false);
+    }
+  };
 
   useEffect(() => {
     let ativo = true;
@@ -197,6 +213,11 @@ function DetalheInspecao({ id, onClose }: { id: string; onClose: () => void }) {
       <div className="bg-white dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 w-full max-w-3xl my-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between p-4 border-b border-zinc-200 dark:border-zinc-800">
           <h3 className="font-bold dark:text-white">{dados ? `Inspeção ${dados.placa} · ${fmtBR(dados.data_inspecao)}` : "Inspeção"}</h3>
+          {dados && (
+            <button onClick={baixarPdf} disabled={gerando} className="ml-auto mr-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-700 text-white text-xs font-bold disabled:opacity-50">
+              {gerando ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Ficha PDF
+            </button>
+          )}
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-900"><X size={18} /></button>
         </div>
         {!dados ? (
@@ -214,8 +235,9 @@ function DetalheInspecao({ id, onClose }: { id: string; onClose: () => void }) {
                 ["O.S.", dados.numero_os || "-"],
                 ["Motorista", dados.motorista || "-"],
                 ["Resultado", ROTULO_RESULTADO[dados.resultado] || "-"],
-                ["Veículo liberado", dados.veiculo_liberado === true ? "Sim" : dados.veiculo_liberado === false ? "Não" : "-"],
-                ["Prioridade NC", ROTULO_PRIORIDADE[dados.prioridade_nc] || "-"],
+                // Liberação/prioridade saíram do formulário; só aparecem nas inspeções antigas que tiverem.
+                ...(dados.veiculo_liberado === null || dados.veiculo_liberado === undefined ? [] : [["Veículo liberado", dados.veiculo_liberado ? "Sim" : "Não"]]),
+                ...(dados.prioridade_nc ? [["Prioridade NC", ROTULO_PRIORIDADE[dados.prioridade_nc] || "-"]] : []),
                 ["C / NC / NA", `${dados.qtd_conforme} / ${dados.qtd_nc} / ${dados.qtd_na}`],
               ].map(([k, v]) => (
                 <div key={String(k)} className="rounded-lg bg-zinc-50 dark:bg-zinc-900 p-2">
@@ -228,6 +250,18 @@ function DetalheInspecao({ id, onClose }: { id: string; onClose: () => void }) {
             {[["Serviço executado", dados.servico_executado], ["Peças / insumos", dados.pecas_utilizadas], ["Pendências p/ retorno", dados.pendencias_retorno ? `${dados.pendencias_retorno}${dados.data_prevista ? ` (prevista ${fmtBR(dados.data_prevista)})` : ""}` : null], ["Supervisor", dados.supervisor], ["Observações", dados.observacoes]]
               .filter(([, v]) => v)
               .map(([k, v]) => <p key={String(k)} className="text-xs dark:text-zinc-300"><span className="font-bold">{k}:</span> {String(v)}</p>)}
+
+            <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3">
+              <p className="text-[10px] uppercase text-zinc-500 flex items-center gap-1"><PenLine size={12} /> Aceite e assinatura do mecânico</p>
+              {dados.assinatura_mecanico ? (
+                <div className="flex flex-wrap items-end gap-4 mt-1">
+                  <img src={dados.assinatura_mecanico} alt="Assinatura do mecânico" className="h-16 max-w-[260px] object-contain bg-white rounded border border-zinc-200" />
+                  <p className="text-xs dark:text-zinc-300"><span className="font-bold">{dados.mecanico || "-"}</span> conferiu a ficha e concordou com os dados{dados.concordou_em ? ` em ${new Date(dados.concordou_em).toLocaleString("pt-BR")}` : ""}.</p>
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-500 mt-1">Inspeção sem assinatura.</p>
+              )}
+            </div>
 
             <div className="flex items-center justify-between">
               <h4 className="font-bold dark:text-white">{todos ? "Todos os itens" : `Itens não conformes (${dados.qtd_nc})`}</h4>
