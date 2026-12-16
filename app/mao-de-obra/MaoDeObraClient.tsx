@@ -2049,18 +2049,29 @@ export default function MaoDeObraClient({
               style={{ position: "fixed", top, left, width: MENU_WIDTH }}
               className="z-50 py-1.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl text-left"
             >
+              {/* Ficha aberta: "Continuar apontamento" vem primeiro. */}
+              {f.status !== "Finalizado" && (
+                <button
+                  onClick={() => { handleEditFicha(f); fecharMenuFicha(); }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  <Pencil size={14} /> Continuar apontamento
+                </button>
+              )}
               <button
                 onClick={() => { setSelectedFichaForPDF(f); fecharMenuFicha(); }}
                 className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
               >
                 <Printer size={14} /> Ver / Imprimir
               </button>
-              <button
-                onClick={() => { handleEditFicha(f); fecharMenuFicha(); }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-              >
-                <Pencil size={14} /> {f.status === "Finalizado" ? (isAdmin ? "Editar" : "Abrir") : "Continuar apontamento"}
-              </button>
+              {f.status === "Finalizado" && (
+                <button
+                  onClick={() => { handleEditFicha(f); fecharMenuFicha(); }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                >
+                  <Pencil size={14} /> {isAdmin ? "Editar" : "Abrir"}
+                </button>
+              )}
               {f.status !== "Finalizado" && (
                 <button
                   onClick={() => { fecharMenuFicha(); handleFecharFicha(f.id); }}

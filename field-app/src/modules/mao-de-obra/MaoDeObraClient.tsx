@@ -1219,11 +1219,12 @@ export default function MaoDeObraClient({
   const actionSheetItems: ActionSheetItem[] = useMemo(() => {
     if (!fichaDoActionSheet) return [];
     const f = fichaDoActionSheet;
+    const itemVer: ActionSheetItem = { key: "ver", label: "Ver / Imprimir", icon: Printer, onSelect: () => setSelectedFichaForPDF(f) };
+    // Ficha aberta: "Continuar apontamento" vem primeiro (é o que o mecânico mais usa).
     const items: ActionSheetItem[] = [
-      { key: "ver", label: "Ver / Imprimir", icon: Printer, onSelect: () => setSelectedFichaForPDF(f) },
-      f.status === "Finalizado"
-        ? { key: "editar", label: isAdmin ? "Editar" : "Abrir", icon: Pencil, onSelect: () => handleEditFicha(f) }
-        : { key: "editar", label: "Continuar apontamento", icon: Pencil, onSelect: () => handleEditFicha(f) },
+      ...(f.status === "Finalizado"
+        ? [itemVer, { key: "editar", label: isAdmin ? "Editar" : "Abrir", icon: Pencil, onSelect: () => handleEditFicha(f) } as ActionSheetItem]
+        : [{ key: "editar", label: "Continuar apontamento", icon: Pencil, onSelect: () => handleEditFicha(f) } as ActionSheetItem, itemVer]),
       ...(f.status !== "Finalizado"
         ? [{ key: "fechar", label: "Fechar apontamento", icon: Lock, onSelect: () => { finalizarAoCarregar.current = f.id; handleEditFicha(f); } } as ActionSheetItem]
         : []),
