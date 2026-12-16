@@ -48,6 +48,7 @@ import {
 } from "./offlineInsumos";
 import { getCurrentLocalDate } from "@/src/utils/dateUtils";
 import { useVoltarFecha } from "../../lib/backStack";
+import { ehErroTemporario } from "../../lib/errosSync";
 import { useAuth } from "@/components/auth-context";
 import { useAutoSalvar, melhorRascunho, concluirRascunho, limparMarcadoresFoto } from "@/lib/rascunhos";
 import { IndicadorRascunho } from "@/components/IndicadorRascunho";
@@ -506,18 +507,48 @@ function FichaScreen({ fichaInicial, comboio, equipamentos, colaboradores, isOnl
     });
   }
 
+  // Algo desta ficha ainda está só na fila (ficha aberta offline, ou a mesma linha/cabeçalho
+  // aguardando envio)? Então a nova gravação entra na fila também, atrás do que já está lá.
+  // Mandar direto pro servidor faria o envio antigo da fila sobrescrever o novo depois.
+  async function precisaUsarFila(casa: (q: any) => boolean): Promise<boolean> {
+    if (!isOnline || String(ficha.id).startsWith("temp_")) return true;
+    try {
+      const fila = await localDb.getAll<any>("sync_queue");
+      return fila.some((q: any) => q?.payload?.fichaId === ficha.id && casa(q));
+    } catch {
+      return false;
+    }
+  }
+
+  // Envia online; se falhar por conexão, devolve "fila" (o chamador enfileira); se o servidor
+  // recusar o dado, avisa e devolve "recusado" (nada vai pra fila, que nunca entraria).
+  async function enviarOuFila<T extends { error?: string }>(enviar: () => Promise<T>): Promise<{ estado: "ok" | "fila" | "recusado"; res?: T }> {
+    let res: T;
+    try {
+      res = await enviar();
+    } catch (e: any) {
+      res = { error: e?.message || String(e) } as T;
+    }
+    if (!res?.error) return { estado: "ok", res };
+    if (ehErroTemporario(res.error)) return { estado: "fila", res };
+    toast.show(res.error, "error");
+    return { estado: "recusado", res };
+  }
+
   async function salvarCabecalho(patch: Partial<FichaAbastecimento>) {
     setSalvando(true);
     try {
+      const anterior = { ...ficha };
       await persistirFichaLocal({ ...ficha, ...patch });
-      if (isOnline) {
-        const res = await atualizarCabecalhoFicha(ficha.id, patch);
-        if (res.error) toast.show(res.error, "error");
-      } else {
-        await enqueueAtualizarCabecalho(ficha.id, patch);
+      let naFila = await precisaUsarFila((q) => q.action === "atualizar_cabecalho");
+      if (!naFila) {
+        const r = await enviarOuFila(() => atualizarCabecalhoFicha(ficha.id, patch));
+        if (r.estado === "recusado") { await persistirFichaLocal(anterior); await refetch(); return; }
+        naFila = r.estado === "fila";
       }
+      if (naFila) await enqueueAtualizarCabecalho(ficha.id, patch);
       await refetch();
-      toast.show("Cabeçalho salvo.", "success");
+      toast.show(naFila ? "Cabeçalho salvo no aparelho (será enviado quando houver conexão)." : "Cabeçalho salvo.", "success");
       setEditCabecalho(false);
     } finally {
       setSalvando(false);
@@ -527,18 +558,25 @@ function FichaScreen({ fichaInicial, comboio, equipamentos, colaboradores, isOnl
   async function salvarLinha(linha: Partial<LinhaAbastecimento> & { id: string }) {
     setSalvando(true);
     try {
+      const anterior = linhas.find((l) => l.id === linha.id) || null;
       await persistirLinhaLocal({ ...linha, ficha_id: ficha.id } as LinhaAbastecimento);
-      if (isOnline) {
+      let naFila = await precisaUsarFila((q) => q.action === "salvar_linha" && q.payload?.linha?.id === linha.id);
+      if (!naFila) {
         const { id, ...resto } = linha;
         const linhaParaEnviar = id.startsWith("temp_") ? resto : linha;
-        const res = await salvarLinhaAbastecimento(ficha.id, linhaParaEnviar);
-        if (res.error) toast.show(res.error, "error");
-        else if (res.warning) toast.show(res.warning, "info");
-      } else {
-        await enqueueSalvarLinha(ficha.id, linha);
+        const r = await enviarOuFila(() => salvarLinhaAbastecimento(ficha.id, linhaParaEnviar));
+        if (r.estado === "recusado") {
+          // Volta a cópia do aparelho ao que era (o servidor não aceitou) e mantém o formulário aberto.
+          if (anterior) await persistirLinhaLocal(anterior); else await removerLinhaLocal(linha.id);
+          await refetch();
+          return;
+        }
+        naFila = r.estado === "fila";
+        if (r.estado === "ok" && (r.res as any)?.warning) toast.show((r.res as any).warning, "info");
       }
+      if (naFila) await enqueueSalvarLinha(ficha.id, linha);
       await refetch();
-      toast.show("Linha salva.", "success");
+      toast.show(naFila ? "Linha salva no aparelho (será enviada quando houver conexão)." : "Linha salva.", "success");
       setLinhaEdit(null);
     } finally {
       setSalvando(false);
@@ -546,12 +584,23 @@ function FichaScreen({ fichaInicial, comboio, equipamentos, colaboradores, isOnl
   }
 
   async function excluirLinha(linha: LinhaAbastecimento) {
+    let naFila = linha.id.startsWith("temp_") || await precisaUsarFila((q) => q.action === "salvar_linha" && q.payload?.linha?.id === linha.id);
+    if (!naFila) {
+      const r = await enviarOuFila(() => excluirLinhaAbastecimento(linha.id, ficha.id));
+      if (r.estado === "recusado") return;
+      naFila = r.estado === "fila";
+    }
     await removerLinhaLocal(linha.id);
-    if (isOnline && !linha.id.startsWith("temp_")) {
-      const res = await excluirLinhaAbastecimento(linha.id, ficha.id);
-      if (res.error) toast.show(res.error, "error");
-    } else {
-      await enqueueExcluirLinha(ficha.id, linha.id);
+    if (naFila) {
+      // Linha que ainda não subiu: tira o envio dela da fila (nada a excluir no servidor).
+      const fila = await localDb.getAll<any>("sync_queue").catch(() => []);
+      const pendentes = fila.filter((q: any) => q?.entity === "insumos_abastecimento_linhas" && q?.action === "salvar_linha" && q?.payload?.linha?.id === linha.id);
+      if (pendentes.length > 0) {
+        for (const q of pendentes) if (q.id !== undefined) await localDb.removeFromQueue(q.id);
+        window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
+      } else {
+        await enqueueExcluirLinha(ficha.id, linha.id);
+      }
     }
     await refetch();
     toast.show("Linha excluída.", "success");
@@ -564,15 +613,18 @@ function FichaScreen({ fichaInicial, comboio, equipamentos, colaboradores, isOnl
     setSalvando(true);
     try {
       const payload = { ...fechamento, codigo_impedimento_id: null };
+      const anterior = { ...ficha };
       await persistirFichaLocal({ ...ficha, ...payload, status: "FINALIZADA" });
-      if (isOnline) {
-        const res = await finalizarFicha(ficha.id, payload);
-        if (res.error) { toast.show(res.error, "error"); return; }
-        if (res.alertas?.length) toast.show(res.alertas[0], "info");
-      } else {
-        await enqueueFinalizar(ficha.id, payload);
+      // Com qualquer envio desta ficha ainda na fila, o fechamento vai atrás deles.
+      let naFila = await precisaUsarFila(() => true);
+      if (!naFila) {
+        const r = await enviarOuFila(() => finalizarFicha(ficha.id, payload));
+        if (r.estado === "recusado") { await persistirFichaLocal(anterior); return; }
+        naFila = r.estado === "fila";
+        if (r.estado === "ok" && (r.res as any)?.alertas?.length) toast.show((r.res as any).alertas[0], "info");
       }
-      toast.show("Ficha finalizada.", "success");
+      if (naFila) await enqueueFinalizar(ficha.id, payload);
+      toast.show(naFila ? "Ficha finalizada no aparelho (será enviada quando houver conexão)." : "Ficha finalizada.", "success");
       setFecharOpen(false);
       onVoltar();
     } finally {

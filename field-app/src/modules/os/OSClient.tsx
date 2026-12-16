@@ -26,6 +26,7 @@ import { Fab } from "../../ui/primitives/Fab";
 import { useToast } from "../../ui/primitives/Toast";
 import { getCurrentLocalDatetime } from "@/src/utils/dateUtils";
 import { useNativeCamera, hasNativeCamera, compressPhoto } from "../../lib/nativeCamera";
+import { novoUuid } from "../../lib/uuid";
 
 const MAX_FOTOS_SERVICO = 5;
 import FichaPreviewModal from "@/components/FichaPreviewModal";
@@ -1461,7 +1462,7 @@ export default function OSClient({
         };
         registroSalvo = optimistic;
         await localDb.put("ordens_servico", optimistic);
-        await localDb.addToQueue("os", "create", { ...fields, temp_numero_os: tempNum });
+        await localDb.addToQueue("os", "create", { ...fields, temp_numero_os: tempNum, id_cliente: novoUuid() });
         setOrdens((prev) => [optimistic, ...prev]);
         window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
         toast.show("OS criada offline — sincroniza quando a conexão voltar.", "success");

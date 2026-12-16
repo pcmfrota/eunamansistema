@@ -156,6 +156,9 @@ async function closeLinkedBacklogs(osRow: any) {
 export async function criarOrdemServico(formData: FormData) {
   try {
     const data = parseFormData(formData);
+    // OS criada offline: usa o id gerado no aparelho, pra o reenvio não duplicar (ver replay).
+    const idCliente = String(formData.get("id_cliente") || "");
+    if (UUID.test(idCliente)) (data as any).id = idCliente;
     data.mecanicos = extractMecanicos(formData);
     // Mecânicos pelo ID do cadastro central (colaboradores); só quando o formulário mandou.
     if (formData.has("mecanicos_ids")) (data as any).mecanicos_ids = extractMecanicosIds(formData);

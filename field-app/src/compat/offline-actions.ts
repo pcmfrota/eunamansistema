@@ -7,6 +7,8 @@
 // a branch correspondente do arquivo original aqui (mesmo formato, só trocando o import
 // pra cópia local do módulo).
 import { SyncItem, deserializeToFormData, localDb } from "@/lib/offline-db";
+import { ehErroTemporario as isRetryableError } from "../lib/errosSync";
+export { ehErroTemporario, ehErroDeRede } from "../lib/errosSync";
 import {
   registrarInspecaoCompleta,
   atualizarInspecao,
@@ -332,9 +334,26 @@ export async function replaySyncItem(item: SyncItem): Promise<{ success: boolean
     else if (entity === "os") {
       if (action === "create") {
         const tempNum = payload.temp_numero_os; // Número temporário, se houver
-        const formData = deserializeToFormData(payload);
-        const res = await criarOrdemServico(formData);
-        if (res && "error" in res) throw new Error(res.error);
+        // OS offline nasce com um id definitivo (id_cliente). Se um envio anterior já gravou
+        // a OS mas a resposta se perdeu (sinal caiu no meio), o reenvio NÃO cria outra: só
+        // recupera o número real da que já existe.
+        let res: any = null;
+        const idCliente = typeof payload.id_cliente === "string" ? payload.id_cliente : "";
+        if (idCliente) {
+          const { createClient } = await import("@/utils/supabase/client");
+          const { data: jaExiste, error: errBusca } = await createClient()
+            .from("ordens_servico")
+            .select("id, numero_os")
+            .eq("id", idCliente)
+            .maybeSingle();
+          if (errBusca) throw new Error(errBusca.message);
+          if (jaExiste) res = jaExiste;
+        }
+        if (!res) {
+          const formData = deserializeToFormData(payload);
+          res = await criarOrdemServico(formData);
+          if (res && "error" in res) throw new Error(res.error);
+        }
 
         if (tempNum && res && (res as any).numero_os) {
           const realNum = (res as any).numero_os;
@@ -379,22 +398,4 @@ export async function replaySyncItem(item: SyncItem): Promise<{ success: boolean
     const retryable = isRetryableError(err);
     return { success: false, error: err.message || String(err), retryable };
   }
-}
-
-function isRetryableError(error: any): boolean {
-  if (!error) return false;
-  const msg = String(error.message || error || "").toLowerCase();
-
-  const nonRetryableKeywords = [
-    "zod", "validation", "obrigatório", "required", "violates", "duplicate key",
-    "not-null", "foreign key", "permission", "not authorized", "row-level security",
-    "rls", "negada", "inválido", "invalid", "forbidden", "bad request", "null value",
-    "apenas administradores", "pode cadastrar", "profiles_pkey", "unique_violation",
-  ];
-
-  for (const keyword of nonRetryableKeywords) {
-    if (msg.includes(keyword)) return false;
-  }
-
-  return true;
 }

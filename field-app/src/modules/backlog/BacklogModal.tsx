@@ -26,6 +26,8 @@ import { useOffline } from '@/components/offline-provider'
 import { localDb } from '@/lib/offline-db'
 import { SearchableSelect } from '@/components/SearchableSelect'
 import { useNativeCamera, compressPhoto } from '../../lib/nativeCamera'
+import { novoUuid } from '../../lib/uuid'
+import { ehErroTemporario } from '../../lib/errosSync'
 import { BottomSheet } from '../../ui/primitives/BottomSheet'
 import { useToast } from '../../ui/primitives/Toast'
 import { FotosEvidencia, FotoExpandidaOverlay } from '../../ui/primitives/FotosEvidencia'
@@ -269,6 +271,15 @@ export default function BacklogModal({
         id: form.id || `temp_backlog_${Date.now()}`,
         _isPendingSync: true
       }
+      // Backlog novo criado offline: já reserva o id definitivo (UUID) pro id provisório.
+      // O envio grava com esse id, então um reenvio (resposta perdida) atualiza o mesmo
+      // registro em vez de criar outro, e edições feitas antes de sincronizar vão pro lugar certo.
+      if (String(localItem.id).startsWith('temp_')) {
+        try {
+          const chave = `sync_backlog_map_${localItem.id}`
+          if (!localStorage.getItem(chave)) localStorage.setItem(chave, novoUuid())
+        } catch {}
+      }
       await localDb.put('backlog', localItem)
       await localDb.addToQueue('backlog', editData ? 'update' : 'create', localItem)
 
@@ -280,11 +291,19 @@ export default function BacklogModal({
     };
 
     try {
-      if (isOnline) {
+      // Item criado offline e ainda não enviado (id temp_): a edição entra na fila atrás da
+      // criação. Mandar direto pro servidor criaria um segundo backlog igual.
+      if (isOnline && !String(form.id || '').startsWith('temp_')) {
         try {
           const res = await upsertBacklogItem(form)
 
           if (res.error) {
+            if (!ehErroTemporario(res.error)) {
+              // Recusado pelo servidor (dado inválido): salvar offline só criaria um envio que
+              // nunca entra. Avisa e mantém o formulário aberto pra corrigir.
+              toast.show('Não foi possível salvar: ' + res.error, 'error');
+              return;
+            }
             console.warn("[Backlog] Falha ao salvar online, tentando offline...", res.error);
             await handleSaveOffline();
             return;

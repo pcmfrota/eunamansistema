@@ -34,9 +34,23 @@ export class CaptacaoService {
     return data as FichaCaptacao;
   }
 
-  static async createFicha(ficha: Omit<FichaCaptacao, "id" | "status" | "created_at">) {
+  static async createFicha(ficha: Omit<FichaCaptacao, "id" | "status" | "created_at"> & { id?: string }) {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
+
+    // Ficha criada offline já nasce com o id definitivo (gerado no aparelho), pra que os
+    // lançamentos feitos nela antes de sincronizar apontem pro registro certo. Se o envio
+    // anterior chegou ao servidor mas a resposta se perdeu, o reenvio devolve a mesma ficha
+    // em vez de recusar como duplicada (e travar os lançamentos dela).
+    if (ficha.id) {
+      const { data: jaExiste, error: errBusca } = await supabase
+        .from("fichas_captacao")
+        .select("*")
+        .eq("id", ficha.id)
+        .maybeSingle();
+      if (errBusca) throw errBusca;
+      if (jaExiste) return jaExiste as FichaCaptacao;
+    }
 
     // Validar se já existe uma ficha para esta placa neste período (mes/ano)
     const { data: existing, error: checkError } = await supabase
@@ -126,7 +140,7 @@ export class CaptacaoService {
     return { success: true };
   }
 
-  static async addLancamento(lancamento: Omit<LancamentoCaptacao, "id" | "created_at">) {
+  static async addLancamento(lancamento: Omit<LancamentoCaptacao, "id" | "created_at"> & { id?: string }) {
     const supabase = createClient();
     const newLancamento = {
       ...lancamento,
@@ -140,6 +154,16 @@ export class CaptacaoService {
       .single();
 
     if (error) {
+      // Reenvio de um lançamento offline que já tinha chegado ao servidor (mesmo id gerado
+      // no aparelho): devolve o registro existente em vez de duplicar ou travar a fila.
+      if (lancamento.id && (error as any).code === "23505") {
+        const { data: existente } = await supabase
+          .from("lancamentos_captacao")
+          .select("*")
+          .eq("id", lancamento.id)
+          .maybeSingle();
+        if (existente) return existente as LancamentoCaptacao;
+      }
       console.error("Erro ao adicionar lançamento de captação:", error);
       throw error;
     }

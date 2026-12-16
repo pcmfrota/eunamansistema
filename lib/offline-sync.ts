@@ -9,9 +9,32 @@ async function safeSyncStore(
   const localItems = await localDb.getAll(storeName);
   const serverIds = new Set(serverItems.map(item => item[idField]));
 
+  // Registros com envio ainda na fila deste aparelho (edição, exclusão ou criação com id
+  // definitivo): a versão do servidor está desatualizada em relação à do aparelho. Sem esta
+  // proteção, a atualização em segundo plano sobrescrevia a edição feita offline (a tela
+  // mostrava o valor antigo) ou trazia de volta um registro excluído antes do envio.
+  const idsComEnvioPendente = new Set<string>();
+  try {
+    const fila = await localDb.getAll<any>("sync_queue");
+    for (const q of fila) {
+      const pl = q?.payload;
+      if (typeof pl === "string") idsComEnvioPendente.add(pl);
+      else if (pl && typeof pl === "object") {
+        if (pl.id) idsComEnvioPendente.add(String(pl.id));
+        if (pl.id_cliente) idsComEnvioPendente.add(String(pl.id_cliente));
+        if (pl.linha?.id) idsComEnvioPendente.add(String(pl.linha.id));
+        if (pl.linhaId) idsComEnvioPendente.add(String(pl.linhaId));
+        if (q?.entity === "insumos_fichas_abastecimento" && pl.fichaId) idsComEnvioPendente.add(String(pl.fichaId));
+      }
+    }
+  } catch {}
+  const doServidor = idsComEnvioPendente.size > 0
+    ? serverItems.filter((item) => !idsComEnvioPendente.has(String(item[idField])))
+    : serverItems;
+
   // 1. Salva ou atualiza os itens que vieram do servidor no IndexedDB
-  if (serverItems.length > 0) {
-    await localDb.saveMany(storeName, serverItems);
+  if (doServidor.length > 0) {
+    await localDb.saveMany(storeName, doServidor);
   }
 
   // Backlog: uma cópia "pendente" só é pendente de verdade enquanto ainda existe na fila de
@@ -72,6 +95,7 @@ async function safeSyncStore(
   // 2. Filtra itens locais para deletar: aqueles que não estão no servidor,
   // mas que NÃO sejam rascunhos ou registros criados offline pendentes de sync.
   const toDelete = localItems.filter((item: any) => {
+    if (idsComEnvioPendente.has(String(item[idField]))) return false;
     if (tempPneuNaFila && !serverIds.has(item[idField]) && String(item[idField]).startsWith("temp_pneu_")) {
       if (tempPneuNaFila.ambiguo) return false;
       return !tempPneuNaFila.ids.has(String(item[idField]));

@@ -356,7 +356,15 @@ export async function salvarLinhaAbastecimento(fichaId: string, linha: Partial<L
   const payload = { ...linha, ficha_id: fichaId };
   let error;
   if (linha.id) {
-    ({ error } = await supabase.from("insumos_abastecimento_linhas").update(payload).eq("id", linha.id));
+    // Linha nova do app já nasce com id (gerado no aparelho, ver LinhaForm). Um update puro
+    // não acha nada e "salvava" sem gravar: se nenhuma linha foi atualizada, insere com esse
+    // mesmo id (um reenvio depois cai no update e não duplica).
+    const { data: atualizadas, error: errUpd } = await supabase
+      .from("insumos_abastecimento_linhas").update(payload).eq("id", linha.id).select("id");
+    error = errUpd;
+    if (!error && (!atualizadas || atualizadas.length === 0)) {
+      ({ error } = await supabase.from("insumos_abastecimento_linhas").insert(payload));
+    }
   } else {
     ({ error } = await supabase.from("insumos_abastecimento_linhas").insert(payload));
   }

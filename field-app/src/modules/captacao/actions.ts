@@ -4,7 +4,7 @@ import { CaptacaoService } from '@/src/services/CaptacaoService';
 import { FichaCaptacao, LancamentoCaptacao } from '@/src/models/captacao';
 import { getCurrentLocalDatetime } from '@/src/utils/dateUtils';
 
-export async function criarFicha(data: Omit<FichaCaptacao, 'id' | 'status' | 'created_at'>) {
+export async function criarFicha(data: Omit<FichaCaptacao, 'id' | 'status' | 'created_at'> & { id?: string }) {
   try {
     const result = await CaptacaoService.createFicha(data);
     return { success: true, data: result };
@@ -58,7 +58,7 @@ export async function reabrirFicha(id: string) {
   }
 }
 
-export async function adicionarLancamento(data: Omit<LancamentoCaptacao, 'id' | 'created_at'>) {
+export async function adicionarLancamento(data: Omit<LancamentoCaptacao, 'id' | 'created_at'> & { id?: string }) {
   try {
     const result = await CaptacaoService.addLancamento(data);
     return { success: true, data: result };

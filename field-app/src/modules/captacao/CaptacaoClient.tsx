@@ -46,6 +46,8 @@ import { localDb } from '@/lib/offline-db';
 import { SearchableSelect } from '@/components/SearchableSelect';
 import { baixarOuCompartilharPdf } from '@/lib/pdf-share';
 import { useNativeCamera, hasNativeCamera } from '../../lib/nativeCamera';
+import { novoUuid } from '../../lib/uuid';
+import { ehErroTemporario } from '../../lib/errosSync';
 import {
   criarFicha,
   fecharFicha,
@@ -611,6 +613,17 @@ export default function CaptacaoClient({
   calendario 
 }: CaptacaoClientProps) {
   const { isOnline } = useOffline();
+  // Ficha criada offline cuja criação ainda está na fila: o servidor ainda não a conhece, então
+  // assinatura/fechamento/exclusão vão pra fila (atrás da criação) mesmo com internet.
+  const fichaAguardandoEnvio = async (id: any): Promise<boolean> => {
+    if (!id) return false;
+    try {
+      const fila = await localDb.getAll<any>('sync_queue');
+      return fila.some((q: any) => q?.entity === 'captacao' && q?.action === 'create' && q?.payload?.id === id);
+    } catch {
+      return false;
+    }
+  };
   const { profile } = useAuth();
   
   const [mounted, setMounted] = useState(false);
@@ -910,7 +923,7 @@ export default function CaptacaoClient({
 
     const base64Signature = canvas.toDataURL('image/png');
 
-    if (isOnline) {
+    if (isOnline && !(await fichaAguardandoEnvio(selectedFicha.id))) {
       const res = await atualizarFicha(selectedFicha.id, { assinatura_supervisor: base64Signature });
       if (res.success && res.data) {
         setFichas(prev => prev.map(f => f.id === selectedFicha.id ? { ...f, assinatura_supervisor: base64Signature } : f));
@@ -939,7 +952,7 @@ export default function CaptacaoClient({
   const handleRemoveSignature = async () => {
     if (!selectedFicha) return;
 
-    if (isOnline) {
+    if (isOnline && !(await fichaAguardandoEnvio(selectedFicha.id))) {
       const res = await atualizarFicha(selectedFicha.id, { assinatura_supervisor: null });
       if (res.success && res.data) {
         setFichas(prev => prev.map(f => f.id === selectedFicha.id ? { ...f, assinatura_supervisor: null } : f));
@@ -1235,7 +1248,9 @@ export default function CaptacaoClient({
     };
 
     const saveOffline = async () => {
-      const tempId = generateId();
+      // Id definitivo gerado no aparelho: vai junto pro servidor, então os lançamentos feitos
+      // nesta ficha antes de sincronizar já apontam pro registro certo.
+      const tempId = novoUuid();
       const offlineFicha = {
         id: tempId,
         status: 'Aberta' as const,
@@ -1245,7 +1260,7 @@ export default function CaptacaoClient({
       };
 
       await localDb.put('fichas_captacao', offlineFicha);
-      await localDb.addToQueue('captacao', 'create', payload);
+      await localDb.addToQueue('captacao', 'create', { ...payload, id: tempId });
       window.dispatchEvent(new CustomEvent('offline-db-updated-sync_queue'));
 
       setFichas(prev => [offlineFicha, ...prev]);
@@ -1295,9 +1310,13 @@ export default function CaptacaoClient({
             mes: 0,
             ano: 0
           });
-        } else {
+        } else if (ehErroTemporario(res?.error)) {
           console.warn("[Captacao] Falha ao criar online, tentando offline...", res?.error);
           await saveOffline();
+        } else {
+          // Recusa do servidor (ex.: já existe ficha desta placa no período): salvar offline só
+          // criaria uma ficha que nunca vai entrar. Avisa e mantém o formulário aberto.
+          toast.show(res?.error || 'Não foi possível criar a ficha.', 'error');
         }
       } else {
         await saveOffline();
@@ -1317,7 +1336,7 @@ export default function CaptacaoClient({
   // Handle Closing a Ficha manually
   const handleCloseFicha = async (id: string) => {
 
-    if (isOnline) {
+    if (isOnline && !(await fichaAguardandoEnvio(id))) {
       const res = await fecharFicha(id);
       if (res.success) {
         const dbFicha = await localDb.get('fichas_captacao', id);
@@ -1380,7 +1399,7 @@ export default function CaptacaoClient({
   // Handle Deleting a Ficha
   const handleDeleteFicha = async (id: string) => {
 
-    if (isOnline) {
+    if (isOnline && !(await fichaAguardandoEnvio(id))) {
       const res = await excluirFicha(id);
       if (res.success) {
         setFichas(prev => prev.filter(f => f.id !== id));
@@ -1448,7 +1467,7 @@ export default function CaptacaoClient({
     };
 
     const addOffline = async () => {
-      const tempId = generateId();
+      const tempId = novoUuid();
       const offlineRow = {
         id: tempId,
         created_at: getCurrentLocalDatetime(),
@@ -1456,7 +1475,7 @@ export default function CaptacaoClient({
       };
 
       await localDb.put('lancamentos_captacao', offlineRow);
-      await localDb.addToQueue('captacao', 'add_lancamento', payload);
+      await localDb.addToQueue('captacao', 'add_lancamento', { ...payload, id: tempId });
       window.dispatchEvent(new CustomEvent('offline-db-updated-sync_queue'));
 
       setFichas(prev => prev.map(f => {
@@ -1510,9 +1529,17 @@ export default function CaptacaoClient({
       toast.show("Lançamento atualizado com sucesso (Offline)!", "success");
     };
 
+    // Ficha ou lançamento que ainda estão só na fila (criados offline): enquanto a criação não
+    // subir, o servidor não os conhece. Grava na fila, atrás da criação, em vez de tentar online.
+    const filaCaptacao = isOnline ? await localDb.getAll<any>('sync_queue').catch(() => []) : [];
+    const aguardandoCriacao = (acao: string, id: any) =>
+      !!id && filaCaptacao.some((q: any) => q?.entity === 'captacao' && q?.action === acao && q?.payload?.id === id);
+    const fichaPendente = aguardandoCriacao('create', selectedFicha.id);
+    const lancamentoPendente = fichaPendente || aguardandoCriacao('add_lancamento', editingLancamentoId);
+
     try {
       if (editingLancamentoId) {
-        if (isOnline) {
+        if (isOnline && !lancamentoPendente) {
           const res = await atualizarLancamento(editingLancamentoId, payload);
           if (res.success && res.data) {
             const updated = res.data;
@@ -1534,15 +1561,18 @@ export default function CaptacaoClient({
             };
           });
           toast.show("Lançamento atualizado com sucesso!", "success");
-          } else {
+          } else if (ehErroTemporario(res?.error)) {
             console.warn("[Captacao] Falha ao atualizar online, tentando offline...", res?.error);
             await updateOffline();
+          } else {
+            toast.show(res?.error || 'Não foi possível atualizar o lançamento.', 'error');
+            return;
           }
         } else {
           await updateOffline();
         }
       } else {
-        if (isOnline) {
+        if (isOnline && !fichaPendente) {
           const res = await adicionarLancamento(payload);
           if (res.success && res.data) {
             const added = res.data;
@@ -1561,9 +1591,12 @@ export default function CaptacaoClient({
             };
           });
           toast.show("Lançamento adicionado com sucesso!", "success");
-          } else {
+          } else if (ehErroTemporario(res?.error)) {
             console.warn("[Captacao] Falha ao adicionar online, tentando offline...", res?.error);
             await addOffline();
+          } else {
+            toast.show(res?.error || 'Não foi possível adicionar o lançamento.', 'error');
+            return;
           }
         } else {
           await addOffline();
@@ -1600,6 +1633,21 @@ export default function CaptacaoClient({
 
   // Handle Deleting a Launch row
   const handleDeleteLancamento = async (id: string) => {
+    // Lançamento que ainda não subiu (criado offline): basta tirá-lo da fila. Senão a exclusão
+    // online não acharia nada e a criação na fila o gravaria depois, "ressuscitando" o lançamento.
+    try {
+      const fila = await localDb.getAll<any>('sync_queue');
+      const daFila = fila.filter((q: any) => q?.entity === 'captacao' && (q?.action === 'add_lancamento' || q?.action === 'update_lancamento') && q?.payload?.id === id);
+      if (daFila.some((q: any) => q.action === 'add_lancamento')) {
+        for (const q of daFila) if (q.id !== undefined) await localDb.removeFromQueue(q.id);
+        await localDb.delete('lancamentos_captacao', id);
+        window.dispatchEvent(new CustomEvent('offline-db-updated-sync_queue'));
+        setFichas(prev => prev.map(f => f.id === selectedFicha.id ? { ...f, lancamentos: f.lancamentos.filter((l: any) => l.id !== id) } : f));
+        setSelectedFicha(prev => ({ ...prev, lancamentos: prev.lancamentos.filter((l: any) => l.id !== id) }));
+        toast.show("Lançamento excluído (ainda não tinha sido enviado).", "success");
+        return;
+      }
+    } catch {}
     if (isOnline) {
       const res = await excluirLancamento(id);
       if (res.success) {

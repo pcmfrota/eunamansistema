@@ -49,6 +49,7 @@ import { StatTile } from "../../ui/primitives/StatTile";
 import { EmptyState } from "../../ui/primitives/EmptyState";
 import { useToast } from "../../ui/primitives/Toast";
 import { useVoltarFecha } from "../../lib/backStack";
+import { ehErroTemporario } from "../../lib/errosSync";
 import { SignaturePad } from "@/components/SignaturePad";
 import {
   calcularLacunas,
@@ -1118,13 +1119,28 @@ export default function MaoDeObraClient({
   // Excluir Jornada
   const handleDeleteFicha = async (id: string) => {
     try {
+      // Exclusão sempre registrada: online tenta na hora; se não der (ou sem internet), vai pra
+      // fila. Antes, offline só apagava do aparelho e a jornada voltava na próxima atualização.
+      let excluidaNoServidor = false;
+      if (isOnline) {
+        const res: any = await excluirFichaMaoObra(id).catch((e: any) => ({ error: e?.message || String(e) }));
+        if (res && "error" in res && res.error) {
+          if (!ehErroTemporario(res.error)) {
+            toast.show("Não foi possível excluir a jornada: " + res.error, "error");
+            return;
+          }
+        } else {
+          excluidaNoServidor = true;
+        }
+      }
       await localDb.delete("fichas_mao_obra", id);
       setFichas(prev => prev.filter(f => f.id !== id));
       setApontamentos(prev => prev.filter(a => a.jornada_id !== id));
-      if (isOnline) {
-        await excluirFichaMaoObra(id);
+      if (!excluidaNoServidor) {
+        await localDb.addToQueue("ficha_mao_obra", "delete", { id });
+        window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
       }
-      toast.show("Jornada excluída.", "success");
+      toast.show(excluidaNoServidor ? "Jornada excluída." : "Jornada excluída (será enviada quando houver conexão).", "success");
     } catch (err) {
       console.error("Erro ao excluir ficha:", err);
     }
@@ -1139,6 +1155,8 @@ export default function MaoDeObraClient({
           await localDb.put("fichas_mao_obra", res.data);
           setFichas(prev => [res.data, ...prev]);
           toast.show("Jornada duplicada com sucesso!", "success");
+        } else {
+          toast.show("Não foi possível duplicar: " + ((res as any)?.error || "erro desconhecido"), "error");
         }
       } else {
         const target = fichas.find(f => f.id === id);
@@ -1155,8 +1173,13 @@ export default function MaoDeObraClient({
             tempo_ocioso_horas: 0,
             assinatura_mecanico: null
           } as FichaMaoObraItem;
-          await localDb.put("fichas_mao_obra", dup);
-          setFichas(prev => [dup, ...prev]);
+          (dup as any).created_by = user?.id;
+          // Mesmo caminho da jornada nova: cópia local marcada como pendente + criação na fila.
+          // Antes a cópia ficava só no aparelho e as atividades lançadas nela nunca subiam.
+          await localDb.put("fichas_mao_obra", { ...dup, _isPendingSync: true });
+          await localDb.addToQueue("ficha_mao_obra", "create", dup);
+          window.dispatchEvent(new CustomEvent("offline-db-updated-sync_queue"));
+          setFichas(prev => [{ ...dup, _isPendingSync: true } as any, ...prev]);
           toast.show("Jornada duplicada offline com sucesso!", "success");
         }
       }
