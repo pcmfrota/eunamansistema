@@ -37,6 +37,7 @@ import {
   TIPOS_CHECKLIST_MECANICO,
   VERSAO_CHECKLIST_MECANICO,
   ehChecklistNovo,
+  etapaChecklistPronta,
   respostaGeraBacklog,
   rotuloItemChecklist,
   secoesChecklistMecanico,
@@ -283,8 +284,48 @@ export default function ChecklistMecanicosClient({
       return { ...p, respostas: r };
     });
     const i = secoes.findIndex((x) => x.id === secaoId);
-    setSecaoAberta(secoes[i + 1]?.id || "pend");
+    abrirEtapa(secoes[i + 1]?.id || "pend");
   };
+
+  // Abre uma etapa e rola até o começo dela.
+  const abrirEtapa = (id: string) => {
+    setSecaoAberta(id);
+    setTimeout(() => document.getElementById(`ck-sec-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+  };
+
+  // Etapa terminada (tudo respondido; NC com defeito e foto) recolhe sozinha e abre a próxima.
+  // Só na passagem de "incompleta" para "pronta" — reabrir uma etapa pronta para conferir não a fecha.
+  // Se a pessoa ainda estiver digitando dentro dela, espera sair do campo.
+  const formRef = React.useRef(form);
+  formRef.current = form;
+  const secaoAbertaRef = React.useRef(secaoAberta);
+  secaoAbertaRef.current = secaoAberta;
+  const prontasAntesRef = React.useRef<Record<string, boolean>>({});
+  const avancoRef = React.useRef<number | null>(null);
+  useEffect(() => {
+    const antes = prontasAntesRef.current;
+    const agora: Record<string, boolean> = {};
+    for (const s of secoes) agora[s.id] = etapaChecklistPronta(s.itens, form.respostas);
+    prontasAntesRef.current = agora;
+    const id = secaoAberta;
+    if (!sheetOpen || !id || !agora[id] || antes[id] !== false) return;
+    if (avancoRef.current) window.clearTimeout(avancoRef.current);
+    const tentar = () => {
+      avancoRef.current = null;
+      if (secaoAbertaRef.current !== id) return;
+      const s = secoes.find((x) => x.id === id);
+      if (!s || !etapaChecklistPronta(s.itens, formRef.current.respostas)) return;
+      const ativo = document.activeElement as HTMLElement | null;
+      if (ativo && (ativo.tagName === "INPUT" || ativo.tagName === "TEXTAREA") && document.getElementById(`ck-sec-${id}`)?.contains(ativo)) {
+        ativo.addEventListener("blur", () => { avancoRef.current = window.setTimeout(tentar, 300); }, { once: true });
+        return;
+      }
+      const i = secoes.findIndex((x) => x.id === id);
+      const proxima = secoes.slice(i + 1).find((x) => !etapaChecklistPronta(x.itens, formRef.current.respostas));
+      abrirEtapa(proxima?.id || "pend");
+    };
+    avancoRef.current = window.setTimeout(tentar, 700);
+  }, [form.respostas, secoes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setPendencia = (id: string, patch: Partial<PendenciaExtra>) =>
     setForm((p) => ({ ...p, pendencias: p.pendencias.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
@@ -781,7 +822,7 @@ export default function ChecklistMecanicosClient({
                   <Plus size={14} /> Adicionar mecânico executante
                 </button>
                 {form.tipo && (
-                  <button type="button" onClick={() => setSecaoAberta(secoes[0]?.id || null)} className="w-full py-3 rounded-xl bg-zinc-800 text-xs font-black text-zinc-100">Começar checklist</button>
+                  <button type="button" onClick={() => secoes[0] && abrirEtapa(secoes[0].id)} className="w-full py-3 rounded-xl bg-zinc-800 text-xs font-black text-zinc-100">Começar checklist</button>
                 )}
               </div>
             )}
@@ -793,7 +834,7 @@ export default function ChecklistMecanicosClient({
             const ncs = s.itens.filter((it) => respostaGeraBacklog(form.respostas[it.id]?.r)).length;
             const completa = feitos === s.itens.length;
             return (
-              <div key={s.id} className={cn("rounded-2xl border bg-zinc-900 overflow-hidden", completa ? "border-emerald-700/40" : "border-zinc-800")}>
+              <div key={s.id} id={`ck-sec-${s.id}`} className={cn("rounded-2xl border bg-zinc-900 overflow-hidden scroll-mt-2", completa ? "border-emerald-700/40" : "border-zinc-800")}>
                 <CabecalhoSecao
                   id={s.id}
                   titulo={s.titulo}
@@ -853,7 +894,7 @@ export default function ChecklistMecanicosClient({
 
           {/* Pendências extras */}
           {form.tipo && (
-            <div className={cn("rounded-2xl border bg-zinc-900 overflow-hidden", nPendencias ? "border-amber-700/50" : "border-zinc-800")}>
+            <div id="ck-sec-pend" className={cn("rounded-2xl border bg-zinc-900 overflow-hidden scroll-mt-2", nPendencias ? "border-amber-700/50" : "border-zinc-800")}>
               <CabecalhoSecao id="pend" titulo="Pendências adicionais" info={<span className="text-[11px] font-black text-zinc-500 shrink-0">{nPendencias}</span>} />
               {secaoAberta === "pend" && (
                 <div className="p-2 pt-0 space-y-2">

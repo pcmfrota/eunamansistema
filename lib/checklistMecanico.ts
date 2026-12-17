@@ -34,6 +34,22 @@ export type SecaoChecklist = { id: string; titulo: string; itens: ItemChecklist[
 /** Resposta que gera backlog: NC, ou pneu em fim de vida. */
 export const respostaGeraBacklog = (r?: string | null) => r === "NC" || r === "F";
 
+/**
+ * Etapa pronta: todos os itens respondidos e cada NC / pneu F já com defeito descrito e foto.
+ * Usada para recolher a etapa sozinha e abrir a próxima.
+ */
+export function etapaChecklistPronta(
+  itens: ItemChecklist[],
+  respostas: Record<string, { r?: string | null; obs?: string | null; fotos?: unknown[] | null } | undefined>,
+): boolean {
+  return itens.length > 0 && itens.every((it) => {
+    const r = respostas[it.id];
+    if (!r?.r) return false;
+    if (!respostaGeraBacklog(r.r)) return true;
+    return !!String(r.obs || "").trim() && Array.isArray(r.fotos) && r.fotos.length > 0;
+  });
+}
+
 const POSICOES_PNEU = ["DD", "DE", "TD1E", "TD1I", "TD2E", "TD2I", "TE1E", "TE1I", "TE2E", "TE2I"];
 
 function slug(s: string) {

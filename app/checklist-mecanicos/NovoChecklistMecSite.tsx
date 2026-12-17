@@ -22,6 +22,7 @@ import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
 import {
   TIPOS_CHECKLIST_MECANICO,
   VERSAO_CHECKLIST_MECANICO,
+  etapaChecklistPronta,
   respostaGeraBacklog,
   rotuloItemChecklist,
   secoesChecklistMecanico,
@@ -212,8 +213,47 @@ export default function NovoChecklistMecSite({
       return { ...f, respostas: r };
     });
     const i = secoes.findIndex((x) => x.id === secaoId);
-    setAberta(secoes[i + 1]?.id || "pend");
+    abrirEtapa(secoes[i + 1]?.id || "pend");
   };
+
+  // Abre uma etapa e rola até o começo dela.
+  const abrirEtapa = (id: string) => {
+    setAberta(id);
+    setTimeout(() => document.getElementById(`ck-sec-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+  };
+
+  // Etapa terminada (tudo respondido; NC com defeito e foto) recolhe sozinha e abre a próxima.
+  // Só na passagem de "incompleta" para "pronta"; se ainda estiver digitando nela, espera sair do campo.
+  const formRef = useRef(form);
+  formRef.current = form;
+  const abertaRef = useRef(aberta);
+  abertaRef.current = aberta;
+  const prontasAntesRef = useRef<Record<string, boolean>>({});
+  const avancoRef = useRef<number | null>(null);
+  useEffect(() => {
+    const antes = prontasAntesRef.current;
+    const agora: Record<string, boolean> = {};
+    for (const s of secoes) agora[s.id] = etapaChecklistPronta(s.itens, form.respostas);
+    prontasAntesRef.current = agora;
+    const id = aberta;
+    if (etapa !== "form" || !id || !agora[id] || antes[id] !== false) return;
+    if (avancoRef.current) window.clearTimeout(avancoRef.current);
+    const tentar = () => {
+      avancoRef.current = null;
+      if (abertaRef.current !== id) return;
+      const s = secoes.find((x) => x.id === id);
+      if (!s || !etapaChecklistPronta(s.itens, formRef.current.respostas)) return;
+      const ativo = document.activeElement as HTMLElement | null;
+      if (ativo && (ativo.tagName === "INPUT" || ativo.tagName === "TEXTAREA") && document.getElementById(`ck-sec-${id}`)?.contains(ativo)) {
+        ativo.addEventListener("blur", () => { avancoRef.current = window.setTimeout(tentar, 300); }, { once: true });
+        return;
+      }
+      const i = secoes.findIndex((x) => x.id === id);
+      const proxima = secoes.slice(i + 1).find((x) => !etapaChecklistPronta(x.itens, formRef.current.respostas));
+      abrirEtapa(proxima?.id || "pend");
+    };
+    avancoRef.current = window.setTimeout(tentar, 700);
+  }, [form.respostas, secoes]); // eslint-disable-line react-hooks/exhaustive-deps
   const setPend = (id: string, patch: Partial<PendenciaExtra>) =>
     setForm((f) => ({ ...f, pendencias: f.pendencias.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
 
@@ -643,7 +683,7 @@ export default function NovoChecklistMecSite({
 function Secao({ id, titulo, info, aberta, setAberta, children }: { id: string; titulo: string; info?: ReactNode; aberta: string | null; setAberta: (f: (s: string | null) => string | null) => void; children: ReactNode }) {
   const on = aberta === id;
   return (
-    <div className="rounded-lg border border-zinc-200 dark:border-zinc-800">
+    <div id={`ck-sec-${id}`} className="rounded-lg border border-zinc-200 dark:border-zinc-800 scroll-mt-2">
       <button type="button" onClick={() => setAberta((s) => (s === id ? null : id))} className="w-full flex items-center gap-2 p-3 text-left">
         {on ? <ChevronDown size={16} className="text-zinc-400" /> : <ChevronRight size={16} className="text-zinc-400" />}
         <span className="flex-1 font-bold text-sm dark:text-white">{titulo}</span>
