@@ -23,6 +23,8 @@ export type ChecklistMecanicoParaFicha = {
   turno?: string | null;
   mecanico?: string | null;
   mecanico_matricula?: string | null;
+  /** Outros mecânicos executantes (o principal é `mecanico`, que assina). */
+  mecanicos_auxiliares?: { nome: string; matricula?: string | null }[] | null;
   hora_inicio?: string | null;
   hora_fim?: string | null;
   respostas: Record<string, { r?: string; obs?: string; crit?: string; fotos?: string[] }>;
@@ -105,6 +107,9 @@ export function htmlFichaChecklistMecanico(i: ChecklistMecanicoParaFicha, opt: {
       </div>
     </div>`).join("");
 
+  // Outros mecânicos executantes (lista vazia nos checklists antigos).
+  const auxiliares = (Array.isArray(i.mecanicos_auxiliares) ? i.mecanicos_auxiliares : []).filter((m) => m && String(m.nome || "").trim());
+
   // Fotos do painel (KM / horímetro), quando houver.
   const paineis = [["Foto do KM", i.foto_km], ["Foto do horímetro", i.foto_horimetro]].filter(([, f]) => f) as [string, string][];
   const fotosPainel = paineis.length
@@ -133,6 +138,7 @@ export function htmlFichaChecklistMecanico(i: ChecklistMecanicoParaFicha, opt: {
       ${linhaCampos(campo("Placa", esc(i.placa), { negrito: true }), campo("Tipo", esc(i.tipo_caminhao)), campo("Núcleo / módulo", esc(i.local || "—")), campo("Data", dataBR(i.data_checklist)))}
       ${linhaCampos(campo("Entrada / liberação", esc(i.movimento || "—")), campo("Marca / modelo", esc(i.marca_modelo || "—")), campo("KM", num(i.km)), campo("Horímetro", num(i.horimetro)))}
       ${linhaCampos(campo("Executante (mecânico)", `${esc(i.mecanico || "—")}${i.mecanico_matricula ? ` · Mat. ${esc(i.mecanico_matricula)}` : ""}`, { flex: 2 }), campo("Turno", esc(i.turno || "—")), campo("Hora início", esc(i.hora_inicio || "—")), campo("Hora término", esc(i.hora_fim || "—")))}
+      ${auxiliares.length ? linhaCampos(campo(auxiliares.length > 1 ? "Outros executantes (mecânicos)" : "2º executante (mecânico)", auxiliares.map((m) => `${esc(m.nome)}${m.matricula ? ` · Mat. ${esc(m.matricula)}` : ""}`).join("<br>"))) : ""}
       ${fotosPainel}
     </div>
     <div style="border-bottom:1px solid #111;">

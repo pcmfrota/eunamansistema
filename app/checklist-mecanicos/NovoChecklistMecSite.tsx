@@ -49,7 +49,7 @@ type Resp = { r: RespostaChecklist; obs?: string; crit?: "A" | "B"; fotos?: stri
 type Form = {
   id: string; placa: string; equipamento_id: string | null; tipo: TipoChecklistMecanico | "";
   data_checklist: string; movimento: string; hora_inicio: string; km: string; horimetro: string;
-  foto_km: string; foto_horimetro: string; turno: string; mecanico_id: string;
+  foto_km: string; foto_horimetro: string; turno: string; mecanico_id: string; auxiliares_ids: string[];
   respostas: Record<string, Resp>; pendencias: PendenciaExtra[];
 };
 
@@ -114,7 +114,7 @@ export default function NovoChecklistMecSite({
   };
   const formNovo = (): Form => ({
     id: novoId(), placa: "", equipamento_id: null, tipo: "", data_checklist: hojeISO(), movimento: "", hora_inicio: agoraHora(),
-    km: "", horimetro: "", foto_km: "", foto_horimetro: "", turno: "", mecanico_id: mecanicoDoUsuario(), respostas: {}, pendencias: [],
+    km: "", horimetro: "", foto_km: "", foto_horimetro: "", turno: "", mecanico_id: mecanicoDoUsuario(), auxiliares_ids: [], respostas: {}, pendencias: [],
   });
 
   const [form, setForm] = useState<Form>(formNovo);
@@ -250,6 +250,14 @@ export default function NovoChecklistMecSite({
     if (!form.movimento) return erro("Marque se é ENTRADA ou LIBERAÇÃO.", "cab");
     const mec = mecanicos.find((m) => m.id === form.mecanico_id);
     if (!mec) return erro("Selecione o mecânico executante.", "cab");
+    const auxIds = Array.isArray(form.auxiliares_ids) ? form.auxiliares_ids : [];
+    const auxiliares: { nome: string; matricula: string | null }[] = [];
+    for (let k = 0; k < auxIds.length; k++) {
+      const m = mecanicos.find((x) => x.id === auxIds[k]);
+      if (!m) return erro(`Selecione o ${k + 2}º mecânico executante (ou remova).`, "cab");
+      if (m.id === form.mecanico_id || auxIds.indexOf(m.id) !== k) return erro(`${m.nome} já está como executante.`, "cab");
+      auxiliares.push({ nome: m.nome, matricula: m.matricula || null });
+    }
     const km = numeroBR(form.km);
     if (km !== null && Number.isNaN(km)) return erro("KM inválido. Use só números (ex.: 12345,6).", "cab");
     if (km !== null && !form.foto_km) return erro("Coloque a foto do KM (painel).", "cab");
@@ -268,7 +276,7 @@ export default function NovoChecklistMecSite({
       if (!(p.fotos || []).length) return erro(`Coloque a foto da pendência ${k + 1}.`, "pend");
     }
     setAviso("");
-    return { tipo, mec, km, hor };
+    return { tipo, mec, auxiliares, km, hor };
   };
 
   const finalizar = () => {
@@ -283,7 +291,7 @@ export default function NovoChecklistMecSite({
       id: form.id, placa: form.placa, tipo_caminhao: v.tipo, data_checklist: form.data_checklist, movimento: form.movimento,
       local: veiculo?.modulo || null, marca_modelo: veiculo?.modelo || null, km: v.km, turno: form.turno || null,
       horimetro: v.hor, foto_km: v.km !== null ? form.foto_km || null : null, foto_horimetro: v.hor !== null ? form.foto_horimetro || null : null,
-      mecanico: v.mec.nome, mecanico_matricula: v.mec.matricula || null,
+      mecanico: v.mec.nome, mecanico_matricula: v.mec.matricula || null, mecanicos_auxiliares: v.auxiliares,
       hora_inicio: form.hora_inicio || null, hora_fim: agoraHora(), respostas,
       pendencias: form.pendencias.map((p) => ({ ...p, desc: p.desc.trim() })),
     });
@@ -339,7 +347,7 @@ export default function NovoChecklistMecSite({
         id: form.id, placa: form.placa, equipamento_id: form.equipamento_id, tipo_caminhao: v.tipo, versao_checklist: VERSAO_CHECKLIST_MECANICO,
         data_checklist: form.data_checklist, movimento: form.movimento || null, local: revisao.local, co: veiculo?.categoria || null,
         marca_modelo: revisao.marca_modelo, km: v.km, horimetro: v.hor, foto_km: fotoKmUrl, foto_horimetro: fotoHorUrl, turno: form.turno || null,
-        mecanico: v.mec.nome, mecanico_matricula: v.mec.matricula || null,
+        mecanico: v.mec.nome, mecanico_matricula: v.mec.matricula || null, mecanicos_auxiliares: v.auxiliares,
         hora_inicio: revisao.hora_inicio, hora_fim: revisao.hora_fim, status: "Fechado",
         respostas, pendencias, pendencias_adicionais: pendencias.map((p) => p.desc).join("\n"), fotos: todasFotos,
         total_itens: total, qtd_conforme: cont.c, qtd_nc: cont.nc, qtd_na: cont.na, qtd_backlogs: cont.nc + pendencias.length,
@@ -490,6 +498,24 @@ export default function NovoChecklistMecSite({
                     <option value="">Selecione o mecânico...</option>
                     {opcoesMec.map((m) => <option key={m.id} value={m.id}>{rotuloColaborador({ nome: m.nome, matricula: m.matricula })}</option>)}
                   </select>
+                </div>
+                {(form.auxiliares_ids || []).map((idAux, k) => (
+                  <div key={k} className="col-span-2"><label className={labelCls}>{k + 2}º executante (mecânico)</label>
+                    <div className="flex gap-2 items-center">
+                      <select value={idAux} onChange={(e) => { const v = e.target.value; setForm((p) => ({ ...p, auxiliares_ids: p.auxiliares_ids.map((x, j) => (j === k ? v : x)) })); }} className={inputCls}>
+                        <option value="">Selecione o mecânico...</option>
+                        {opcoesMec.filter((m) => m.id === idAux || (m.id !== form.mecanico_id && !form.auxiliares_ids.includes(m.id))).map((m) => <option key={m.id} value={m.id}>{rotuloColaborador({ nome: m.nome, matricula: m.matricula })}</option>)}
+                      </select>
+                      <button type="button" title="Remover mecânico" onClick={() => setForm((p) => ({ ...p, auxiliares_ids: p.auxiliares_ids.filter((_, j) => j !== k) }))}
+                        className="p-2 rounded border border-zinc-300 dark:border-zinc-700 text-red-600 shrink-0"><Trash2 size={14} /></button>
+                    </div>
+                  </div>
+                ))}
+                <div className="col-span-2 flex items-end">
+                  <button type="button" onClick={() => setForm((p) => ({ ...p, auxiliares_ids: [...(p.auxiliares_ids || []), ""] }))}
+                    className="w-full py-2 rounded border border-dashed border-zinc-300 dark:border-zinc-700 text-xs font-bold text-zinc-600 dark:text-zinc-300 flex items-center justify-center gap-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-900">
+                    <Plus size={13} /> Adicionar mecânico executante
+                  </button>
                 </div>
                 {veiculo && <p className="col-span-2 md:col-span-4 text-xs text-zinc-500">{veiculo.tipo || "-"}{veiculo.modelo ? ` · ${veiculo.modelo}` : ""}{veiculo.modulo ? ` · ${veiculo.modulo}` : ""}</p>}
               </div>

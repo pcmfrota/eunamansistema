@@ -222,6 +222,7 @@ export type ChecklistMecanicoPayload = {
   turno: string | null;
   mecanico: string;
   mecanico_matricula: string | null;
+  mecanicos_auxiliares: { nome: string; matricula: string | null }[];
   hora_inicio: string | null;
   hora_fim: string | null;
   status: string;

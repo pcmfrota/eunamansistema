@@ -155,12 +155,14 @@ type FormChecklist = {
   foto_horimetro: string;
   turno: string;
   mecanico_id: string;
+  /** Outros mecânicos executantes (ids de colaborador; "" = linha ainda sem escolha). */
+  auxiliares_ids: string[];
   respostas: Record<string, RespostaForm>;
   pendencias: PendenciaExtra[];
 };
 const FORM_VAZIO: FormChecklist = {
   id: "", placa: "", equipamento_id: null, tipo: "", data_checklist: "", movimento: "", hora_inicio: "", km: "", horimetro: "",
-  foto_km: "", foto_horimetro: "", turno: "", mecanico_id: "", respostas: {}, pendencias: [],
+  foto_km: "", foto_horimetro: "", turno: "", mecanico_id: "", auxiliares_ids: [], respostas: {}, pendencias: [],
 };
 type CampoPainel = "foto_km" | "foto_horimetro";
 
@@ -396,6 +398,14 @@ export default function ChecklistMecanicosClient({
     const mec = mecanicos.find((m) => m.id === form.mecanico_id);
     const nomeMecanico = mec?.nome || String(profile?.full_name || "").trim();
     if (mecanicos.length && !mec) { toast.show("Selecione o mecânico executante.", "error"); setSecaoAberta("cab"); return null; }
+    const auxIds = Array.isArray(form.auxiliares_ids) ? form.auxiliares_ids : [];
+    const auxiliares: { nome: string; matricula: string | null }[] = [];
+    for (let k = 0; k < auxIds.length; k++) {
+      const m = mecanicos.find((x) => x.id === auxIds[k]);
+      if (!m) { toast.show(`Selecione o ${k + 2}º mecânico executante (ou remova).`, "error"); irPara("cab", `ck-aux-${k}`); return null; }
+      if (m.id === form.mecanico_id || auxIds.indexOf(m.id) !== k) { toast.show(`${m.nome} já está como executante.`, "error"); irPara("cab", `ck-aux-${k}`); return null; }
+      auxiliares.push({ nome: m.nome, matricula: m.matricula || null });
+    }
     const km = numeroBR(form.km);
     if (km !== null && Number.isNaN(km)) { toast.show("KM inválido. Use só números (ex.: 12345,6).", "error"); setSecaoAberta("cab"); return null; }
     if (km !== null && !form.foto_km) { toast.show("Tire a foto do KM (painel).", "error"); irPara("cab", "ck-foto-km"); return null; }
@@ -415,7 +425,7 @@ export default function ChecklistMecanicosClient({
       if (!String(p.desc || "").trim()) { toast.show(`Descreva a pendência ${k + 1} (ou remova).`, "error"); irPara("pend", `ck-pend-${p.id}`); return null; }
       if (!(p.fotos || []).length) { toast.show(`Tire a foto da pendência ${k + 1}.`, "error"); irPara("pend", `ck-pend-${p.id}`); return null; }
     }
-    return { tipo, mec, nomeMecanico, km, hor };
+    return { tipo, mec, nomeMecanico, auxiliares, km, hor };
   };
 
   const finalizar = () => {
@@ -432,7 +442,7 @@ export default function ChecklistMecanicosClient({
       id: form.id, placa: form.placa, tipo_caminhao: v.tipo, data_checklist: form.data_checklist, movimento: form.movimento,
       local: veiculoForm?.modulo || veiculoForm?.area || null, marca_modelo: veiculoForm?.modelo || null, km: v.km,
       horimetro: v.hor, foto_km: v.km !== null ? form.foto_km || null : null, foto_horimetro: v.hor !== null ? form.foto_horimetro || null : null,
-      turno: form.turno || null, mecanico: v.nomeMecanico, mecanico_matricula: v.mec?.matricula || null,
+      turno: form.turno || null, mecanico: v.nomeMecanico, mecanico_matricula: v.mec?.matricula || null, mecanicos_auxiliares: v.auxiliares,
       hora_inicio: form.hora_inicio || null, hora_fim: agoraHora(), respostas,
       pendencias: form.pendencias.map((p) => ({ ...p, desc: p.desc.trim() })),
     });
@@ -498,6 +508,7 @@ export default function ChecklistMecanicosClient({
         turno: form.turno || null,
         mecanico: v.nomeMecanico,
         mecanico_matricula: v.mec?.matricula || null,
+        mecanicos_auxiliares: v.auxiliares,
         hora_inicio: revisao.hora_inicio || null,
         hora_fim: revisao.hora_fim || agoraHora(),
         status: "Fechado",
@@ -752,6 +763,23 @@ export default function ChecklistMecanicosClient({
                   <label className={labelCls}>Executante (mecânico) *</label>
                   <SearchableSelect options={opcoesMecanicos} value={form.mecanico_id} onChange={(v: string) => setForm((p) => ({ ...p, mecanico_id: v }))} placeholder="Selecione o mecânico..." />
                 </div>
+                {(form.auxiliares_ids || []).map((idAux, k) => (
+                  <div key={k} id={`ck-aux-${k}`}>
+                    <label className={labelCls}>{k + 2}º executante (mecânico)</label>
+                    <div className="flex gap-2 items-center">
+                      <div className="flex-1 min-w-0">
+                        <SearchableSelect options={opcoesMecanicos.filter((o) => o.value === idAux || (o.value !== form.mecanico_id && !form.auxiliares_ids.includes(o.value)))}
+                          value={idAux} onChange={(v: string) => setForm((p) => ({ ...p, auxiliares_ids: p.auxiliares_ids.map((x, j) => (j === k ? v : x)) }))} placeholder="Selecione o mecânico..." />
+                      </div>
+                      <button type="button" aria-label="Remover mecânico" onClick={() => setForm((p) => ({ ...p, auxiliares_ids: p.auxiliares_ids.filter((_, j) => j !== k) }))}
+                        className="w-11 h-11 shrink-0 rounded-xl border border-zinc-700 text-red-400 flex items-center justify-center"><Trash2 size={16} /></button>
+                    </div>
+                  </div>
+                ))}
+                <button type="button" onClick={() => setForm((p) => ({ ...p, auxiliares_ids: [...(p.auxiliares_ids || []), ""] }))}
+                  className="w-full py-2.5 rounded-xl border border-dashed border-zinc-600 text-xs font-bold text-zinc-300 flex items-center justify-center gap-1.5">
+                  <Plus size={14} /> Adicionar mecânico executante
+                </button>
                 {form.tipo && (
                   <button type="button" onClick={() => setSecaoAberta(secoes[0]?.id || null)} className="w-full py-3 rounded-xl bg-zinc-800 text-xs font-black text-zinc-100">Começar checklist</button>
                 )}
