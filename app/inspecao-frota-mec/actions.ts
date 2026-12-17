@@ -87,3 +87,15 @@ export async function getLinhaDoTempoPlacaMec(placa: string) {
   }
   return { data: data || [], backlogs };
 }
+
+/**
+ * Exclui uma inspeção (só administrador; conferido no banco). Desfaz o que ela gerou: backlogs
+ * ainda intocados e a marcação do calendário. Tudo vai para o histórico de exclusões.
+ */
+export async function excluirInspecaoFrotaMec(id: string, motivo: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(id || ""))) return { error: "Inspeção inválida." };
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc("excluir_inspecao_frota_mec", { p_id: id, p_motivo: String(motivo || "").trim() || null });
+  if (error) return { error: error.message };
+  return { data: data as { ok: boolean; backlogs_apagados: string[]; backlogs_mantidos: { id: string; status: string | null; descricao: string }[]; calendario: string } };
+}

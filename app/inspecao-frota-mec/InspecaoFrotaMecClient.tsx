@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Download, History, Loader2, PenLine, Search, Truck, X, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Download, History, Loader2, PenLine, Search, Trash2, Truck, X, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth-context";
 import {
@@ -17,7 +18,7 @@ import {
   type SituacaoInspecao,
   type TipoInspecaoMec,
 } from "@/lib/inspecaoFrotaMec";
-import { getInspecaoFrotaMec } from "./actions";
+import { excluirInspecaoFrotaMec, getInspecaoFrotaMec } from "./actions";
 import HistoricoInspecoesMec from "./HistoricoInspecoesMec";
 import { gerarBlobFichaInspecaoMec, numeroInspecaoMec } from "@/lib/fichaInspecaoMec";
 import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
@@ -54,6 +55,9 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
   const [busca, setBusca] = useState("");
   const [detalheId, setDetalheId] = useState<string | null>(null);
   const { isAdmin } = useAuth();
+  const router = useRouter();
+  // Muda a cada exclusão: remonta o Histórico (busca de novo) e o router.refresh() recarrega as outras abas.
+  const [versao, setVersao] = useState(0);
 
   const frota = useMemo(
     () =>
@@ -130,7 +134,7 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
 
       <div className="bg-white dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-x-auto">
         {aba === "historico" ? (
-          <HistoricoInspecoesMec frota={frota} onAbrir={setDetalheId} />
+          <HistoricoInspecoesMec key={versao} frota={frota} onAbrir={setDetalheId} />
         ) : aba === "vencimento" ? (
           <table className="w-full text-left text-sm text-zinc-600 dark:text-zinc-400">
             <thead className="bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-semibold border-b dark:border-zinc-800 uppercase text-[10px] tracking-wider">
@@ -184,16 +188,55 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
         )}
       </div>
 
-      {detalheId && <DetalheInspecao id={detalheId} onClose={() => setDetalheId(null)} />}
+      {detalheId && (
+        <DetalheInspecao
+          id={detalheId}
+          podeExcluir={isAdmin}
+          onClose={() => setDetalheId(null)}
+          onExcluida={() => { setDetalheId(null); setVersao((v) => v + 1); router.refresh(); }}
+        />
+      )}
     </div>
   );
 }
 
-function DetalheInspecao({ id, onClose }: { id: string; onClose: () => void }) {
+function DetalheInspecao({ id, onClose, podeExcluir, onExcluida }: { id: string; onClose: () => void; podeExcluir: boolean; onExcluida: () => void }) {
   const [dados, setDados] = useState<any>(null);
   const [erro, setErro] = useState("");
   const [todos, setTodos] = useState(false);
   const [gerando, setGerando] = useState(false);
+  const [excluindo, setExcluindo] = useState(false);
+
+  const excluir = async () => {
+    if (!dados) return;
+    const nNc = Number(dados.qtd_nc || 0);
+    const motivo = window.prompt(
+      `Excluir a inspeção da ${dados.placa} de ${fmtBR(dados.data_inspecao)}?\n\n` +
+        `Também serão desfeitos: a marcação dessa placa no calendário de Inspeção da Frota` +
+        (nNc ? ` e os ${nNc} backlog(s) gerados (só os que ainda estão PENDENTES e sem OS/programação; os que já andaram ficam).` : ".") +
+        `\n\nTudo vai para o histórico de exclusões. Informe o motivo para confirmar:`
+    );
+    if (motivo === null) return;
+    if (!motivo.trim()) { alert("Informe o motivo da exclusão."); return; }
+    setExcluindo(true);
+    try {
+      const r = await excluirInspecaoFrotaMec(dados.id, motivo);
+      if ("error" in r && r.error) { alert("Não foi possível excluir: " + r.error); return; }
+      const d = (r as any).data;
+      const mantidos = (d?.backlogs_mantidos || []) as { status: string | null; descricao: string }[];
+      alert(
+        "Inspeção excluída." +
+          (d?.backlogs_apagados?.length ? `\n${d.backlogs_apagados.length} backlog(s) pendente(s) excluído(s).` : "") +
+          (mantidos.length ? `\n${mantidos.length} backlog(s) mantido(s) porque já estavam em andamento:\n- ` + mantidos.map((m) => `${m.status || "-"}: ${m.descricao}`).join("\n- ") : "") +
+          (d?.calendario === "apagado" ? "\nMarcação do calendário removida." : d?.calendario === "voltou_programado" ? "\nO calendário voltou para programado." : d?.calendario === "reapontado" ? "\nO calendário continua marcado por outra inspeção do mesmo dia." : "")
+      );
+      onExcluida();
+    } catch (e: any) {
+      alert("Não foi possível excluir: " + (e?.message || String(e)));
+    } finally {
+      setExcluindo(false);
+    }
+  };
 
   const baixarPdf = async () => {
     if (!dados) return;
@@ -226,6 +269,11 @@ function DetalheInspecao({ id, onClose }: { id: string; onClose: () => void }) {
           {dados && (
             <button onClick={baixarPdf} disabled={gerando} className="ml-auto mr-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-700 text-white text-xs font-bold disabled:opacity-50">
               {gerando ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Ficha PDF
+            </button>
+          )}
+          {dados && podeExcluir && (
+            <button onClick={excluir} disabled={excluindo} title="Excluir inspeção (administrador)" className="mr-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-300 text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950 text-xs font-bold disabled:opacity-50">
+              {excluindo ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Excluir
             </button>
           )}
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-900"><X size={18} /></button>
