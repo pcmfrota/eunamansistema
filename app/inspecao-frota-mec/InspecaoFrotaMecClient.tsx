@@ -55,7 +55,8 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
   const [aba, setAba] = useState<"vencimento" | "lancadas" | "historico">("vencimento");
   const [busca, setBusca] = useState("");
   const [detalheId, setDetalheId] = useState<string | null>(null);
-  const { isAdmin, permissions } = useAuth();
+  const { isAdmin, permissions, profile } = useAuth();
+  const ehPcm = String((profile as any)?.role || "").toLowerCase() === "pcm";
   // Lançar pelo site: quem tem o módulo (admin sempre). O banco confere de novo na gravação.
   const podeLancar = isAdmin || (permissions || []).includes("/inspecao-frota-mec");
   const [nova, setNova] = useState<{ placa: string | null } | null>(null);
@@ -109,6 +110,8 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
         <p className="text-xs text-zinc-500 mt-1">
           {isAdmin
             ? "Administrador: você vê as inspeções de todos os usuários."
+            : ehPcm
+            ? "PCM: você vê as inspeções de todos os usuários."
             : "Nas abas de inspeções e no histórico você vê só as inspeções que você lançou. O vencimento por placa considera todas."}
         </p>
       </div>
