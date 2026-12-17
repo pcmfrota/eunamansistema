@@ -20,6 +20,7 @@ import {
 } from "@/lib/inspecaoFrotaMec";
 import { excluirInspecaoFrotaMec, getInspecaoFrotaMec } from "./actions";
 import HistoricoInspecoesMec from "./HistoricoInspecoesMec";
+import NovaInspecaoMecSite, { type MecanicoSite } from "./NovaInspecaoMecSite";
 import { gerarBlobFichaInspecaoMec, numeroInspecaoMec } from "@/lib/fichaInspecaoMec";
 import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
 
@@ -50,11 +51,14 @@ function Tile({ label, value, cls }: { label: string; value: number; cls?: strin
   );
 }
 
-export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultimas }: { equipamentos: any[]; inspecoes: Resumo[]; ultimas: { placa: string; ultima: string }[] }) {
+export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultimas, mecanicos }: { equipamentos: any[]; inspecoes: Resumo[]; ultimas: { placa: string; ultima: string }[]; mecanicos: MecanicoSite[] }) {
   const [aba, setAba] = useState<"vencimento" | "lancadas" | "historico">("vencimento");
   const [busca, setBusca] = useState("");
   const [detalheId, setDetalheId] = useState<string | null>(null);
-  const { isAdmin } = useAuth();
+  const { isAdmin, permissions } = useAuth();
+  // Lançar pelo site: quem tem o módulo (admin sempre). O banco confere de novo na gravação.
+  const podeLancar = isAdmin || (permissions || []).includes("/inspecao-frota-mec");
+  const [nova, setNova] = useState<{ placa: string | null } | null>(null);
   const router = useRouter();
   // Muda a cada exclusão: remonta o Histórico (busca de novo) e o router.refresh() recarrega as outras abas.
   const [versao, setVersao] = useState(0);
@@ -99,7 +103,7 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
       <div>
         <h1 className="text-2xl font-bold dark:text-white">Inspeção de Frota MEC</h1>
         <p className="text-zinc-500 text-sm">
-          Checklist de inspeção de campo a cada {CICLO_INSPECAO_DIAS} dias por placa, lançado pelo app do celular. Cada inspeção marca o calendário da
+          Checklist de inspeção de campo a cada {CICLO_INSPECAO_DIAS} dias por placa, lançado pelo app do celular ou aqui pelo site. Cada inspeção marca o calendário da
           Programação Mecânica e cada item não conforme vira um backlog (origem MVE).
         </p>
         <p className="text-xs text-zinc-500 mt-1">
@@ -108,6 +112,12 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
             : "Nas abas de inspeções e no histórico você vê só as inspeções que você lançou. O vencimento por placa considera todas."}
         </p>
       </div>
+
+      {podeLancar && (
+        <button onClick={() => setNova({ placa: null })} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-green-700 hover:bg-green-800 text-white text-sm font-bold">
+          <ClipboardCheck size={16} /> Nova inspeção
+        </button>
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         <Tile label="Frota pesada ativa" value={frota.length} />
@@ -138,7 +148,7 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
         ) : aba === "vencimento" ? (
           <table className="w-full text-left text-sm text-zinc-600 dark:text-zinc-400">
             <thead className="bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-semibold border-b dark:border-zinc-800 uppercase text-[10px] tracking-wider">
-              <tr><th className="px-3 py-2">Placa</th><th className="px-3 py-2">Tipo</th><th className="px-3 py-2">Módulo</th><th className="px-3 py-2">Última inspeção</th><th className="px-3 py-2">Próxima</th><th className="px-3 py-2">Situação</th></tr>
+              <tr><th className="px-3 py-2">Placa</th><th className="px-3 py-2">Tipo</th><th className="px-3 py-2">Módulo</th><th className="px-3 py-2">Última inspeção</th><th className="px-3 py-2">Próxima</th><th className="px-3 py-2">Situação</th><th className="px-3 py-2"></th></tr>
             </thead>
             <tbody>
               {linhas.map(({ v, ultima, sit }) => {
@@ -157,10 +167,15 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
                         {sit.dias !== null && sit.dias !== 0 && <span className="font-semibold">({sit.dias < 0 ? `${Math.abs(sit.dias)}d atrasada` : `faltam ${sit.dias}d`})</span>}
                       </span>
                     </td>
+                    <td className="px-3 py-2 text-right">
+                      {podeLancar && temChecklist && (
+                        <button onClick={() => setNova({ placa: v.placa })} className="px-3 py-1 rounded-md bg-green-700 hover:bg-green-800 text-white text-xs font-bold">Lançar</button>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
-              {linhas.length === 0 && <tr><td colSpan={6} className="text-center py-8 text-zinc-500">Nenhum caminhão encontrado.</td></tr>}
+              {linhas.length === 0 && <tr><td colSpan={7} className="text-center py-8 text-zinc-500">Nenhum caminhão encontrado.</td></tr>}
             </tbody>
           </table>
         ) : (
@@ -188,6 +203,15 @@ export default function InspecaoFrotaMecClient({ equipamentos, inspecoes, ultima
         )}
       </div>
 
+      {nova && (
+        <NovaInspecaoMecSite
+          frota={frota}
+          mecanicos={mecanicos || []}
+          placaInicial={nova.placa}
+          onClose={() => setNova(null)}
+          onSalva={() => { setVersao((v) => v + 1); router.refresh(); }}
+        />
+      )}
       {detalheId && (
         <DetalheInspecao
           id={detalheId}
