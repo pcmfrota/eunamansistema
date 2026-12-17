@@ -62,6 +62,7 @@ import {
 } from "../modules/insumos/actions";
 import {
   salvarChecklistMecanico,
+  salvarChecklistMecanicoNovo,
   excluirChecklistMecanico,
 } from "../modules/checklist-mecanicos/actions";
 import { salvarInspecaoMec } from "../modules/inspecao-frota-mec/actions";
@@ -387,6 +388,10 @@ export async function replaySyncItem(item: SyncItem): Promise<{ success: boolean
         const formData = deserializeToFormData(payload);
         const res = await salvarChecklistMecanico(formData);
         if (res && "error" in res) throw new Error(res.error);
+      } else if (action === "register") {
+        // Formato novo: inserção única, backlogs pelo banco; reenvio do que já chegou = sucesso.
+        const res = await salvarChecklistMecanicoNovo(payload);
+        if (res.error) throw new Error(res.error);
       } else if (action === "delete") {
         const res = await excluirChecklistMecanico(payload);
         if (res && "error" in res) throw new Error(res.error);

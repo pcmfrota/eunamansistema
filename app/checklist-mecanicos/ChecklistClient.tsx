@@ -5,10 +5,32 @@ import { Plus, Search, CheckCircle, XCircle, AlertTriangle, FileText, Download, 
 import { localDb } from '@/lib/offline-db'
 import { salvarChecklist, excluirChecklist } from './actions'
 import { getComboioConfig, getPipaConfig, getMultifuncionalConfig, getMunckConfig, ChecklistGroup, ChecklistItem } from './checklistConfig'
-import { baixarOuCompartilharPdf, preCarregarHtml2Pdf } from '@/lib/pdf-share'
+import { baixarOuCompartilharPdf, preCarregarHtml2Pdf, salvarOuCompartilharBlob } from '@/lib/pdf-share'
+import FichaPreviewModal from '@/components/FichaPreviewModal'
+import { ehChecklistNovo } from '@/lib/checklistMecanico'
+import { gerarBlobFichaChecklistMecanico, htmlFichaChecklistMecanico, numeroChecklistMecanico } from '@/lib/fichaChecklistMecanico'
+import NovoChecklistMecSite, { type MecanicoChecklistSite, type VeiculoChecklistSite } from './NovoChecklistMecSite'
 
-export default function ChecklistClient({ initialChecklists, userRole, userId }: { initialChecklists: any[], userRole: string, userId: string }) {
+// Lançamento novo: NovoChecklistMecSite (padrão da Inspeção de Frota MEC, com ficha, assinatura e
+// backlogs pelo banco). O formulário antigo abaixo continua no arquivo só como referência dos
+// registros antigos; a visualização/PDF antigos seguem valendo para eles.
+export default function ChecklistClient({ initialChecklists, userRole, userId, frotaChecklist = [], mecanicos = [] }: { initialChecklists: any[], userRole: string, userId: string, frotaChecklist?: VeiculoChecklistSite[], mecanicos?: MecanicoChecklistSite[] }) {
   const [checklists, setChecklists] = useState(initialChecklists)
+  const [novoAberto, setNovoAberto] = useState(false)
+  const [fichaNova, setFichaNova] = useState<any>(null)
+  const [gerandoFicha, setGerandoFicha] = useState(false)
+  const LOGO_FICHA = '/logo-eunaman-full.png'
+  const exportarFichaNova = async (c: any, modo: 'download' | 'share') => {
+    setGerandoFicha(true)
+    try {
+      const blob = await gerarBlobFichaChecklistMecanico(c, { logoUrl: LOGO_FICHA })
+      await salvarOuCompartilharBlob(blob, `Checklist_${c.tipo_caminhao}_${c.placa}_${c.data_checklist}_${numeroChecklistMecanico(c)}.pdf`, `Checklist ${c.placa}`, 'Checklist Mecânico', modo)
+    } catch (e: any) {
+      alert('Erro ao gerar o PDF: ' + (e?.message || String(e)))
+    } finally {
+      setGerandoFicha(false)
+    }
+  }
   const [frota, setFrota] = useState<any[]>([])
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -309,19 +331,11 @@ export default function ChecklistClient({ initialChecklists, userRole, userId }:
       <div className="flex flex-col md:flex-row items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold dark:text-white">Checklists Mecânicos</h1>
-          <p className="text-zinc-500 text-sm">Inspeções de frota integradas a OS e Backlog.</p>
+          <p className="text-zinc-500 text-sm">Checklist de entrega/recebimento (Comboio, Pipa, Multifuncional, Munck). Itens não conformes e pendências viram backlog.</p>
         </div>
         {['admin', 'administrador', 'pcm', 'gestao', 'mecanico'].includes(userRole) && (
           <button
-            onClick={() => {
-              setTipo('')
-              setPlaca('')
-              setCo('')
-              setLocal('')
-              setRespostas({})
-              setPendencias('')
-              setIsModalOpen(true)
-            }}
+            onClick={() => setNovoAberto(true)}
             className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-bold flex items-center gap-2"
           >
             <Plus size={18} /> Novo Checklist
@@ -345,27 +359,32 @@ export default function ChecklistClient({ initialChecklists, userRole, userId }:
               {checklists.map((item) => (
                 <tr key={item.id} className="border-b dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                   <td className="px-4 py-3">
-                    <span className="font-mono text-xs">{String(item.id).padStart(5,'0')}</span><br/>
-                    {new Date(item.criado_em).toLocaleDateString('pt-BR')}
+                    <span className="font-mono text-xs">{ehChecklistNovo(item) ? numeroChecklistMecanico(item) : String(item.id).padStart(5,'0')}</span><br/>
+                    {ehChecklistNovo(item) && item.data_checklist ? String(item.data_checklist).slice(0, 10).split('-').reverse().join('/') : new Date(item.criado_em).toLocaleDateString('pt-BR')}
                   </td>
                   <td className="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">{item.tipo_caminhao}</td>
                   <td className="px-4 py-3">
                     <span className="font-bold">{item.placa}</span><br/>
-                    <span className="text-xs">{item.co} • {item.local}</span>
+                    <span className="text-xs">{ehChecklistNovo(item) ? `${item.movimento || '-'} • ${item.local || '-'} • ${item.mecanico || '-'}` : `${item.co} • ${item.local}`}</span>
                   </td>
                   <td className="px-4 py-3">
                     <span className="px-2 py-1 rounded text-xs font-bold bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
                       {item.status}
                     </span>
+                    {ehChecklistNovo(item) && (
+                      <span className={`ml-1 px-2 py-1 rounded text-xs font-bold ${Number(item.qtd_backlogs || 0) > 0 ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'}`}>
+                        {Number(item.qtd_backlogs || 0) > 0 ? `${item.qtd_backlogs} backlog${Number(item.qtd_backlogs) > 1 ? 's' : ''}` : 'Sem pendências'}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 flex items-center justify-center gap-2">
-                    <button onClick={() => handleView(item)} className="p-1.5 bg-blue-50 text-blue-700 rounded hover:bg-blue-100" title="Ver Checklist">
+                    <button onClick={() => (ehChecklistNovo(item) ? setFichaNova(item) : handleView(item))} className="p-1.5 bg-blue-50 text-blue-700 rounded hover:bg-blue-100" title="Ver Checklist">
                       <FileText size={16} />
                     </button>
-                    <button onClick={() => handleExportPDF(item, "download")} className="p-1.5 bg-emerald-50 text-emerald-700 rounded hover:bg-emerald-100" title="Baixar PDF">
+                    <button onClick={() => (ehChecklistNovo(item) ? void exportarFichaNova(item, "download") : handleExportPDF(item, "download"))} disabled={gerandoFicha} className="p-1.5 bg-emerald-50 text-emerald-700 rounded hover:bg-emerald-100" title="Baixar PDF">
                       <Download size={16} />
                     </button>
-                    <button onClick={() => handleExportPDF(item, "share")} className="p-1.5 bg-green-50 text-green-700 rounded hover:bg-green-100" title="Compartilhar PDF">
+                    <button onClick={() => (ehChecklistNovo(item) ? void exportarFichaNova(item, "share") : handleExportPDF(item, "share"))} disabled={gerandoFicha} className="p-1.5 bg-green-50 text-green-700 rounded hover:bg-green-100" title="Compartilhar PDF">
                       <Share2 size={16} />
                     </button>
                     {['admin', 'administrador', 'pcm', 'gestao'].includes(userRole) && (
@@ -497,6 +516,22 @@ export default function ChecklistClient({ initialChecklists, userRole, userId }:
     </div>
 
     {/* VISUALIZADOR E ÁREA DE IMPRESSÃO */}
+    {novoAberto && (
+      <NovoChecklistMecSite
+        frota={frotaChecklist}
+        mecanicos={mecanicos}
+        onClose={() => setNovoAberto(false)}
+        onSalvo={(reg) => setChecklists((prev: any[]) => [reg, ...prev.filter((x: any) => x.id !== reg.id)])}
+      />
+    )}
+    {fichaNova && (
+      <FichaPreviewModal
+        html={htmlFichaChecklistMecanico(fichaNova, { logoUrl: LOGO_FICHA })}
+        onClose={() => setFichaNova(null)}
+        onDownload={() => void exportarFichaNova(fichaNova, 'download')}
+        onShare={() => void exportarFichaNova(fichaNova, 'share')}
+      />
+    )}
     {viewChecklist && (
       <div className="fixed inset-0 z-[100] flex justify-center bg-zinc-100 dark:bg-zinc-950 overflow-y-auto print:bg-white print:p-0">
         <div className="w-full max-w-4xl bg-white p-8 print:p-2 min-h-screen print:min-h-0 print:h-auto shadow-xl print:shadow-none relative">

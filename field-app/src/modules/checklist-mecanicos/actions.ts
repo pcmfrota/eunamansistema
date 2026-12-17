@@ -197,3 +197,61 @@ export async function excluirChecklistMecanico(id: string) {
     return { error: error.message }
   }
 }
+
+// ── Formato novo (padrão da Inspeção de Frota MEC) ──
+// Inserção única; o gatilho do banco (z_checklist_mecanico_backlogs) gera um backlog PENDENTE
+// por item NC / pneu F e por pendência extra, na mesma transação. O id do checklist e de cada
+// backlog nasce no aparelho: reenviar pela fila offline o que já chegou dá "duplicate key"
+// (23505), que aqui conta como sucesso. Não abre OS automática (o fluxo antigo tentava e nunca
+// chegou a criar nenhuma).
+export type ChecklistMecanicoPayload = {
+  id: string;
+  placa: string;
+  equipamento_id: string | null;
+  tipo_caminhao: string;
+  versao_checklist: string;
+  data_checklist: string;
+  movimento: string | null;
+  local: string | null;
+  co: string | null;
+  marca_modelo: string | null;
+  km: number | null;
+  turno: string | null;
+  motorista: string | null;
+  matricula: string | null;
+  mecanico: string;
+  mecanico_matricula: string | null;
+  supervisor: string | null;
+  hora_inicio: string | null;
+  hora_fim: string | null;
+  status: string;
+  respostas: Record<string, any>;
+  pendencias: { id: string; desc: string; crit: "A" | "B"; fotos: string[] }[];
+  pendencias_adicionais: string;
+  fotos: string[];
+  total_itens: number;
+  qtd_conforme: number;
+  qtd_nc: number;
+  qtd_na: number;
+  qtd_backlogs: number;
+  assinatura_mecanico: string | null;
+  concordou_em: string | null;
+  criado_por_nome: string | null;
+  filial_id?: string | null;
+};
+
+export async function salvarChecklistMecanicoNovo(payload: ChecklistMecanicoPayload): Promise<{ success?: true; error?: string; codigo?: string }> {
+  try {
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return { error: 'Não autenticado' };
+    const { error } = await supabase.from('checklists_mecanicos').insert({ ...payload, criado_por: user.id });
+    if (error) {
+      if ((error as any).code === '23505') return { success: true }; // já chegou antes (reenvio)
+      return { error: error.message, codigo: (error as any).code };
+    }
+    return { success: true };
+  } catch (e: any) {
+    return { error: e?.message || String(e) };
+  }
+}
