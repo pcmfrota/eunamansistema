@@ -216,12 +216,12 @@ export type ChecklistMecanicoPayload = {
   co: string | null;
   marca_modelo: string | null;
   km: number | null;
+  horimetro: number | null;
+  foto_km: string | null;
+  foto_horimetro: string | null;
   turno: string | null;
-  motorista: string | null;
-  matricula: string | null;
   mecanico: string;
   mecanico_matricula: string | null;
-  supervisor: string | null;
   hora_inicio: string | null;
   hora_fim: string | null;
   status: string;

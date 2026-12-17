@@ -65,6 +65,26 @@ import { EmptyState } from "../../ui/primitives/EmptyState";
 import { Fab } from "../../ui/primitives/Fab";
 import { useToast } from "../../ui/primitives/Toast";
 import { FotosEvidencia, FotoExpandidaOverlay } from "../../ui/primitives/FotosEvidencia";
+import { FotoSlotProtegido } from "../../ui/primitives/FotoSlotProtegido";
+import { SeloEnvioFoto } from "../../ui/primitives/SeloEnvioFoto";
+import { useSituacaoFoto } from "@/lib/fotosEnvio";
+
+// Foto do painel (KM / horímetro) — mesmo componente da OS, com o selo da situação do envio.
+function FotoPainel({ label, url, onCapture, onClear }: { label: string; url?: string; onCapture: () => void; onClear: () => void }) {
+  const situacao = useSituacaoFoto(url);
+  const { isOnline } = useOffline();
+  return (
+    <FotoSlotProtegido
+      label={label}
+      url={url}
+      exibir={situacao.exibir}
+      selo={<SeloEnvioFoto situacao={situacao} online={isOnline} />}
+      onCapture={onCapture}
+      onClear={onClear}
+      className="w-full h-28 rounded-xl border border-dashed border-zinc-700 bg-zinc-900 overflow-hidden"
+    />
+  );
+}
 
 export type VeiculoChecklist = { id: string; placa: string; tipo: string | null; modelo: string | null; modulo: string | null; area: string | null; categoria: string | null };
 export type MecanicoChecklist = { id: string; nome: string; matricula: string | null };
@@ -130,18 +150,19 @@ type FormChecklist = {
   movimento: string;
   hora_inicio: string;
   km: string;
+  horimetro: string;
+  foto_km: string;
+  foto_horimetro: string;
   turno: string;
-  motorista: string;
-  matricula: string;
   mecanico_id: string;
-  supervisor: string;
   respostas: Record<string, RespostaForm>;
   pendencias: PendenciaExtra[];
 };
 const FORM_VAZIO: FormChecklist = {
-  id: "", placa: "", equipamento_id: null, tipo: "", data_checklist: "", movimento: "", hora_inicio: "", km: "", turno: "",
-  motorista: "", matricula: "", mecanico_id: "", supervisor: "", respostas: {}, pendencias: [],
+  id: "", placa: "", equipamento_id: null, tipo: "", data_checklist: "", movimento: "", hora_inicio: "", km: "", horimetro: "",
+  foto_km: "", foto_horimetro: "", turno: "", mecanico_id: "", respostas: {}, pendencias: [],
 };
+type CampoPainel = "foto_km" | "foto_horimetro";
 
 const BOTOES_CNC: { r: RespostaChecklist; on: string }[] = [
   { r: "C", on: "bg-emerald-600 border-emerald-500 text-white" },
@@ -164,7 +185,9 @@ async function fichaComFotosLocais(d: ChecklistMecanicoParaFicha): Promise<Check
   }
   const pendencias = await Promise.all((d.pendencias || []).map(async (p) => ({ ...p, fotos: await Promise.all((p.fotos || []).map(local)) })));
   const assinatura = d.assinatura_mecanico ? await local(d.assinatura_mecanico) : d.assinatura_mecanico;
-  return { ...d, respostas, pendencias, assinatura_mecanico: assinatura };
+  const foto_km = d.foto_km ? await local(d.foto_km) : d.foto_km;
+  const foto_horimetro = d.foto_horimetro ? await local(d.foto_horimetro) : d.foto_horimetro;
+  return { ...d, respostas, pendencias, assinatura_mecanico: assinatura, foto_km, foto_horimetro };
 }
 
 export default function ChecklistMecanicosClient({
@@ -267,9 +290,10 @@ export default function ChecklistMecanicosClient({
     setForm((p) => ({ ...p, pendencias: [...p.pendencias, { id: novoUuid(), desc: "", crit: "B", fotos: [] }] }));
   const removerPendencia = (id: string) => setForm((p) => ({ ...p, pendencias: p.pendencias.filter((x) => x.id !== id) }));
 
-  // Foto: alvo "item:<id>" ou "pend:<id>".
+  // Foto: alvo "item:<id>", "pend:<id>" ou "foto_km" / "foto_horimetro" (painel, uma foto só).
   const anexarFoto = (alvo: string, dataUrl: string) =>
     setForm((p) => {
+      if (alvo === "foto_km" || alvo === "foto_horimetro") return { ...p, [alvo]: dataUrl };
       if (alvo.startsWith("pend:")) {
         const id = alvo.slice(5);
         return { ...p, pendencias: p.pendencias.map((x) => (x.id === id && (x.fotos || []).length < MAX_FOTOS ? { ...x, fotos: [...(x.fotos || []), dataUrl] } : x)) };
@@ -296,6 +320,21 @@ export default function ChecklistMecanicosClient({
       setFotoProcessando(null);
     }
   };
+
+  const abrirCameraPainel = (campo: CampoPainel) => {
+    void rascunho.salvarAgora();
+    openCamera(campo, () => toast.show("Câmera disponível apenas no aplicativo instalado.", "info"), { max: 1 });
+  };
+  // Ao terminar de digitar o KM / horímetro, já pede a foto do painel (uma vez por campo), como na OS.
+  const fotoPedidaRef = React.useRef<Set<string>>(new Set());
+  const pedirFotoSeFaltar = (campo: CampoPainel, valor: string) => {
+    if (!valor.trim() || form[campo] || fotoPedidaRef.current.has(campo)) return;
+    fotoPedidaRef.current.add(campo);
+    abrirCameraPainel(campo);
+  };
+  useEffect(() => {
+    if (sheetOpen) fotoPedidaRef.current = new Set();
+  }, [sheetOpen]);
 
   const mecanicoDoUsuario = (): string => {
     const nome = normalizar(String(profile?.full_name || ""));
@@ -359,6 +398,10 @@ export default function ChecklistMecanicosClient({
     if (mecanicos.length && !mec) { toast.show("Selecione o mecânico executante.", "error"); setSecaoAberta("cab"); return null; }
     const km = numeroBR(form.km);
     if (km !== null && Number.isNaN(km)) { toast.show("KM inválido. Use só números (ex.: 12345,6).", "error"); setSecaoAberta("cab"); return null; }
+    if (km !== null && !form.foto_km) { toast.show("Tire a foto do KM (painel).", "error"); irPara("cab", "ck-foto-km"); return null; }
+    const hor = numeroBR(form.horimetro);
+    if (hor !== null && Number.isNaN(hor)) { toast.show("Horímetro inválido. Use só números (ex.: 1234,5).", "error"); setSecaoAberta("cab"); return null; }
+    if (hor !== null && !form.foto_horimetro) { toast.show("Tire a foto do horímetro (painel).", "error"); irPara("cab", "ck-foto-hor"); return null; }
     for (const s of secoes) {
       for (const it of s.itens) {
         const r = form.respostas[it.id];
@@ -372,7 +415,7 @@ export default function ChecklistMecanicosClient({
       if (!String(p.desc || "").trim()) { toast.show(`Descreva a pendência ${k + 1} (ou remova).`, "error"); irPara("pend", `ck-pend-${p.id}`); return null; }
       if (!(p.fotos || []).length) { toast.show(`Tire a foto da pendência ${k + 1}.`, "error"); irPara("pend", `ck-pend-${p.id}`); return null; }
     }
-    return { tipo, mec, nomeMecanico, km };
+    return { tipo, mec, nomeMecanico, km, hor };
   };
 
   const finalizar = () => {
@@ -388,8 +431,8 @@ export default function ChecklistMecanicosClient({
     setRevisao({
       id: form.id, placa: form.placa, tipo_caminhao: v.tipo, data_checklist: form.data_checklist, movimento: form.movimento,
       local: veiculoForm?.modulo || veiculoForm?.area || null, marca_modelo: veiculoForm?.modelo || null, km: v.km,
-      turno: form.turno || null, motorista: form.motorista.trim() || null, matricula: form.matricula.trim() || null,
-      mecanico: v.nomeMecanico, mecanico_matricula: v.mec?.matricula || null, supervisor: form.supervisor.trim() || null,
+      horimetro: v.hor, foto_km: v.km !== null ? form.foto_km || null : null, foto_horimetro: v.hor !== null ? form.foto_horimetro || null : null,
+      turno: form.turno || null, mecanico: v.nomeMecanico, mecanico_matricula: v.mec?.matricula || null,
       hora_inicio: form.hora_inicio || null, hora_fim: agoraHora(), respostas,
       pendencias: form.pendencias.map((p) => ({ ...p, desc: p.desc.trim() })),
     });
@@ -430,6 +473,11 @@ export default function ChecklistMecanicosClient({
         todasFotos.push(...fotos);
         pendencias.push({ id: p.id, desc: p.desc.trim(), crit: p.crit === "A" ? "A" : "B", fotos });
       }
+      // Foto do painel só vai junto quando o valor foi informado.
+      const fotoKmUrl = v.km !== null && form.foto_km ? await guardarFotoParaEnvio(form.foto_km, ctx("KM")) : null;
+      const fotoHorUrl = v.hor !== null && form.foto_horimetro ? await guardarFotoParaEnvio(form.foto_horimetro, ctx("Horímetro")) : null;
+      if (fotoKmUrl) todasFotos.push(fotoKmUrl);
+      if (fotoHorUrl) todasFotos.push(fotoHorUrl);
       const assinaturaUrl = await guardarFotoParaEnvio(assinatura, ctx("Assinatura do mecânico"));
       const concordouEm = new Date().toISOString();
       const payload: ChecklistMecanicoPayload = {
@@ -444,12 +492,12 @@ export default function ChecklistMecanicosClient({
         co: veiculoForm?.categoria || null,
         marca_modelo: revisao.marca_modelo || null,
         km: v.km,
+        horimetro: v.hor,
+        foto_km: fotoKmUrl,
+        foto_horimetro: fotoHorUrl,
         turno: form.turno || null,
-        motorista: revisao.motorista || null,
-        matricula: revisao.matricula || null,
         mecanico: v.nomeMecanico,
         mecanico_matricula: v.mec?.matricula || null,
-        supervisor: revisao.supervisor || null,
         hora_inicio: revisao.hora_inicio || null,
         hora_fim: revisao.hora_fim || agoraHora(),
         status: "Fechado",
@@ -675,22 +723,35 @@ export default function ChecklistMecanicosClient({
                 <div className="grid grid-cols-2 gap-2">
                   <div><label className={labelCls}>Data *</label><input type="date" max={hojeISO()} value={form.data_checklist} onChange={(e) => setForm((p) => ({ ...p, data_checklist: e.target.value }))} className={inputCls} /></div>
                   <div><label className={labelCls}>Hora início</label><input type="time" value={form.hora_inicio} onChange={(e) => setForm((p) => ({ ...p, hora_inicio: e.target.value }))} className={inputCls} /></div>
-                  <div><label className={labelCls}>KM</label><input inputMode="decimal" value={form.km} onChange={(e) => setForm((p) => ({ ...p, km: e.target.value }))} className={inputCls} /></div>
-                  <div>
+                  <div className="col-span-2">
                     <label className={labelCls}>Turno</label>
                     <select value={form.turno} onChange={(e) => setForm((p) => ({ ...p, turno: e.target.value }))} className={inputCls}>
                       <option value="">—</option>
                       {TURNOS.map((t) => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </div>
-                  <div><label className={labelCls}>Motorista</label><input value={form.motorista} onChange={(e) => setForm((p) => ({ ...p, motorista: e.target.value }))} className={inputCls} /></div>
-                  <div><label className={labelCls}>Matrícula motorista</label><input value={form.matricula} onChange={(e) => setForm((p) => ({ ...p, matricula: e.target.value }))} className={inputCls} /></div>
+                </div>
+                {/* KM e horímetro com a foto do painel logo abaixo — ao terminar de digitar, a câmera abre sozinha. */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div id="ck-foto-km" className="space-y-2">
+                    <label className={labelCls}>KM</label>
+                    <input inputMode="decimal" value={form.km} onChange={(e) => setForm((p) => ({ ...p, km: e.target.value }))}
+                      onBlur={(e) => pedirFotoSeFaltar("foto_km", e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} className={inputCls} />
+                    <FotoPainel label="Foto do KM" url={form.foto_km} onCapture={() => abrirCameraPainel("foto_km")} onClear={() => setForm((p) => ({ ...p, foto_km: "" }))} />
+                  </div>
+                  <div id="ck-foto-hor" className="space-y-2">
+                    <label className={labelCls}>Horímetro</label>
+                    <input inputMode="decimal" value={form.horimetro} onChange={(e) => setForm((p) => ({ ...p, horimetro: e.target.value }))}
+                      onBlur={(e) => pedirFotoSeFaltar("foto_horimetro", e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} className={inputCls} />
+                    <FotoPainel label="Foto do horímetro" url={form.foto_horimetro} onCapture={() => abrirCameraPainel("foto_horimetro")} onClear={() => setForm((p) => ({ ...p, foto_horimetro: "" }))} />
+                  </div>
                 </div>
                 <div>
                   <label className={labelCls}>Executante (mecânico) *</label>
                   <SearchableSelect options={opcoesMecanicos} value={form.mecanico_id} onChange={(v: string) => setForm((p) => ({ ...p, mecanico_id: v }))} placeholder="Selecione o mecânico..." />
                 </div>
-                <div><label className={labelCls}>Supervisor de manutenção</label><input value={form.supervisor} onChange={(e) => setForm((p) => ({ ...p, supervisor: e.target.value }))} className={inputCls} /></div>
                 {form.tipo && (
                   <button type="button" onClick={() => setSecaoAberta(secoes[0]?.id || null)} className="w-full py-3 rounded-xl bg-zinc-800 text-xs font-black text-zinc-100">Começar checklist</button>
                 )}

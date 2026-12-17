@@ -17,12 +17,12 @@ export type ChecklistMecanicoParaFicha = {
   local?: string | null;
   marca_modelo?: string | null;
   km?: number | null;
+  horimetro?: number | null;
+  foto_km?: string | null;
+  foto_horimetro?: string | null;
   turno?: string | null;
-  motorista?: string | null;
-  matricula?: string | null;
   mecanico?: string | null;
   mecanico_matricula?: string | null;
-  supervisor?: string | null;
   hora_inicio?: string | null;
   hora_fim?: string | null;
   respostas: Record<string, { r?: string; obs?: string; crit?: string; fotos?: string[] }>;
@@ -105,6 +105,12 @@ export function htmlFichaChecklistMecanico(i: ChecklistMecanicoParaFicha, opt: {
       </div>
     </div>`).join("");
 
+  // Fotos do painel (KM / horímetro), quando houver.
+  const paineis = [["Foto do KM", i.foto_km], ["Foto do horímetro", i.foto_horimetro]].filter(([, f]) => f) as [string, string][];
+  const fotosPainel = paineis.length
+    ? `<div style="display:flex;flex-wrap:wrap;gap:10px;padding:6px 10px 10px;">${paineis.map(([t, f]) => `<div><div style="font-size:9px;color:${COR.sub};text-transform:uppercase;font-weight:700;margin-bottom:3px;">${t}</div><div style="width:180px;height:130px;border:1px solid ${COR.linha};border-radius:4px;display:flex;align-items:center;justify-content:center;background:#f9fafb;overflow:hidden;"><img src="${esc(f)}" data-ampliar="1" style="max-width:100%;max-height:100%;object-fit:contain;" /></div></div>`).join("")}</div>`
+    : "";
+
   const blocoAssinatura = i.assinatura_mecanico
     ? `<img src="${esc(i.assinatura_mecanico)}" style="max-width:260px;max-height:80px;object-fit:contain;" />`
     : `<div style="height:60px;display:flex;align-items:center;font-size:10px;color:#92400e;font-weight:700;">${opt.aguardandoAssinatura ? "Assinatura do mecânico: confira a ficha e assine abaixo, na tela." : "Sem assinatura."}</div>`;
@@ -125,9 +131,9 @@ export function htmlFichaChecklistMecanico(i: ChecklistMecanicoParaFicha, opt: {
     <div style="border-bottom:1px solid #111;">
       ${secao("01. Identificação")}
       ${linhaCampos(campo("Placa", esc(i.placa), { negrito: true }), campo("Tipo", esc(i.tipo_caminhao)), campo("Núcleo / módulo", esc(i.local || "—")), campo("Data", dataBR(i.data_checklist)))}
-      ${linhaCampos(campo("Entrada / liberação", esc(i.movimento || "—")), campo("Marca / modelo", esc(i.marca_modelo || "—")), campo("KM", num(i.km)), campo("Turno", esc(i.turno || "—")))}
-      ${linhaCampos(campo("Motorista", `${esc(i.motorista || "—")}${i.matricula ? ` · Mat. ${esc(i.matricula)}` : ""}`, { flex: 2 }), campo("Hora início", esc(i.hora_inicio || "—")), campo("Hora término", esc(i.hora_fim || "—")))}
-      ${linhaCampos(campo("Executante (mecânico)", `${esc(i.mecanico || "—")}${i.mecanico_matricula ? ` · Mat. ${esc(i.mecanico_matricula)}` : ""}`, { flex: 2 }), campo("Supervisor de manutenção", esc(i.supervisor || "—"), { flex: 2 }))}
+      ${linhaCampos(campo("Entrada / liberação", esc(i.movimento || "—")), campo("Marca / modelo", esc(i.marca_modelo || "—")), campo("KM", num(i.km)), campo("Horímetro", num(i.horimetro)))}
+      ${linhaCampos(campo("Executante (mecânico)", `${esc(i.mecanico || "—")}${i.mecanico_matricula ? ` · Mat. ${esc(i.mecanico_matricula)}` : ""}`, { flex: 2 }), campo("Turno", esc(i.turno || "—")), campo("Hora início", esc(i.hora_inicio || "—")), campo("Hora término", esc(i.hora_fim || "—")))}
+      ${fotosPainel}
     </div>
     <div style="border-bottom:1px solid #111;">
       ${secao("02. Resumo do que foi feito")}

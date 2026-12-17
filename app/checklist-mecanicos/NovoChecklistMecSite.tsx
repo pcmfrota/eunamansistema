@@ -48,8 +48,8 @@ const RASCUNHO_VALIDADE_MS = 3 * 86_400_000;
 type Resp = { r: RespostaChecklist; obs?: string; crit?: "A" | "B"; fotos?: string[]; backlog_id?: string };
 type Form = {
   id: string; placa: string; equipamento_id: string | null; tipo: TipoChecklistMecanico | "";
-  data_checklist: string; movimento: string; hora_inicio: string; km: string; turno: string;
-  motorista: string; matricula: string; mecanico_id: string; supervisor: string;
+  data_checklist: string; movimento: string; hora_inicio: string; km: string; horimetro: string;
+  foto_km: string; foto_horimetro: string; turno: string; mecanico_id: string;
   respostas: Record<string, Resp>; pendencias: PendenciaExtra[];
 };
 
@@ -114,7 +114,7 @@ export default function NovoChecklistMecSite({
   };
   const formNovo = (): Form => ({
     id: novoId(), placa: "", equipamento_id: null, tipo: "", data_checklist: hojeISO(), movimento: "", hora_inicio: agoraHora(),
-    km: "", turno: "", motorista: "", matricula: "", mecanico_id: mecanicoDoUsuario(), supervisor: "", respostas: {}, pendencias: [],
+    km: "", horimetro: "", foto_km: "", foto_horimetro: "", turno: "", mecanico_id: mecanicoDoUsuario(), respostas: {}, pendencias: [],
   });
 
   const [form, setForm] = useState<Form>(formNovo);
@@ -147,7 +147,7 @@ export default function NovoChecklistMecSite({
       catch {
         try {
           const semFotos = {
-            ...form,
+            ...form, foto_km: "", foto_horimetro: "",
             respostas: Object.fromEntries(Object.entries(form.respostas).map(([k, r]) => [k, { ...r, fotos: [] }])),
             pendencias: form.pendencias.map((p) => ({ ...p, fotos: [] })),
           };
@@ -232,6 +232,14 @@ export default function NovoChecklistMecSite({
     }
   };
 
+  // Foto do painel (KM / horímetro): uma só por campo.
+  const fotoPainel = async (campo: "foto_km" | "foto_horimetro", arquivos: FileList | null) => {
+    const a = arquivos?.[0];
+    if (!a) return;
+    try { const f = await comprimirFoto(a); setForm((x) => ({ ...x, [campo]: f })); }
+    catch (e: any) { alert(e?.message || String(e)); }
+  };
+
   const validar = () => {
     const erro = (msg: string, secao: string | null) => { setAviso(msg); setAberta(secao); topo.current?.scrollIntoView({ behavior: "smooth" }); return null; };
     if (!form.placa) return erro("Selecione a placa.", "cab");
@@ -244,6 +252,10 @@ export default function NovoChecklistMecSite({
     if (!mec) return erro("Selecione o mecânico executante.", "cab");
     const km = numeroBR(form.km);
     if (km !== null && Number.isNaN(km)) return erro("KM inválido. Use só números (ex.: 12345,6).", "cab");
+    if (km !== null && !form.foto_km) return erro("Coloque a foto do KM (painel).", "cab");
+    const hor = numeroBR(form.horimetro);
+    if (hor !== null && Number.isNaN(hor)) return erro("Horímetro inválido. Use só números (ex.: 1234,5).", "cab");
+    if (hor !== null && !form.foto_horimetro) return erro("Coloque a foto do horímetro (painel).", "cab");
     for (const s of secoes) for (const it of s.itens) {
       const r = form.respostas[it.id];
       if (!r?.r) return erro(`Falta responder: ${rotuloItemChecklist(it)}`, s.id);
@@ -256,7 +268,7 @@ export default function NovoChecklistMecSite({
       if (!(p.fotos || []).length) return erro(`Coloque a foto da pendência ${k + 1}.`, "pend");
     }
     setAviso("");
-    return { tipo, mec, km };
+    return { tipo, mec, km, hor };
   };
 
   const finalizar = () => {
@@ -270,8 +282,8 @@ export default function NovoChecklistMecSite({
     setRevisao({
       id: form.id, placa: form.placa, tipo_caminhao: v.tipo, data_checklist: form.data_checklist, movimento: form.movimento,
       local: veiculo?.modulo || null, marca_modelo: veiculo?.modelo || null, km: v.km, turno: form.turno || null,
-      motorista: form.motorista.trim() || null, matricula: form.matricula.trim() || null,
-      mecanico: v.mec.nome, mecanico_matricula: v.mec.matricula || null, supervisor: form.supervisor.trim() || null,
+      horimetro: v.hor, foto_km: v.km !== null ? form.foto_km || null : null, foto_horimetro: v.hor !== null ? form.foto_horimetro || null : null,
+      mecanico: v.mec.nome, mecanico_matricula: v.mec.matricula || null,
       hora_inicio: form.hora_inicio || null, hora_fim: agoraHora(), respostas,
       pendencias: form.pendencias.map((p) => ({ ...p, desc: p.desc.trim() })),
     });
@@ -289,8 +301,9 @@ export default function NovoChecklistMecSite({
     if (!v) { setEtapa("form"); return; }
     setSalvando(true);
     try {
+      const comKm = v.km !== null && !!form.foto_km, comHor = v.hor !== null && !!form.foto_horimetro;
       const nFotos = Object.values(form.respostas).reduce((n, r) => n + (respostaGeraBacklog(r.r) ? (r.fotos || []).length : 0), 0)
-        + form.pendencias.reduce((n, p) => n + (p.fotos || []).length, 0);
+        + form.pendencias.reduce((n, p) => n + (p.fotos || []).length, 0) + Number(comKm) + Number(comHor);
       let enviadas = 0;
       const subir = async (f: string) => { setProgresso(`Enviando fotos ${++enviadas}/${nFotos}...`); return enviarImagem(f); };
       const respostas: Record<string, any> = {};
@@ -314,6 +327,10 @@ export default function NovoChecklistMecSite({
         todasFotos.push(...fotos);
         pendencias.push({ id: p.id, desc: p.desc.trim(), crit: p.crit === "A" ? "A" : "B", fotos });
       }
+      const fotoKmUrl = comKm ? await subir(form.foto_km) : null;
+      const fotoHorUrl = comHor ? await subir(form.foto_horimetro) : null;
+      if (fotoKmUrl) todasFotos.push(fotoKmUrl);
+      if (fotoHorUrl) todasFotos.push(fotoHorUrl);
       setProgresso("Enviando assinatura...");
       const assinaturaUrl = await enviarImagem(assinatura);
       const concordouEm = new Date().toISOString();
@@ -321,8 +338,8 @@ export default function NovoChecklistMecSite({
       const payload = {
         id: form.id, placa: form.placa, equipamento_id: form.equipamento_id, tipo_caminhao: v.tipo, versao_checklist: VERSAO_CHECKLIST_MECANICO,
         data_checklist: form.data_checklist, movimento: form.movimento || null, local: revisao.local, co: veiculo?.categoria || null,
-        marca_modelo: revisao.marca_modelo, km: v.km, turno: form.turno || null, motorista: revisao.motorista, matricula: revisao.matricula,
-        mecanico: v.mec.nome, mecanico_matricula: v.mec.matricula || null, supervisor: revisao.supervisor,
+        marca_modelo: revisao.marca_modelo, km: v.km, horimetro: v.hor, foto_km: fotoKmUrl, foto_horimetro: fotoHorUrl, turno: form.turno || null,
+        mecanico: v.mec.nome, mecanico_matricula: v.mec.matricula || null,
         hora_inicio: revisao.hora_inicio, hora_fim: revisao.hora_fim, status: "Fechado",
         respostas, pendencias, pendencias_adicionais: pendencias.map((p) => p.desc).join("\n"), fotos: todasFotos,
         total_itens: total, qtd_conforme: cont.c, qtd_nc: cont.nc, qtd_na: cont.na, qtd_backlogs: cont.nc + pendencias.length,
@@ -332,7 +349,7 @@ export default function NovoChecklistMecSite({
       const { error } = await createClient().from("checklists_mecanicos").insert(payload);
       if (error && error.code !== "23505") throw new Error(error.message);
       try { localStorage.removeItem(chaveRascunho); } catch {}
-      setRevisao({ ...revisao, respostas, pendencias, assinatura_mecanico: assinaturaUrl, concordou_em: concordouEm });
+      setRevisao({ ...revisao, respostas, pendencias, foto_km: fotoKmUrl, foto_horimetro: fotoHorUrl, assinatura_mecanico: assinaturaUrl, concordou_em: concordouEm });
       setEtapa("salvo");
       onSalvo({ ...payload, criado_em: new Date().toISOString() });
       topo.current?.scrollIntoView();
@@ -449,19 +466,31 @@ export default function NovoChecklistMecSite({
                 </div>
                 <div><label className={labelCls}>Data *</label><input type="date" max={hojeISO()} value={form.data_checklist} onChange={(e) => setCampo("data_checklist", e.target.value)} className={inputCls} /></div>
                 <div><label className={labelCls}>Hora início</label><input type="time" value={form.hora_inicio} onChange={(e) => setCampo("hora_inicio", e.target.value)} className={inputCls} /></div>
-                <div><label className={labelCls}>KM</label><input inputMode="decimal" value={form.km} onChange={(e) => setCampo("km", e.target.value)} className={inputCls} /></div>
-                <div><label className={labelCls}>Turno</label>
+                <div className="col-span-2"><label className={labelCls}>Turno</label>
                   <select value={form.turno} onChange={(e) => setCampo("turno", e.target.value)} className={inputCls}><option value="">-</option>{TURNOS.map((t) => <option key={t} value={t}>{t}</option>)}</select>
                 </div>
-                <div><label className={labelCls}>Motorista</label><input value={form.motorista} onChange={(e) => setCampo("motorista", e.target.value)} className={inputCls} /></div>
-                <div><label className={labelCls}>Matrícula motorista</label><input value={form.matricula} onChange={(e) => setCampo("matricula", e.target.value)} className={inputCls} /></div>
+                {([["km", "foto_km", "KM", "Foto do KM"], ["horimetro", "foto_horimetro", "Horímetro", "Foto do horímetro"]] as const).map(([campo, foto, rot, rotFoto]) => (
+                  <div key={campo} className="col-span-2 flex gap-2 items-end">
+                    <div className="flex-1"><label className={labelCls}>{rot}</label><input inputMode="decimal" value={form[campo]} onChange={(e) => setCampo(campo, e.target.value)} className={inputCls} /></div>
+                    {form[foto] ? (
+                      <div className="relative w-20 h-16 rounded border border-zinc-200 dark:border-zinc-700 overflow-hidden bg-zinc-100 shrink-0" title={rotFoto}>
+                        <img src={form[foto]} alt={rotFoto} className="w-full h-full object-cover" />
+                        <button type="button" onClick={() => { if (confirm(`Remover a ${rotFoto.toLowerCase()}?`)) setCampo(foto, ""); }} className="absolute top-0.5 right-0.5 bg-red-600 text-white rounded-full p-0.5"><X size={10} /></button>
+                      </div>
+                    ) : (
+                      <label className="w-20 h-16 rounded border-2 border-dashed border-zinc-300 dark:border-zinc-700 flex flex-col items-center justify-center text-[9px] font-bold text-zinc-500 cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900 shrink-0 text-center leading-tight">
+                        <ImagePlus size={14} /> {rotFoto}
+                        <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { void fotoPainel(foto, e.target.files); e.target.value = ""; }} />
+                      </label>
+                    )}
+                  </div>
+                ))}
                 <div className="col-span-2"><label className={labelCls}>Executante (mecânico) *</label>
                   <select value={form.mecanico_id} onChange={(e) => setCampo("mecanico_id", e.target.value)} className={inputCls}>
                     <option value="">Selecione o mecânico...</option>
                     {opcoesMec.map((m) => <option key={m.id} value={m.id}>{rotuloColaborador({ nome: m.nome, matricula: m.matricula })}</option>)}
                   </select>
                 </div>
-                <div className="col-span-2"><label className={labelCls}>Supervisor de manutenção</label><input value={form.supervisor} onChange={(e) => setCampo("supervisor", e.target.value)} className={inputCls} /></div>
                 {veiculo && <p className="col-span-2 md:col-span-4 text-xs text-zinc-500">{veiculo.tipo || "-"}{veiculo.modelo ? ` · ${veiculo.modelo}` : ""}{veiculo.modulo ? ` · ${veiculo.modulo}` : ""}</p>}
               </div>
             </Secao>
