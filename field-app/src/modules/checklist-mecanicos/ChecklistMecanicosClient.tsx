@@ -340,6 +340,13 @@ export default function ChecklistMecanicosClient({
   const [concordo, setConcordo] = useState(false);
   const [assinatura, setAssinatura] = useState("");
 
+  // Abre a seção e rola até o item com problema (o accordion monta depois do setState).
+  const irPara = (secaoId: string, elId?: string) => {
+    setSecaoAberta(secaoId);
+    if (!elId) return;
+    setTimeout(() => document.getElementById(elId)?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+  };
+
   const validar = () => {
     if (!form.placa) { toast.show("Selecione a placa.", "error"); setSecaoAberta("cab"); return null; }
     const tipo = form.tipo as TipoChecklistMecanico;
@@ -355,15 +362,15 @@ export default function ChecklistMecanicosClient({
     for (const s of secoes) {
       for (const it of s.itens) {
         const r = form.respostas[it.id];
-        if (!r?.r) { toast.show(`Falta responder: ${rotuloItemChecklist(it)}`, "error"); setSecaoAberta(s.id); return null; }
-        if (respostaGeraBacklog(r.r) && !String(r.obs || "").trim()) { toast.show(`Descreva o defeito: ${rotuloItemChecklist(it)}`, "error"); setSecaoAberta(s.id); return null; }
-        if (respostaGeraBacklog(r.r) && !(r.fotos || []).length) { toast.show(`Tire a foto: ${rotuloItemChecklist(it)}`, "error"); setSecaoAberta(s.id); return null; }
+        if (!r?.r) { toast.show(`Falta responder: ${rotuloItemChecklist(it)}`, "error"); irPara(s.id, `ck-it-${it.id}`); return null; }
+        if (respostaGeraBacklog(r.r) && !String(r.obs || "").trim()) { toast.show(`Descreva o defeito: ${rotuloItemChecklist(it)}`, "error"); irPara(s.id, `ck-it-${it.id}`); return null; }
+        if (respostaGeraBacklog(r.r) && !(r.fotos || []).length) { toast.show(`Tire a foto: ${rotuloItemChecklist(it)}`, "error"); irPara(s.id, `ck-it-${it.id}`); return null; }
       }
     }
     for (let k = 0; k < form.pendencias.length; k++) {
       const p = form.pendencias[k];
-      if (!String(p.desc || "").trim()) { toast.show(`Descreva a pendência ${k + 1} (ou remova).`, "error"); setSecaoAberta("pend"); return null; }
-      if (!(p.fotos || []).length) { toast.show(`Tire a foto da pendência ${k + 1}.`, "error"); setSecaoAberta("pend"); return null; }
+      if (!String(p.desc || "").trim()) { toast.show(`Descreva a pendência ${k + 1} (ou remova).`, "error"); irPara("pend", `ck-pend-${p.id}`); return null; }
+      if (!(p.fotos || []).length) { toast.show(`Tire a foto da pendência ${k + 1}.`, "error"); irPara("pend", `ck-pend-${p.id}`); return null; }
     }
     return { tipo, mec, nomeMecanico, km };
   };
@@ -720,7 +727,7 @@ export default function ChecklistMecanicosClient({
                           {novoGrupo && it.campo && (
                             <p className="px-1 pt-1 text-[11px] font-black text-zinc-400 leading-snug"><span className="text-zinc-500 mr-1">{it.num}</span>{it.grupo}</p>
                           )}
-                          <div className={cn("rounded-xl border p-2.5", respostaGeraBacklog(resp?.r) ? "border-red-700/50 bg-red-950/20" : "border-zinc-800 bg-zinc-950")}>
+                          <div id={`ck-it-${it.id}`} className={cn("rounded-xl border p-2.5", respostaGeraBacklog(resp?.r) ? "border-red-700/50 bg-red-950/20" : "border-zinc-800 bg-zinc-950")}>
                             <p className="text-[12.5px] font-semibold text-zinc-200 leading-snug">
                               {it.campo ? it.campo : <><span className="font-black text-zinc-500 mr-1">{it.num}</span>{it.grupo}</>}
                             </p>
@@ -763,7 +770,7 @@ export default function ChecklistMecanicosClient({
                 <div className="p-2 pt-0 space-y-2">
                   <p className="px-1 text-[11px] font-semibold text-zinc-500">Algo que não está no checklist? Adicione aqui. Cada pendência vira um backlog.</p>
                   {form.pendencias.map((p, k) => (
-                    <div key={p.id} className="rounded-xl border border-amber-700/40 bg-amber-950/10 p-2.5">
+                    <div key={p.id} id={`ck-pend-${p.id}`} className="rounded-xl border border-amber-700/40 bg-amber-950/10 p-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[12px] font-black text-amber-300">Pendência {k + 1}</span>
                         <button type="button" onClick={() => removerPendencia(p.id)} className="p-1.5 rounded-lg text-red-400 active:bg-red-950/40" aria-label="Remover pendência"><Trash2 size={15} /></button>
