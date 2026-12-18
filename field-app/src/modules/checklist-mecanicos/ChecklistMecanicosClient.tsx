@@ -70,6 +70,9 @@ import { FotoSlotProtegido } from "../../ui/primitives/FotoSlotProtegido";
 import { SeloEnvioFoto } from "../../ui/primitives/SeloEnvioFoto";
 import { useSituacaoFoto } from "@/lib/fotosEnvio";
 
+/** KM / horímetro do painel: vazio ou 0 = não informado (null, sem exigir foto). NaN = inválido. */
+const leituraPainel = (v: string): number | null => { const n = numeroBR(v); return n === 0 ? null : n; };
+
 // Foto do painel (KM / horímetro) — mesmo componente da OS, com o selo da situação do envio.
 function FotoPainel({ label, url, onCapture, onClear }: { label: string; url?: string; onCapture: () => void; onClear: () => void }) {
   const situacao = useSituacaoFoto(url);
@@ -371,7 +374,7 @@ export default function ChecklistMecanicosClient({
   // Ao terminar de digitar o KM / horímetro, já pede a foto do painel (uma vez por campo), como na OS.
   const fotoPedidaRef = React.useRef<Set<string>>(new Set());
   const pedirFotoSeFaltar = (campo: CampoPainel, valor: string) => {
-    if (!valor.trim() || form[campo] || fotoPedidaRef.current.has(campo)) return;
+    if (leituraPainel(valor) === null || form[campo] || fotoPedidaRef.current.has(campo)) return;
     fotoPedidaRef.current.add(campo);
     abrirCameraPainel(campo);
   };
@@ -447,10 +450,10 @@ export default function ChecklistMecanicosClient({
       if (m.id === form.mecanico_id || auxIds.indexOf(m.id) !== k) { toast.show(`${m.nome} já está como executante.`, "error"); irPara("cab", `ck-aux-${k}`); return null; }
       auxiliares.push({ nome: m.nome, matricula: m.matricula || null });
     }
-    const km = numeroBR(form.km);
+    const km = leituraPainel(form.km);
     if (km !== null && Number.isNaN(km)) { toast.show("KM inválido. Use só números (ex.: 12345,6).", "error"); setSecaoAberta("cab"); return null; }
     if (km !== null && !form.foto_km) { toast.show("Tire a foto do KM (painel).", "error"); irPara("cab", "ck-foto-km"); return null; }
-    const hor = numeroBR(form.horimetro);
+    const hor = leituraPainel(form.horimetro);
     if (hor !== null && Number.isNaN(hor)) { toast.show("Horímetro inválido. Use só números (ex.: 1234,5).", "error"); setSecaoAberta("cab"); return null; }
     if (hor !== null && !form.foto_horimetro) { toast.show("Tire a foto do horímetro (painel).", "error"); irPara("cab", "ck-foto-hor"); return null; }
     for (const s of secoes) {

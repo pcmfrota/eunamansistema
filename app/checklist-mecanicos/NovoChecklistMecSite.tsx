@@ -67,6 +67,8 @@ function numeroBR(v: string): number | null {
   const n = Number(t);
   return Number.isFinite(n) ? n : NaN;
 }
+/** KM / horímetro do painel: vazio ou 0 = não informado (null, sem exigir foto). NaN = inválido. */
+const leituraPainel = (v: string): number | null => { const n = numeroBR(v); return n === 0 ? null : n; };
 
 /** Reduz a foto (lado maior 1600 px, JPEG 0,82) — mesmo tamanho que o app manda. */
 function comprimirFoto(arquivo: File): Promise<string> {
@@ -298,10 +300,10 @@ export default function NovoChecklistMecSite({
       if (m.id === form.mecanico_id || auxIds.indexOf(m.id) !== k) return erro(`${m.nome} já está como executante.`, "cab");
       auxiliares.push({ nome: m.nome, matricula: m.matricula || null });
     }
-    const km = numeroBR(form.km);
+    const km = leituraPainel(form.km);
     if (km !== null && Number.isNaN(km)) return erro("KM inválido. Use só números (ex.: 12345,6).", "cab");
     if (km !== null && !form.foto_km) return erro("Coloque a foto do KM (painel).", "cab");
-    const hor = numeroBR(form.horimetro);
+    const hor = leituraPainel(form.horimetro);
     if (hor !== null && Number.isNaN(hor)) return erro("Horímetro inválido. Use só números (ex.: 1234,5).", "cab");
     if (hor !== null && !form.foto_horimetro) return erro("Coloque a foto do horímetro (painel).", "cab");
     for (const s of secoes) for (const it of s.itens) {
