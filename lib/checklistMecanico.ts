@@ -15,7 +15,7 @@ export type TipoChecklistMecanico = "Comboio" | "Pipa" | "Multifuncional" | "Mun
 export const TIPOS_CHECKLIST_MECANICO: TipoChecklistMecanico[] = ["Comboio", "Pipa", "Multifuncional", "Munck"];
 
 /** Versão do conteúdo — gravada em cada checklist. Registro sem versão = formato antigo. */
-export const VERSAO_CHECKLIST_MECANICO = "2026-12-17";
+export const VERSAO_CHECKLIST_MECANICO = "2026-12-18";
 
 export type RespostaChecklist = "C" | "NC" | "NA" | "N" | "M" | "F";
 
@@ -102,17 +102,17 @@ const COMBOIO: SecaoChecklist[] = [
   PNEUS,
   s("s2", "2. Equipamento interditado",
     BARRAS("2.1"), CINTO("2.2"),
-    g("2.3", "Tacógrafo / cronotacógrafo / APR / laudo eletromecânico / ART", ["Tacógrafo", "Cronotacógrafo", "APR / laudo / ART"]),
-    g("2.4", "CRLV / CIV / CIPP / ANTT / FISPQ", ["CIV / CIPP", "CRLV / ANTT", "FISPQ"]),
-    g("2.5", "Partida (ignição)"),
-    g("2.6", "Sistema de freio / freio estacionário"),
-    g("2.7", "Barra de direção"),
-    g("2.8", "Kit ambiental: 1 par de botas de borracha, 4 cones flexíveis laranjas 75 cm (NBR 15071), 6 cones PVC pretos 50 cm, 1 pá antifaiscante cabo curto, 1 enxada antifaiscante cabo curto, 4 placas amarelas de isolamento (perigo, afaste-se), 1 bolsa grande p/ kit, 1 envelope (doc). Em caso de rompimento do lacre, solicitar checklist ao PCM"),
-    g("2.9", "Aterramento chassi tanque / tanque MVE", ["Chassi / tanque", "Tanque MVE"]),
-    ESCADA("2.10"), TRES_PONTOS("2.11"),
-    g("2.12", "Vazamento de combustível"),
-    EXTINTOR("2.13"), SINALIZACAO_RAD("2.14"),
-    g("2.15", "Sirene de ré"),
+    // Tacógrafo/APR/laudo/ART e CRLV/CIV/CIPP/ANTT/FISPQ (2.3 e 2.4 do papel) retirados em
+    // 18/12/2026. Numeração exibida refeita (2.3 em diante); ids originais mantidos.
+    nr("2.3", g("2.5", "Partida (ignição)")),
+    nr("2.4", g("2.6", "Sistema de freio / freio estacionário")),
+    nr("2.5", g("2.7", "Barra de direção")),
+    nr("2.6", g("2.8", "Kit ambiental: 1 par de botas de borracha, 4 cones flexíveis laranjas 75 cm (NBR 15071), 6 cones PVC pretos 50 cm, 1 pá antifaiscante cabo curto, 1 enxada antifaiscante cabo curto, 4 placas amarelas de isolamento (perigo, afaste-se), 1 bolsa grande p/ kit, 1 envelope (doc). Em caso de rompimento do lacre, solicitar checklist ao PCM")),
+    nr("2.7", g("2.9", "Aterramento chassi tanque / tanque MVE", ["Chassi / tanque", "Tanque MVE"])),
+    nr("2.8", ESCADA("2.10")), nr("2.9", TRES_PONTOS("2.11")),
+    nr("2.10", g("2.12", "Vazamento de combustível")),
+    nr("2.11", EXTINTOR("2.13")), nr("2.12", SINALIZACAO_RAD("2.14")),
+    nr("2.13", g("2.15", "Sirene de ré")),
   ),
   s("s3", "3. Obrigatórios para operação",
     g("3.1", "Propulsora / pistolas / calibrador / régua / tabela / cinto com duplo talabarte", ["Propulsora", "Bico p/ diesel", "Bico p/ graxa", "Bico p/ insumo", "Calibrador de pneu", "Régua p/ tanque", "Tabela", "Cinto c/ duplo talabarte"]),
@@ -145,14 +145,14 @@ const PIPA: SecaoChecklist[] = [
   PNEUS,
   s("s2", "2. Equipamento interditado",
     BARRAS("2.1"), CINTO("2.2"),
-    g("2.3", "Tacógrafo / cronotacógrafo / APR / laudo eletromecânico / ART", ["Tacógrafo", "Cronotacógrafo", "APR / laudo / ART"]),
-    g("2.4", "CRLV / CIV / CIPP / ANTT / FISPQ", ["CIV / CIPP", "CRLV / ANTT", "FISPQ"]),
-    g("2.5", "Partida (ignição)"),
-    g("2.6", "Sistema de freio / freio estacionário"),
-    g("2.7", "Barra de direção"),
-    ESCADA("2.8"), TRES_PONTOS("2.9"),
-    g("2.10", "Vazamento de combustível"),
-    SIRENE_BUZINA("2.11"), SINALIZACAO_RAD("2.12"), EXTINTOR("2.13"),
+    // Tacógrafo/APR/laudo/ART e CRLV/CIV/CIPP/ANTT/FISPQ (2.3 e 2.4 do papel) retirados em
+    // 18/12/2026. Numeração exibida refeita (2.3 em diante); ids originais mantidos.
+    nr("2.3", g("2.5", "Partida (ignição)")),
+    nr("2.4", g("2.6", "Sistema de freio / freio estacionário")),
+    nr("2.5", g("2.7", "Barra de direção")),
+    nr("2.6", ESCADA("2.8")), nr("2.7", TRES_PONTOS("2.9")),
+    nr("2.8", g("2.10", "Vazamento de combustível")),
+    nr("2.9", SIRENE_BUZINA("2.11")), nr("2.10", SINALIZACAO_RAD("2.12")), nr("2.11", EXTINTOR("2.13")),
   ),
   s("s3", "3. Obrigatórios para operação",
     g("3.1", "Escada de alumínio 08 degraus 2,70 x 4,50 m / gancho com ponta curvada / canhão LGE / maraca", ["Escada", "Gancho", "Canhão LGE", "Maraca"]),
@@ -186,16 +186,15 @@ const MULTIFUNCIONAL: SecaoChecklist[] = [
   PNEUS,
   s("s2", "2. Equipamento interditado",
     BARRAS("2.1"), CINTO("2.2"),
-    g("2.3", "Tacógrafo / cronotacógrafo / APR / laudo eletromecânico", ["Tacógrafo", "Cronotacógrafo", "APR / laudo"]),
-    // O papel repete "2.3"; na tela a numeração segue 2.4 em diante. Os ids continuam os
-    // originais (2.3b_…, 2.4, 2.5…) para não desalinhar as respostas já gravadas.
-    nr("2.4", g2("2.3b", "2.3", "CRLV / CIV / CIPP / ANTT / FISPQ", ["CIV / CIPP", "CRLV / ANTT", "FISPQ"])),
-    nr("2.5", g("2.4", "Partida (ignição)")),
-    nr("2.6", g("2.5", "Sistema de freio / freio estacionário")),
-    nr("2.7", g("2.6", "Barra de direção")),
-    nr("2.8", ESCADA("2.7")), nr("2.9", TRES_PONTOS("2.8")),
-    nr("2.10", g("2.9", "Vazamento de combustível")),
-    nr("2.11", SIRENE_BUZINA("2.10")), nr("2.12", SINALIZACAO_RAD("2.11")), nr("2.13", EXTINTOR("2.12")),
+    // Os dois "2.3" do papel (Tacógrafo/APR/laudo e CRLV/CIV/CIPP/ANTT/FISPQ) retirados em
+    // 18/12/2026. Numeração exibida refeita (2.3 em diante); ids originais mantidos (2.4, 2.5…)
+    // para não desalinhar as respostas já gravadas.
+    nr("2.3", g("2.4", "Partida (ignição)")),
+    nr("2.4", g("2.5", "Sistema de freio / freio estacionário")),
+    nr("2.5", g("2.6", "Barra de direção")),
+    nr("2.6", ESCADA("2.7")), nr("2.7", TRES_PONTOS("2.8")),
+    nr("2.8", g("2.9", "Vazamento de combustível")),
+    nr("2.9", SIRENE_BUZINA("2.10")), nr("2.10", SINALIZACAO_RAD("2.11")), nr("2.11", EXTINTOR("2.12")),
   ),
   s("s3", "3. Obrigatórios para operação", CINTAS("3.1")),
   s("s4", "4. Manutenção programada",
@@ -234,11 +233,11 @@ const MUNCK: SecaoChecklist[] = [
   PNEUS,
   s("s2", "2. Equipamento interditado",
     BARRAS("2.1"), CINTO("2.2"),
-    g("2.3", "Tacógrafo / cronotacógrafo", ["Tacógrafo", "Cronotacógrafo"]),
-    g("2.4", "CRLV / CIV / CIPP", ["CRLV", "CIV / CIPP"]),
-    g("2.5", "Partida (ignição)"),
-    g("2.6", "Sistema de freio / freio estacionário"),
-    g("2.7", "Barra de direção"),
+    // Tacógrafo/cronotacógrafo e CRLV/CIV/CIPP (2.3 e 2.4 do papel) retirados em 18/12/2026.
+    // Numeração exibida refeita (2.3 em diante); ids originais mantidos.
+    nr("2.3", g("2.5", "Partida (ignição)")),
+    nr("2.4", g("2.6", "Sistema de freio / freio estacionário")),
+    nr("2.5", g("2.7", "Barra de direção")),
   ),
   s("s3", "3. Obrigatórios para operação", CINTAS("3.1")),
   s("s4", "4. Manutenção programada",
