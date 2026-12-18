@@ -5,6 +5,7 @@ import { createClient } from "@/utils/supabase/client";
 import { useNativeCamera } from "../lib/nativeCamera";
 import { useToast } from "../ui/primitives/Toast";
 import { Camera, ImageIcon, Loader2, Save, KeyRound, Eye, EyeOff, Mail, Shield, Building2, WifiOff } from "lucide-react";
+import { FotoPerfil } from "../ui/primitives/FotoPerfil";
 
 // Perfil do usuário no app de campo — mesma fonte de dados da página /perfil do site
 // (profiles.full_name / profiles.avatar_url, bucket "avatars", auth.updateUser para senha).
@@ -247,11 +248,12 @@ export function PerfilScreen() {
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 flex flex-col items-center text-center">
         <div className="relative">
           <div className="h-28 w-28 rounded-full overflow-hidden bg-[color:var(--brand-solid)] flex items-center justify-center ring-4 ring-[color:var(--brand-soft)]">
-            {avatar ? (
-              <img src={avatar} alt="Foto de perfil" className="h-full w-full object-cover" />
-            ) : (
-              <span className="text-3xl font-black text-white">{iniciaisDe(nomeOriginal || profile?.email || "")}</span>
-            )}
+            <FotoPerfil
+              url={avatar}
+              alt="Foto de perfil"
+              className="h-full w-full object-cover"
+              fallback={<span className="text-3xl font-black text-white">{iniciaisDe(nomeOriginal || profile?.email || "")}</span>}
+            />
             {enviandoFoto && (
               <div className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center">
                 <Loader2 size={28} className="animate-spin text-white" />

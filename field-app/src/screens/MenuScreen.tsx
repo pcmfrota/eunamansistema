@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth-context";
 import { SyncStatusCard } from "../ui/primitives/SyncStatusCard";
 import { AparenciaSelector } from "../ui/primitives/ThemeControls";
 import { Fuel, Truck, Circle, ListChecks, Droplets, Clock, Globe, Gauge, Wrench, ClipboardCheck, Hammer, ChevronRight, LogOut } from "lucide-react";
+import { FotoPerfil } from "../ui/primitives/FotoPerfil";
 
 // 5 módulos de maior uso em campo — mesma prioridade da barra fixa (BottomNav.tsx).
 const MODULOS_PRIORITARIOS: { chave: string; nome: string; icone: typeof Circle; cor: string }[] = [
@@ -89,11 +90,7 @@ export function MenuScreen() {
           aria-label="Meu perfil"
           className="h-11 w-11 shrink-0 rounded-full overflow-hidden bg-[color:var(--brand-solid)] text-white text-sm font-black flex items-center justify-center shadow-sm active:scale-95 transition-transform"
         >
-          {profile?.avatar_url ? (
-            <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" />
-          ) : (
-            iniciais
-          )}
+          <FotoPerfil url={profile?.avatar_url} className="h-full w-full object-cover" fallback={iniciais} />
         </button>
         <button type="button" onClick={() => navigate("/perfil")} className="min-w-0 flex-1 text-left">
           <p className="text-[11px] font-semibold text-zinc-500 first-letter:uppercase truncate">{dataHoje}</p>
