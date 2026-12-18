@@ -188,6 +188,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.warn('[Auth] Erro ou Timeout na sincronização com o Supabase. Usando fallbacks locais:', err);
     }
 
+    // Sem o próprio perfil = resposta inválida (timeout, sem rede, ou token não renovado — o
+    // supabase-js cai para a chave anônima e o banco devolve 0 linhas SEM erro). Nesse caso NÃO
+    // substitui o que está guardado: antes isso virava "sem permissões" gravado no cache e o
+    // usuário perdia todos os módulos até a próxima sincronização boa.
+    if (!profileData && typeof window !== 'undefined') {
+      try {
+        const cacheProfile = localStorage.getItem(`eunaman_profile_${u.id}`);
+        if (cacheProfile) {
+          const p: Profile = JSON.parse(cacheProfile);
+          const perms: string[] = JSON.parse(localStorage.getItem(`eunaman_perms_${u.id}`) || '[]');
+          setProfile(p);
+          setPermissions(perms);
+          document.cookie = `x-user-role=${p.role}; path=/; max-age=300; SameSite=Lax;`;
+          document.cookie = `x-user-filial=${p.filial_id || 'MATRIZ'}; path=/; max-age=300; SameSite=Lax;`;
+          document.cookie = `x-user-permissions=${perms.join(',')}; path=/; max-age=300; SameSite=Lax;`;
+          setLoading(false);
+          return;
+        }
+      } catch (e) {
+        console.warn('[Auth] Erro ao ler cache após falha na sincronização:', e);
+      }
+    }
+
     try {
 
       // 3. Determinação da Role (tabela de perfis do banco -> app_metadata do token -> user_metadata -> fallback)
@@ -233,8 +256,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPermissions(finalPerms);
 
       if (typeof window !== 'undefined') {
-        localStorage.setItem(`eunaman_profile_${u.id}`, JSON.stringify(finalProfile));
-        localStorage.setItem(`eunaman_perms_${u.id}`, JSON.stringify(finalPerms));
+        // Só grava no cache o que veio do servidor de verdade (perfil provisório fica só em memória).
+        if (profileData) {
+          localStorage.setItem(`eunaman_profile_${u.id}`, JSON.stringify(finalProfile));
+          localStorage.setItem(`eunaman_perms_${u.id}`, JSON.stringify(finalPerms));
+        }
 
         // Sincroniza cookies para o middleware — validade curta (era 1h) para que um
         // bloqueio/retirada de permissão feito por um admin noutra máquina valha rápido

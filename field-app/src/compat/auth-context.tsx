@@ -215,7 +215,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (profileRes && !profileRes.error) profileData = profileRes.data;
       if (permRes && !permRes.error) userPerms = permRes.data || [];
-      consultaOk = !!profileRes && !profileRes.error && !!permRes && !permRes.error;
+      // O perfil do próprio usuário SEMPRE volta para quem está logado (RLS: auth.uid() = id).
+      // Se não voltou, a consulta foi feita sem login válido: com sinal fraco a renovação do
+      // token falha e o supabase-js manda a requisição como anônimo — o banco responde "0 linhas"
+      // SEM erro. Tratar isso como resposta válida gravava permissões vazias no cache e o app
+      // escondia todos os módulos (inclusive a OS em andamento) até a próxima sincronização boa.
+      consultaOk = !!profileRes && !profileRes.error && !!profileRes.data && !!permRes && !permRes.error;
     } catch (err) {
       console.warn("[Auth] Erro ou Timeout na sincronização com o Supabase. Usando fallbacks locais:", err);
     }
