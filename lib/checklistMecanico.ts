@@ -65,6 +65,10 @@ function g(num: string, grupo: string, campos: string[] = []): ItemChecklist[] {
 function g2(id: string, num: string, grupo: string, campos: string[] = []): ItemChecklist[] {
   return g(num, grupo, campos).map((it) => ({ ...it, id: it.id.replace(num, id) }));
 }
+/** Troca só o número exibido, mantendo o id já gravado nas respostas (renumerar sem perder dados). */
+function nr(num: string, itens: ItemChecklist[]): ItemChecklist[] {
+  return itens.map((it) => ({ ...it, num }));
+}
 
 const PNEUS: SecaoChecklist = {
   id: "s1",
@@ -183,13 +187,15 @@ const MULTIFUNCIONAL: SecaoChecklist[] = [
   s("s2", "2. Equipamento interditado",
     BARRAS("2.1"), CINTO("2.2"),
     g("2.3", "Tacógrafo / cronotacógrafo / APR / laudo eletromecânico", ["Tacógrafo", "Cronotacógrafo", "APR / laudo"]),
-    g2("2.3b", "2.3", "CRLV / CIV / CIPP / ANTT / FISPQ", ["CIV / CIPP", "CRLV / ANTT", "FISPQ"]),
-    g("2.4", "Partida (ignição)"),
-    g("2.5", "Sistema de freio / freio estacionário"),
-    g("2.6", "Barra de direção"),
-    ESCADA("2.7"), TRES_PONTOS("2.8"),
-    g("2.9", "Vazamento de combustível"),
-    SIRENE_BUZINA("2.10"), SINALIZACAO_RAD("2.11"), EXTINTOR("2.12"),
+    // O papel repete "2.3"; na tela a numeração segue 2.4 em diante. Os ids continuam os
+    // originais (2.3b_…, 2.4, 2.5…) para não desalinhar as respostas já gravadas.
+    nr("2.4", g2("2.3b", "2.3", "CRLV / CIV / CIPP / ANTT / FISPQ", ["CIV / CIPP", "CRLV / ANTT", "FISPQ"])),
+    nr("2.5", g("2.4", "Partida (ignição)")),
+    nr("2.6", g("2.5", "Sistema de freio / freio estacionário")),
+    nr("2.7", g("2.6", "Barra de direção")),
+    nr("2.8", ESCADA("2.7")), nr("2.9", TRES_PONTOS("2.8")),
+    nr("2.10", g("2.9", "Vazamento de combustível")),
+    nr("2.11", SIRENE_BUZINA("2.10")), nr("2.12", SINALIZACAO_RAD("2.11")), nr("2.13", EXTINTOR("2.12")),
   ),
   s("s3", "3. Obrigatórios para operação", CINTAS("3.1")),
   s("s4", "4. Manutenção programada",
