@@ -3,6 +3,8 @@
 import { Calendar, ChevronDown, RotateCcw } from "lucide-react";
 import type { FiltroOpcoes } from "@/app/actions/dashboard";
 import { CheckboxMultiSelect } from "@/components/checkbox-multi-select";
+import { useMemo } from "react";
+import { useCalendarioSuzano } from "@/lib/useCalendarioSuzano";
 
 export interface FiltrosValues {
   mes: number;
@@ -34,7 +36,26 @@ interface FiltrosProps {
   periodoLabel: string;
 }
 
+const NOMES_MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
 export function Filtros({ opcoes, valores, onChange, onReset, periodoLabel }: FiltrosProps) {
+  // Anos e meses saem do calendário Suzano (funciona offline); a lista do servidor entra junto
+  // para nunca sumir um ano que ele já oferecia.
+  const calendario = useCalendarioSuzano();
+  const anos = useMemo(
+    () => Array.from(new Set([...opcoes.anos.map(Number), ...calendario.map((p) => Number(p.ano))]))
+      .filter((a) => a > 0)
+      .sort((a, b) => a - b),
+    [opcoes.anos, calendario]
+  );
+  const meses = useMemo(() => {
+    const doAno = valores.ano > 0 ? calendario.filter((p) => Number(p.ano) === valores.ano) : [];
+    const numeros = doAno.length > 0
+      ? Array.from(new Set(doAno.map((p) => Number(p.mes)))).sort((a, b) => a - b)
+      : NOMES_MESES.map((_, i) => i + 1);
+    return numeros.map((m) => ({ value: String(m), label: NOMES_MESES[m - 1] ?? String(m) }));
+  }, [calendario, valores.ano]);
+
   return (
     <div
       className="rounded-3xl p-5 flex flex-col gap-5 w-full"
@@ -71,20 +92,20 @@ export function Filtros({ opcoes, valores, onChange, onReset, periodoLabel }: Fi
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
-        {/* Mês */}
-        <SelectFilter
-          value={valores.mes > 0 ? String(valores.mes) : ""}
-          onChange={(v) => onChange("mes", parseInt(v) || 0)}
-          options={opcoes.meses.map((m) => ({ value: String(m.value), label: m.label }))}
-          placeholder="Todos os Meses"
-        />
-
-        {/* Ano */}
+        {/* Ano primeiro: o mês lista só os períodos do ano escolhido */}
         <SelectFilter
           value={valores.ano > 0 ? String(valores.ano) : ""}
           onChange={(v) => onChange("ano", parseInt(v) || 0)}
-          options={opcoes.anos.map((a) => ({ value: String(a), label: String(a) }))}
+          options={anos.map((a) => ({ value: String(a), label: String(a) }))}
           placeholder="Todos os Anos"
+        />
+
+        {/* Mês (do ano selecionado) */}
+        <SelectFilter
+          value={valores.mes > 0 ? String(valores.mes) : ""}
+          onChange={(v) => onChange("mes", parseInt(v) || 0)}
+          options={meses}
+          placeholder="Todos os Meses"
         />
 
         <div className="h-8 w-[1px] bg-zinc-100 dark:bg-zinc-800 mx-1"></div>
