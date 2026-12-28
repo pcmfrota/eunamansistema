@@ -7,13 +7,24 @@ import { useOffline } from "@/components/offline-provider";
 import { PremiumLoader } from "@/components/premium-loader";
 import { Settings2 } from "lucide-react";
 
+/** Ano do período do calendário Suzano que contém hoje; sem período cadastrado, o ano civil. */
+function anoOperacionalHoje(calendario: any[]): number {
+  const d = new Date();
+  const hoje = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const periodo = calendario.find(
+    (c) => String(c.data_inicio).slice(0, 10) <= hoje && hoje <= String(c.data_fim).slice(0, 10)
+  );
+  return periodo ? Number(periodo.ano) : d.getFullYear();
+}
+
 export default function ProgramacaoPreventiva() {
   const { isOnline } = useOffline();
   const [loading, setLoading] = useState(true);
   const [progSemanais, setProgSemanais] = useState<any[]>([]);
   const [calendario, setCalendario] = useState<any[]>([]);
   const [equipamentos, setEquipamentos] = useState<any[]>([]);
-  const anoAtivo = new Date().getFullYear();
+  // Ano operacional: o do período Suzano que contém hoje (o RF'01/2027 começa em 29/12/2026).
+  const [anoAtivo, setAnoAtivo] = useState<number>(() => new Date().getFullYear());
 
   useEffect(() => {
     let active = true;
@@ -32,8 +43,9 @@ export default function ProgramacaoPreventiva() {
         const localCal = stores.calendario_suzano || [];
         const localEq = stores.equipamentos || [];
 
-        const filteredProg = localProg.filter(p => p.ano === anoAtivo);
-        const filteredCal = localCal.filter(c => c.ano === anoAtivo);
+        const ano = anoOperacionalHoje(localCal);
+        const filteredProg = localProg.filter(p => p.ano === ano);
+        const filteredCal = localCal.filter(c => c.ano === ano);
         const mappedEq = localEq.map((e: any) => ({
           id: e.id,
           placa: e.placa,
@@ -43,6 +55,7 @@ export default function ProgramacaoPreventiva() {
         }));
 
         if (active) {
+          setAnoAtivo(ano);
           setProgSemanais(filteredProg);
           setCalendario(filteredCal);
           setEquipamentos(mappedEq);
@@ -64,8 +77,9 @@ export default function ProgramacaoPreventiva() {
             const freshCal = freshStores.calendario_suzano || [];
             const freshEq = freshStores.equipamentos || [];
 
-            const freshFilteredProg = freshProg.filter(p => p.ano === anoAtivo);
-            const freshFilteredCal = freshCal.filter(c => c.ano === anoAtivo);
+            const freshAno = anoOperacionalHoje(freshCal);
+            const freshFilteredProg = freshProg.filter(p => p.ano === freshAno);
+            const freshFilteredCal = freshCal.filter(c => c.ano === freshAno);
             const freshMappedEq = freshEq.map((e: any) => ({
               id: e.id,
               placa: e.placa,
@@ -75,6 +89,7 @@ export default function ProgramacaoPreventiva() {
             }));
 
             if (active) {
+              setAnoAtivo(freshAno);
               setProgSemanais(freshFilteredProg);
               setCalendario(freshFilteredCal);
               setEquipamentos(freshMappedEq);
@@ -121,6 +136,7 @@ export default function ProgramacaoPreventiva() {
       </div>
 
       <ProgPrevClient
+        key={anoAtivo /* remonta (mês/semana ativos) se o ano operacional mudar após sincronizar */}
         progSemanais={progSemanais}
         calendario={calendario}
         equipamentos={equipamentos}

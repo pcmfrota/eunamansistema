@@ -65,6 +65,52 @@ function fmtBR(d: string | null | undefined): string {
 
 function toDate(s: string): Date { return new Date(s + "T12:00:00") }
 
+// ─── Período operacional (calendário Suzano a partir de 2027) ───────────────
+// Comparação por texto "AAAA-MM-DD": evita fuso e o Invalid Date de concatenar horário duas vezes.
+type PeriodoCal = { mes: number; ano: number; data_inicio: string; data_fim: string }
+
+function hojeLocalISO(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+
+function somarDias(dataISO: string, dias: number): string {
+  const d = toDate(dataISO)
+  d.setDate(d.getDate() + dias)
+  return d.toISOString().slice(0, 10)
+}
+
+/** Segunda-feira da semana que contém a data. */
+function segundaDaSemana(dataISO: string): string {
+  const dow = toDate(dataISO).getDay()
+  return somarDias(dataISO, -(dow === 0 ? 6 : dow - 1))
+}
+
+function periodoContem(c: { data_inicio: string; data_fim: string }, dataISO: string): boolean {
+  return String(c.data_inicio).slice(0, 10) <= dataISO && dataISO <= String(c.data_fim).slice(0, 10)
+}
+
+/**
+ * Mês operacional de uma semana. Os períodos Suzano começam no meio da semana, então uma
+ * semana pode tocar dois meses: fica no mês preferido (o que está aberto na tela) se a semana
+ * encostar nele; senão, no período que contém o início ou o fim da semana.
+ */
+function periodoDaSemana<T extends { mes: number; data_inicio: string; data_fim: string }>(
+  ini: string, fim: string, cal: T[], mesPreferido?: number | null
+): T | undefined {
+  const sobrepoe = (c: T) => String(c.data_inicio).slice(0, 10) <= fim && ini <= String(c.data_fim).slice(0, 10)
+  return (mesPreferido != null ? cal.find(c => c.mes === mesPreferido && sobrepoe(c)) : undefined)
+    ?? cal.find(c => periodoContem(c, ini))
+    ?? cal.find(c => periodoContem(c, fim))
+}
+
+/** Ordem cronológica de lançamentos (a semana ISO 53 de dezembro vem antes da semana 1). */
+function ordemCronologica(a: { data_inicio: string | null; semana_iso: number | null }, b: { data_inicio: string | null; semana_iso: number | null }): number {
+  const da = a.data_inicio ?? "", db = b.data_inicio ?? ""
+  if (da && db && da !== db) return da < db ? -1 : 1
+  return (a.semana_iso ?? 0) - (b.semana_iso ?? 0)
+}
+
 type WeekInfo = { semana_iso: number; data_inicio: string; data_fim: string; semana_numero: number }
 
 function getSemanasDoMes(
@@ -217,25 +263,21 @@ export default function ProgPrevClient({
     }
   }
 
-  // Mes operacional ativo (auto detecta pelo dia atual usando ISO_CALENDAR para a preventiva)
+  // Calendário dos meses da preventiva: 2026 segue o calendário ISO próprio (lançamentos já
+  // feitos nele); a partir de 2027 segue o calendário operacional Suzano (calendario_suzano).
+  const calEfetivo = useMemo<PeriodoCal[]>(
+    () => anoAtivo === 2026 ? ISO_CALENDAR_2026.map(c => ({ ...c, ano: 2026 })) : calendario,
+    [anoAtivo, calendario]
+  )
+
+  // Mes operacional ativo (auto detecta pelo dia atual)
   const [mesAtivo, setMesAtivo] = useState<number>(() => {
-    const now = new Date()
-    const targetCal = anoAtivo === 2026 ? ISO_CALENDAR_2026 : calendario
-    const cal = targetCal.find(c => {
-      const ini = toDate(c.data_inicio); const fim = toDate(c.data_fim + "T23:59:59")
-      return now >= ini && now <= fim
-    })
-    return cal?.mes ?? (now.getMonth() + 1)
+    const hoje = hojeLocalISO()
+    return calEfetivo.find(c => periodoContem(c, hoje))?.mes ?? (new Date().getMonth() + 1)
   })
 
-  const calMes = useMemo(() => {
-    if (anoAtivo === 2026) {
-      const isoMonth = ISO_CALENDAR_2026.find(c => c.mes === mesAtivo)
-      if (isoMonth) return { ...isoMonth, ano: anoAtivo }
-    }
-    return calendario.find(c => c.mes === mesAtivo)
-  }, [calendario, mesAtivo, anoAtivo])
-  
+  const calMes = useMemo(() => calEfetivo.find(c => c.mes === mesAtivo), [calEfetivo, mesAtivo])
+
   const semanasDoMes = useMemo(() => getSemanasDoMes(calMes, anoAtivo), [calMes, anoAtivo])
 
   // Semana ativa (ISO week)
@@ -246,8 +288,8 @@ export default function ProgPrevClient({
     if (semanaIsoAtiva) return semanaIsoAtiva
     const itensMes = progSemanais.filter(p => p.mes_numero === mesAtivo)
     if (itensMes.length > 0) {
-      const semanas = itensMes.map(p => p.semana_iso ?? 0).filter(Boolean).sort((a, b) => a - b)
-      if (semanas.length > 0) return semanas[0]
+      const primeiro = itensMes.filter(p => p.semana_iso).sort(ordemCronologica)[0]
+      if (primeiro?.semana_iso) return primeiro.semana_iso
     }
     return semanasDoMes[0]?.semana_iso ?? isoWeekClient(new Date().toISOString().slice(0, 10))
   }, [semanaIsoAtiva, progSemanais, mesAtivo, semanasDoMes])
@@ -281,7 +323,12 @@ export default function ProgPrevClient({
       const w = p.semana_iso ?? 0
       if (w > 0) { if (!weekMap.has(w)) weekMap.set(w, []); weekMap.get(w)!.push(p) }
     })
-    return Array.from(weekMap.entries()).sort(([a], [b]) => a - b).map(([w, rows], idx) => {
+    // Ordem cronológica: em janeiro a semana ISO 53 (fim de dezembro) vem antes da semana 1.
+    const inicioDaSemana = (w: number, rows: ProgSemanal[]) =>
+      semanasDoMes.find(s => s.semana_iso === w)?.data_inicio ?? rows.map(r => r.data_inicio ?? "").filter(Boolean).sort()[0] ?? ""
+    return Array.from(weekMap.entries())
+      .sort(([a, ra], [b, rb]) => { const ia = inicioDaSemana(a, ra), ib = inicioDaSemana(b, rb); return ia && ib && ia !== ib ? (ia < ib ? -1 : 1) : a - b })
+      .map(([w, rows], idx) => {
       const concl = rows.filter(r => r.status === "CONCLUÍDO").length
       const pct = Math.round(concl / rows.length * 100)
       const wi = semanasDoMes.find(s => s.semana_iso === w)
@@ -304,7 +351,7 @@ export default function ProgPrevClient({
   const provComputado = useMemo(() => {
     return progSemanais
       .filter(p => p.mes_numero === mesAtivo)
-      .sort((a, b) => (a.semana_iso ?? 0) - (b.semana_iso ?? 0))
+      .sort(ordemCronologica)
   }, [progSemanais, mesAtivo])
 
   // 4. Itens da semana ativa
@@ -362,7 +409,7 @@ export default function ProgPrevClient({
             mesAtivo={mesAtivo}
             anoAtivo={anoAtivo}
             equipamentos={equipamentos}
-            calendario={calendario}
+            calendario={calEfetivo}
             progSemanais={progSemanais}
             isVisitante={isVisitante}
           />
@@ -413,7 +460,7 @@ function TabProgSemanal({
   const handleExport = () => {
     const sorted = [...progSemanais].sort((a, b) => {
       if (a.ano !== b.ano) return a.ano - b.ano
-      return (a.semana_iso ?? 0) - (b.semana_iso ?? 0)
+      return ordemCronologica(a, b)
     })
 
     const linhas: any[] = []
@@ -503,15 +550,13 @@ function TabProgSemanal({
         }
 
         const novoInicioSemana = shiftDate(item.data_inicio) as string
-        const novoAno = toDate(novoInicioSemana).getFullYear()
         const novoSemanaIso = isoWeekClient(novoInicioSemana)
-        const novoFimSemana = sundayClient(novoSemanaIso, novoAno)
+        // Domingo direto da segunda (+6): sundayClient(53, ano) erra na semana 53 que vira o ano.
+        const novoFimSemana = somarDias(novoInicioSemana, 6)
 
-        const periodoCal = calendario.find(c => {
-          const ini = toDate(novoInicioSemana)
-          const s = toDate(c.data_inicio); const e = toDate(c.data_fim + "T23:59:59")
-          return ini >= s && ini <= e
-        })
+        const periodoCal = periodoDaSemana(novoInicioSemana, novoFimSemana, calendario, item.mes_numero)
+        // Ano operacional: o do período (RF'01/2027 começa em dez/2026); sem período, o ano civil.
+        const novoAno = periodoCal?.ano ?? toDate(novoInicioSemana).getFullYear()
         const novoMesNumero = periodoCal?.mes ?? item.mes_numero
         const novoSemanaNumero = getSemanasDoMes(periodoCal, novoAno)
           .find(w => w.semana_iso === novoSemanaIso)?.semana_numero ?? item.semana_numero
@@ -1280,28 +1325,32 @@ function ProgSemanalForm({
   const calcFromWeekNum = useCallback(() => {
     const w = parseInt(semanaIsoForm)
     if (isNaN(w) || w < 1 || w > 53) return
+    // Semanas do mês aberto primeiro: no RF'01/2027 a 1ª semana é a ISO 53 de 2026 (28/12 a 03/01),
+    // que mondayClient(53, 2027) jogaria para 2028.
+    const doMes = semanasDoMes.find(s => s.semana_iso === w)
+    if (doMes) {
+      setPeriodoIni(doMes.data_inicio)
+      setPeriodoFim(doMes.data_fim)
+      return
+    }
     setPeriodoIni(mondayClient(w, anoAtivo))
     setPeriodoFim(sundayClient(w, anoAtivo))
-  }, [semanaIsoForm, anoAtivo])
+  }, [semanaIsoForm, anoAtivo, semanasDoMes])
 
   // Auto-fill week number from start date
   const calcFromDate = useCallback((dateStr: string) => {
     if (!dateStr) return
     const w = isoWeekClient(dateStr)
     setSemanaIsoForm(String(w))
-    setPeriodoFim(sundayClient(w, anoAtivo))
-  }, [anoAtivo])
+    setPeriodoFim(somarDias(segundaDaSemana(dateStr), 6))
+  }, [])
 
-  // Determine mes_numero from the week's start date
+  // Mês operacional da semana (calendário ISO em 2026, Suzano a partir de 2027)
   const mesNumeroForWeek = useMemo(() => {
     if (!periodoIni) return mesAtivo
-    const iniDate = toDate(periodoIni)
-    const found = calendario.find(c => {
-      const s = toDate(c.data_inicio); const e = toDate(c.data_fim + "T23:59:59")
-      return iniDate >= s && iniDate <= e
-    })
-    return found?.mes ?? mesAtivo
-  }, [periodoIni, calendario, mesAtivo])
+    const fim = periodoFim || somarDias(periodoIni, 6)
+    return periodoDaSemana(periodoIni, fim, calendario, mesAtivo)?.mes ?? mesAtivo
+  }, [periodoIni, periodoFim, calendario, mesAtivo])
 
   const semNumeroForWeek = useMemo(() => {
     const wi = semanasDoMes.find(w => w.semana_iso === parseInt(semanaIsoForm))
