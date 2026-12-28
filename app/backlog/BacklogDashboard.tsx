@@ -12,7 +12,7 @@ import {
   Maximize2, FileDown, Loader2
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { mesAnoOperacional } from '@/lib/calendario-suzano'
+import { mesAnoOperacional, anosParaFiltro, mesesDoAno } from '@/lib/calendario-suzano'
 import { MultiSelect } from '@/components/MultiSelect'
 import { CheckboxMultiSelect } from '@/components/checkbox-multi-select'
 import { calcularTipoPedido, DETALHAMENTO_PEDIDO_SUGESTOES } from './classificacaoTecnica'
@@ -1201,7 +1201,7 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
                 className="w-full px-3 py-2 bg-zinc-50 dark:bg-[#1e2028] border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-black outline-none cursor-pointer"
               >
                 <option value="">Todos</option>
-                {filterOptions.anos.map(y => (
+                {anosParaFiltro(calendario, [...filterOptions.anos, filterAno]).map(y => (
                   <option key={y} value={y}>{y}</option>
                 ))}
               </select>
@@ -1216,7 +1216,7 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
                 className="w-full px-3 py-2 bg-zinc-50 dark:bg-[#1e2028] border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-black outline-none cursor-pointer"
               >
                 <option value="">Todos</option>
-                {MONTHS_PT.map(m => (
+                {mesesDoAno(calendario, filterAno).map(n => MONTHS_PT[n - 1]).map(m => (
                   <option key={m} value={m}>{m.toUpperCase()}</option>
                 ))}
               </select>

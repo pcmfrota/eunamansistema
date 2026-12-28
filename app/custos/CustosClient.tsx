@@ -149,9 +149,10 @@ export default function CustosClient({
     () => Array.from(new Set(custosDaArea.map((c) => c.placa))).filter((p): p is string => !!p).sort(),
     [custosDaArea]
   );
+  // Inclui o ano atual e o selecionado: o ano novo aparece no filtro antes do primeiro lançamento.
   const anosUnicos = useMemo(
-    () => Array.from(new Set(custosDaArea.map((c) => c.data?.slice(0, 4)))).filter((a): a is string => !!a).sort().reverse(),
-    [custosDaArea]
+    () => Array.from(new Set([...custosDaArea.map((c) => c.data?.slice(0, 4)), anoAtual, filterAno])).filter((a): a is string => !!a).sort().reverse(),
+    [custosDaArea, anoAtual, filterAno]
   );
 
   const filteredData = useMemo(() => {
@@ -1018,13 +1019,14 @@ export default function CustosClient({
           <option value="">Todas as Placas</option>
           {placasUnicas.map((p) => <option key={p} value={p}>{p}</option>)}
         </select>
-        <select value={filterMes} onChange={(e) => setFilterMes(e.target.value)} className="px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none">
-          <option value="">Todos os Meses</option>
-          {MESES.map((m, i) => <option key={m} value={String(i + 1).padStart(2, "0")}>{m}</option>)}
-        </select>
+        {/* Ano primeiro, depois o mês do ano escolhido */}
         <select value={filterAno} onChange={(e) => setFilterAno(e.target.value)} className="px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none">
           <option value="">Todos os Anos</option>
           {anosUnicos.map((a) => <option key={a} value={a}>{a}</option>)}
+        </select>
+        <select value={filterMes} onChange={(e) => setFilterMes(e.target.value)} className="px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none">
+          <option value="">Todos os Meses</option>
+          {MESES.map((m, i) => <option key={m} value={String(i + 1).padStart(2, "0")}>{m}</option>)}
         </select>
         <select value={filterTipo} onChange={(e) => setFilterTipo(e.target.value)} className="px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl outline-none">
           <option value="">{ehConsolidado ? "Todas as Áreas" : areaAtiva === "MANUTENCAO" ? "Todos os Tipos" : "Todas as Categorias"}</option>

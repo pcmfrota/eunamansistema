@@ -87,3 +87,36 @@ export function intervaloOperacional(dataISO: string, calendario: PeriodoSuzano[
   const nome = MONTHS_PT[m - 1] || ''
   return { inicio, fim, rotulo: `${nome.charAt(0).toUpperCase()}${nome.slice(1)}/${y}`, periodo: null }
 }
+
+/**
+ * Anos para filtros de dashboard: os do calendário Suzano somados aos extras (anos que
+ * aparecem nos dados, ano selecionado...). Assim o ano operacional novo (ex.: 2027) aparece
+ * mesmo antes de existir lançamento nele. Retorna texto, em ordem crescente.
+ */
+export function anosParaFiltro(
+  calendario: PeriodoSuzano[] | null | undefined,
+  extras: Array<string | number | null | undefined> = []
+): string[] {
+  const anos = new Set<number>()
+  for (const p of Array.isArray(calendario) ? calendario : []) {
+    const a = Number(p?.ano)
+    if (a > 0) anos.add(a)
+  }
+  for (const e of extras) {
+    const a = Number(e)
+    if (a > 0) anos.add(a)
+  }
+  return Array.from(anos).sort((a, b) => a - b).map(String)
+}
+
+/**
+ * Meses (1..12) do ano escolhido no filtro: os períodos cadastrados no calendário Suzano para
+ * aquele ano; sem ano escolhido ou sem calendário daquele ano, os 12 meses.
+ */
+export function mesesDoAno(calendario: PeriodoSuzano[] | null | undefined, ano: string | number | null | undefined): number[] {
+  const a = Number(ano)
+  const doAno = a > 0 && Array.isArray(calendario)
+    ? Array.from(new Set(calendario.filter((p) => Number(p?.ano) === a).map((p) => Number(p.mes)).filter((m) => m >= 1 && m <= 12)))
+    : []
+  return doAno.length > 0 ? doAno.sort((x, y) => x - y) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+}

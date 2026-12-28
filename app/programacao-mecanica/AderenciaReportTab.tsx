@@ -539,8 +539,8 @@ export default function AderenciaReportTab({ frota, execucoes }: Props) {
       {/* Filtros + exportação */}
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <SelectSimples value={String(mes)} onChange={v => setMes(Number(v))} options={mesOptions} />
           <SelectSimples value={String(ano)} onChange={v => setAno(Number(v))} options={anoOptions} />
+          <SelectSimples value={String(mes)} onChange={v => setMes(Number(v))} options={mesOptions} />
           <div className="h-8 w-px bg-zinc-200 dark:bg-zinc-800 mx-1" />
           <CheckboxMultiSelect values={filtroPlaca} onChange={setFiltroPlaca} options={placaOptions} placeholder="Todas as Placas" />
           <CheckboxMultiSelect values={filtroTipo} onChange={setFiltroTipo} options={tipoOptions} placeholder="Todos os Tipos" />
@@ -577,8 +577,8 @@ export default function AderenciaReportTab({ frota, execucoes }: Props) {
         {compararAtivo && (
           <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
             <span className="text-xs font-bold text-zinc-500 uppercase">Comparar com:</span>
-            <SelectSimples value={String(mesComparacao)} onChange={v => setMesComparacao(Number(v))} options={mesOptions} />
             <SelectSimples value={String(anoComparacao)} onChange={v => setAnoComparacao(Number(v))} options={anoOptions} />
+            <SelectSimples value={String(mesComparacao)} onChange={v => setMesComparacao(Number(v))} options={mesOptions} />
           </div>
         )}
       </div>

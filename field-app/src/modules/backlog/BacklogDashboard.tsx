@@ -18,7 +18,7 @@ import {
   Search, Filter, ChevronRight, ChevronLeft, ChevronDown, Edit3, Trash2, RefreshCw, Clock
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { mesAnoOperacional } from '@/lib/calendario-suzano'
+import { mesAnoOperacional, anosParaFiltro, mesesDoAno } from '@/lib/calendario-suzano'
 import { StatTile } from '../../ui/primitives/StatTile'
 import { Card } from '../../ui/primitives/ListRow'
 import { EmptyState } from '../../ui/primitives/EmptyState'
@@ -795,14 +795,14 @@ export default function BacklogDashboard({ items, placas, calendario = [], onEdi
               <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest block mb-1">Ano</span>
               <select value={filterAno} onChange={e => setFilterAno(e.target.value)} className={cn(selectCls, "w-full")}>
                 <option value="">Todos</option>
-                {filterOptions.anos.map(y => <option key={y} value={y}>{y}</option>)}
+                {anosParaFiltro(calendario, [...filterOptions.anos, filterAno]).map(y => <option key={y} value={y}>{y}</option>)}
               </select>
             </div>
             <div>
               <span className="text-[9px] font-black text-zinc-500 uppercase tracking-widest block mb-1">Mês</span>
               <select value={filterMes} onChange={e => setFilterMes(e.target.value)} className={cn(selectCls, "w-full")}>
                 <option value="">Todos</option>
-                {MONTHS_PT.map(m => <option key={m} value={m}>{m.toUpperCase()}</option>)}
+                {mesesDoAno(calendario, filterAno).map(n => MONTHS_PT[n - 1]).map(m => <option key={m} value={m}>{m.toUpperCase()}</option>)}
               </select>
             </div>
             <div className="col-span-2">

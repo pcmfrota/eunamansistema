@@ -18,7 +18,7 @@ import {
   LabelList
 } from "recharts";
 import { BarChart2, Clock, Users, TrendingUp, ClipboardList, Download, Loader2, AlertTriangle } from "lucide-react";
-import { findPeriodoSuzano, MONTHS_PT } from "@/lib/calendario-suzano";
+import { findPeriodoSuzano, MONTHS_PT, anosParaFiltro, mesesDoAno } from "@/lib/calendario-suzano";
 import { salvarOuCompartilharBlob } from "@/lib/pdf-share";
 import { isAtividadeProdutiva } from "./tiposAtividade";
 import type { FichaMaoObraItem, AtividadeJornada } from "./FichaPDFModal";
@@ -158,8 +158,9 @@ export default function MaoDeObraDashboard({ fichas = [], apontamentos = [], col
       const d = f.data_jornada || f.created_at?.split("T")[0];
       if (d) anos.add(d.split("-")[0]);
     });
-    return Array.from(anos).sort();
-  }, [fichas]);
+    // Soma os anos do calendário Suzano e o selecionado (o ano novo aparece antes de ter ficha).
+    return anosParaFiltro(calendario, [...Array.from(anos), filterAno]);
+  }, [fichas, calendario, filterAno]);
 
   const colaboradorOptions = useMemo(
     () => Array.from(new Set((fichas || []).map(f => f.mecanico_nome).filter(Boolean))).sort(),
@@ -531,16 +532,7 @@ export default function MaoDeObraDashboard({ fichas = [], apontamentos = [], col
     <div className="space-y-6">
       {/* Filtros */}
       <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center gap-3">
-        <select
-          value={filterMes}
-          onChange={e => setFilterMes(e.target.value)}
-          disabled={periodoPersonalizadoAtivo}
-          className={`${selectCls} disabled:opacity-40 disabled:cursor-not-allowed`}
-        >
-          {MONTHS_PT.map(m => (
-            <option key={m} value={m}>{m.charAt(0).toUpperCase() + m.slice(1)}</option>
-          ))}
-        </select>
+        {/* Ano primeiro; o mês lista os períodos do ano escolhido */}
         <select
           value={filterAno}
           onChange={e => setFilterAno(e.target.value)}
@@ -549,6 +541,16 @@ export default function MaoDeObraDashboard({ fichas = [], apontamentos = [], col
         >
           {anoOptions.map(a => (
             <option key={a} value={a}>{a}</option>
+          ))}
+        </select>
+        <select
+          value={filterMes}
+          onChange={e => setFilterMes(e.target.value)}
+          disabled={periodoPersonalizadoAtivo}
+          className={`${selectCls} disabled:opacity-40 disabled:cursor-not-allowed`}
+        >
+          {mesesDoAno(calendario, filterAno).map(n => MONTHS_PT[n - 1]).map(m => (
+            <option key={m} value={m}>{m.charAt(0).toUpperCase() + m.slice(1)}</option>
           ))}
         </select>
         <CheckboxMultiSelect

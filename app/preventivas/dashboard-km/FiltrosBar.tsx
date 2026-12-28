@@ -167,10 +167,11 @@ export default function FiltrosBar({ filtros, atualizar, limpar, placasDisponive
       </div>
 
       {!modoAnual && <div className="flex flex-wrap items-center gap-2">
-        <CheckboxMultiSelect values={mesesMarcados} onChange={v => aplicarMesAno(v, anosMarcados)} selecionarTodos
-          options={MESES_NOME.map((n, i) => ({ value: String(i + 1).padStart(2, '0'), label: n }))} placeholder="Mês" />
+        {/* Ano primeiro, depois o mês */}
         <CheckboxMultiSelect values={anosMarcados} onChange={v => aplicarMesAno(mesesMarcados, v)} selecionarTodos
           options={anos.map(a => ({ value: a, label: a }))} placeholder="Ano" />
+        <CheckboxMultiSelect values={mesesMarcados} onChange={v => aplicarMesAno(v, anosMarcados)} selecionarTodos
+          options={MESES_NOME.map((n, i) => ({ value: String(i + 1).padStart(2, '0'), label: n }))} placeholder="Mês" />
         <label className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-500 uppercase">
           Meses Suzano
           <select className={selectCls(valorRf !== '')} value={valorRf} onChange={e => escolherRf(e.target.value)} disabled={!rfs.length}>

@@ -18,6 +18,7 @@ const LINE_COLORS = [
 
 // Meses para eixo X dos gráficos de linha (mesma ordem do calendário Suzano)
 const MESES_PT = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+const MESES_NOME_COMPLETO = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 
 type OS = {
   id: string;
@@ -134,6 +135,20 @@ export default function OSDashboard({ ordens: initialOrdens }: { ordens: OS[] })
     const [mes, ano] = periodoKey.split("-").map(Number);
     return periodos.find(p => p.mes === mes && p.ano === ano) ?? periodoAtual;
   }, [periodoKey, periodos, periodoAtual]);
+
+  // Filtro em dois passos: Ano primeiro, depois o mês (período Suzano) daquele ano.
+  const anoFiltro = periodoSelecionado?.ano ?? null;
+  const anosFiltro = useMemo(() => Array.from(new Set(periodos.map(p => p.ano))).sort((a, b) => a - b), [periodos]);
+  const periodosDoAno = useMemo(
+    () => periodos.filter(p => p.ano === anoFiltro).sort((a, b) => a.mes - b.mes),
+    [periodos, anoFiltro]
+  );
+  const trocarAnoFiltro = (ano: number) => {
+    const doAno = periodos.filter(p => p.ano === ano).sort((a, b) => a.mes - b.mes);
+    // Mantém o mesmo mês no ano novo quando existir; senão, o primeiro período do ano.
+    const alvo = doAno.find(p => p.mes === periodoSelecionado?.mes) ?? doAno[0];
+    if (alvo) setPeriodoKey(`${alvo.mes}-${alvo.ano}`);
+  };
 
   // Filtros adicionais (placa, classe)
   const [filtroPlaca, setFiltroPlaca] = useState("Todas");
@@ -423,20 +438,36 @@ export default function OSDashboard({ ordens: initialOrdens }: { ordens: OS[] })
 
       {/* ── Barra de filtros ── */}
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#12141c] p-4 shadow-sm">
-        {/* Período Suzano */}
+        {/* Ano (primeiro) */}
+        <div className="flex flex-col gap-1 min-w-[100px]">
+          <label className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">Ano</label>
+          {isPending && !periodos.length ? (
+            <div className="px-3 py-2 text-xs text-zinc-500 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#1e2028]">Carregando...</div>
+          ) : (
+            <select
+              value={anoFiltro ?? ""}
+              onChange={e => trocarAnoFiltro(Number(e.target.value))}
+              className="px-3 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#1e2028] text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-500 cursor-pointer font-bold"
+            >
+              {anosFiltro.map(a => <option key={a} value={a}>{a}</option>)}
+            </select>
+          )}
+        </div>
+
+        {/* Mês operacional Suzano do ano escolhido */}
         <div className="flex flex-col gap-1 min-w-[160px]">
-          <label className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">Período Operacional Suzano</label>
+          <label className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">Mês Operacional Suzano</label>
           {isPending && !periodos.length ? (
             <div className="px-3 py-2 text-xs text-zinc-500 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#1e2028]">Carregando períodos...</div>
           ) : (
             <select
-              value={periodoKey}
+              value={periodoSelecionado ? `${periodoSelecionado.mes}-${periodoSelecionado.ano}` : periodoKey}
               onChange={e => setPeriodoKey(e.target.value)}
               className="px-3 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#1e2028] text-zinc-800 dark:text-zinc-200 outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-500 cursor-pointer font-bold"
             >
-              {periodos.map(p => (
+              {periodosDoAno.map(p => (
                 <option key={`${p.mes}-${p.ano}`} value={`${p.mes}-${p.ano}`}>
-                  {p.label} ({p.data_inicio} → {p.data_fim})
+                  {MESES_NOME_COMPLETO[p.mes - 1] ?? p.label} ({p.data_inicio.split("-").reverse().join("/")} → {p.data_fim.split("-").reverse().join("/")})
                 </option>
               ))}
             </select>

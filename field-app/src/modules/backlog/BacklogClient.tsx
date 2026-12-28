@@ -33,7 +33,7 @@ import BacklogCampo from './BacklogCampo';
 import { PremiumLoader } from '@/components/premium-loader';
 import { useOffline } from '@/components/offline-provider';
 import { localDb } from '@/lib/offline-db';
-import { mesAnoOperacional } from '@/lib/calendario-suzano';
+import { mesAnoOperacional, anosParaFiltro, mesesDoAno } from '@/lib/calendario-suzano';
 import { Card } from '../../ui/primitives/ListRow';
 import { SegmentedTabs } from '../../ui/primitives/SegmentedTabs';
 import { BottomSheet } from '../../ui/primitives/BottomSheet';
@@ -427,8 +427,9 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
         years.add(String(i.ano));
       }
     });
-    return Array.from(years).sort();
-  }, [items, calendario]);
+    // Soma os anos do calendário Suzano e o selecionado (o ano novo aparece antes de ter lançamento).
+    return anosParaFiltro(calendario, [...Array.from(years), filterAno]);
+  }, [items, calendario, filterAno]);
 
   const filteredItems = React.useMemo(() => {
     const placasMap = new Map(localPlacas.map(p => [p.placa, p]));
@@ -678,17 +679,17 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelCls}>Mês</label>
-              <select value={filterMes} onChange={e => setFilterMes(e.target.value)} className={selectCls}>
-                <option value="">Todos</option>
-                {MESES.map(m => <option key={m} value={m}>{m.toUpperCase()}</option>)}
-              </select>
-            </div>
-            <div>
               <label className={labelCls}>Ano</label>
               <select value={filterAno} onChange={e => setFilterAno(e.target.value)} className={selectCls}>
                 <option value="">Todos</option>
                 {anoOptions.map(y => <option key={y} value={y}>{y}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Mês</label>
+              <select value={filterMes} onChange={e => setFilterMes(e.target.value)} className={selectCls}>
+                <option value="">Todos</option>
+                {mesesDoAno(calendario, filterAno).map(n => MESES[n - 1]).map(m => <option key={m} value={m}>{m.toUpperCase()}</option>)}
               </select>
             </div>
           </div>

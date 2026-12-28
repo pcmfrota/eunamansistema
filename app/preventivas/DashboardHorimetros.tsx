@@ -247,12 +247,20 @@ export default function DashboardHorimetros({ data, unit = 'h', warnThreshold = 
 
   const mesOptions = useMemo(() => {
     const seen = new Set<string>()
-    const meses = data.map(p => periodoDaData(p.data_atualizacao, calendario)).filter(Boolean) as { label: string; sort: string }[]
+    const meses = data.map(p => periodoDaData(p.data_atualizacao, calendario)).filter(Boolean) as { label: string; sort: string; ano: string }[]
     return meses
+      // Com ano escolhido, lista só os períodos daquele(s) ano(s).
+      .filter(m => anoFilter.length === 0 || anoFilter.includes(m.ano))
       .filter(m => { if (seen.has(m.label)) return false; seen.add(m.label); return true })
       .sort((a, b) => b.sort.localeCompare(a.sort))
       .map(m => m.label)
-  }, [data, calendario])
+  }, [data, calendario, anoFilter])
+
+  // Ao trocar o ano, descarta períodos marcados que não pertencem mais aos anos escolhidos.
+  const trocarAnoFilter = (anos: string[]) => {
+    setAnoFilter(anos)
+    if (anos.length > 0) setMesFilter(prev => prev.filter(rf => anos.some(a => rf.endsWith('/' + a))))
+  }
 
   // Apply filters
   const filtered = useMemo(() => {
@@ -328,8 +336,8 @@ export default function DashboardHorimetros({ data, unit = 'h', warnThreshold = 
           </span>
           <CheckboxMultiSelect values={tipoFilter} onChange={setTipoFilter} options={tipoOptions.map(t => ({ value: t, label: t }))} placeholder="Tipo" />
           <CheckboxMultiSelect values={placaFilter} onChange={setPlacaFilter} options={placaOptions.map(p => ({ value: p, label: p }))} placeholder="Placa" />
+          <CheckboxMultiSelect values={anoFilter} onChange={trocarAnoFilter} options={anoOptions.map(a => ({ value: a, label: a }))} placeholder="Todos os Anos" />
           <CheckboxMultiSelect values={mesFilter} onChange={setMesFilter} options={mesOptions.map(m => ({ value: m, label: m }))} placeholder="Todos os Períodos (RF)" />
-          <CheckboxMultiSelect values={anoFilter} onChange={setAnoFilter} options={anoOptions.map(a => ({ value: a, label: a }))} placeholder="Todos os Anos" />
           {hasActiveFilter && (
             <button onClick={() => { setTipoFilter([]); setPlacaFilter([]); setMesFilter([]); setAnoFilter([]) }}
               className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-red-900/30 border border-red-800/50 text-red-400 text-xs font-semibold hover:bg-red-900/50 transition-colors">

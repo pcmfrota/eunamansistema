@@ -42,7 +42,7 @@ import OSFichaModal, { type OSFichaData } from '@/app/os/OSFicha';
 import { PremiumLoader } from '@/components/premium-loader';
 import { useOffline } from '@/components/offline-provider';
 import { localDb } from '@/lib/offline-db';
-import { mesAnoOperacional } from '@/lib/calendario-suzano';
+import { mesAnoOperacional, anosParaFiltro, mesesDoAno, MONTHS_PT } from '@/lib/calendario-suzano';
 
 type Placa = { 
   id: string; 
@@ -610,8 +610,9 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
         years.add(String(i.ano));
       }
     });
-    return Array.from(years).sort();
-  }, [items, calendario]);
+    // Soma os anos do calendário Suzano e o selecionado (o ano novo aparece antes de ter lançamento).
+    return anosParaFiltro(calendario, [...Array.from(years), filterAno]);
+  }, [items, calendario, filterAno]);
 
   const filteredItems = React.useMemo(() => {
     const placasMap = new Map(localPlacas.map(p => [p.placa, p]));
@@ -988,24 +989,7 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
                 className="w-full [&>button]:w-full [&>button]:max-w-none [&>button]:rounded-2xl [&>button]:py-3 [&>button]:text-xs [&>button]:tracking-widest"
               />
 
-              {/* Mês filter */}
-              <select
-                value={filterMes}
-                onChange={e => setFilterMes(e.target.value)}
-                className={cn(
-                  "px-4 py-3 rounded-2xl text-xs font-black uppercase tracking-widest border outline-none transition-all shadow-sm cursor-pointer appearance-none w-full",
-                  filterMes
-                    ? "bg-indigo-600 text-white border-indigo-500"
-                    : "bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800"
-                )}
-              >
-                <option value="">📅 TODOS OS MESES</option>
-                {['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'].map(m => (
-                  <option key={m} value={m}>{m.toUpperCase()}</option>
-                ))}
-              </select>
-
-              {/* Ano filter */}
+              {/* Ano filter (primeiro) */}
               <select
                 value={filterAno}
                 onChange={e => setFilterAno(e.target.value)}
@@ -1019,6 +1003,23 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
                 <option value="">📅 TODOS OS ANOS</option>
                 {anoOptions.map(y => (
                   <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+
+              {/* Mês filter (meses do ano escolhido) */}
+              <select
+                value={filterMes}
+                onChange={e => setFilterMes(e.target.value)}
+                className={cn(
+                  "px-4 py-3 rounded-2xl text-xs font-black uppercase tracking-widest border outline-none transition-all shadow-sm cursor-pointer appearance-none w-full",
+                  filterMes
+                    ? "bg-indigo-600 text-white border-indigo-500"
+                    : "bg-white dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800"
+                )}
+              >
+                <option value="">📅 TODOS OS MESES</option>
+                {mesesDoAno(calendario, filterAno).map(n => MONTHS_PT[n - 1]).map(m => (
+                  <option key={m} value={m}>{m.toUpperCase()}</option>
                 ))}
               </select>
 
