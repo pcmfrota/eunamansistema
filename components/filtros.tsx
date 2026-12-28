@@ -39,15 +39,15 @@ interface FiltrosProps {
 const NOMES_MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
 export function Filtros({ opcoes, valores, onChange, onReset, periodoLabel }: FiltrosProps) {
-  // Anos e meses saem do calendário Suzano (funciona offline); a lista do servidor entra junto
-  // para nunca sumir um ano que ele já oferecia.
+  // Anos e meses saem SÓ do calendário Suzano cadastrado (funciona offline). A lista do servidor
+  // (opcoes.anos) não entra: ela é fixa no código (2024, 2025, 2026) e mostrava anos sem calendário.
+  // Enquanto o calendário local ainda não carregou, mostra só o ano já selecionado.
   const calendario = useCalendarioSuzano();
-  const anos = useMemo(
-    () => Array.from(new Set([...opcoes.anos.map(Number), ...calendario.map((p) => Number(p.ano))]))
-      .filter((a) => a > 0)
-      .sort((a, b) => a - b),
-    [opcoes.anos, calendario]
-  );
+  const anos = useMemo(() => {
+    const doCalendario = calendario.map((p) => Number(p.ano));
+    const base = doCalendario.length > 0 ? doCalendario : [valores.ano];
+    return Array.from(new Set(base)).filter((a) => a > 0).sort((a, b) => a - b);
+  }, [calendario, valores.ano]);
   const meses = useMemo(() => {
     const doAno = valores.ano > 0 ? calendario.filter((p) => Number(p.ano) === valores.ano) : [];
     const numeros = doAno.length > 0
