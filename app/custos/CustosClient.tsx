@@ -23,6 +23,8 @@ import FornecedorModal from "./FornecedorModal";
 import ImportExportModal from "./ImportExportModal";
 import { gerarPDFCustos, imprimirRelatorioCustos, gerarPDFApresentacaoCustos } from "./CustosPDF";
 import { AREAS, AREA_LABEL, CATEGORIAS_POR_AREA } from "./config";
+import { anosParaFiltro } from "@/lib/calendario-suzano";
+import { useCalendarioSuzano } from "@/lib/useCalendarioSuzano";
 
 // Rótulo de exibição pro seletor de área — inclui "TODAS", que é só um valor de UI (visão
 // consolidada) e nunca existe de verdade em custos.area no banco.
@@ -149,10 +151,11 @@ export default function CustosClient({
     () => Array.from(new Set(custosDaArea.map((c) => c.placa))).filter((p): p is string => !!p).sort(),
     [custosDaArea]
   );
-  // Inclui o ano atual e o selecionado: o ano novo aparece no filtro antes do primeiro lançamento.
+  // Só os anos com calendário Suzano cadastrado (dados/ano atual só enquanto o calendário não carrega).
+  const calendarioSuzano = useCalendarioSuzano();
   const anosUnicos = useMemo(
-    () => Array.from(new Set([...custosDaArea.map((c) => c.data?.slice(0, 4)), anoAtual, filterAno])).filter((a): a is string => !!a).sort().reverse(),
-    [custosDaArea, anoAtual, filterAno]
+    () => anosParaFiltro(calendarioSuzano, [...custosDaArea.map((c) => c.data?.slice(0, 4)), anoAtual, filterAno]).reverse(),
+    [calendarioSuzano, custosDaArea, anoAtual, filterAno]
   );
 
   const filteredData = useMemo(() => {

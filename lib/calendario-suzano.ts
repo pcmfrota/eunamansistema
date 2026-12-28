@@ -89,24 +89,18 @@ export function intervaloOperacional(dataISO: string, calendario: PeriodoSuzano[
 }
 
 /**
- * Anos para filtros de dashboard: os do calendário Suzano somados aos extras (anos que
- * aparecem nos dados, ano selecionado...). Assim o ano operacional novo (ex.: 2027) aparece
- * mesmo antes de existir lançamento nele. Retorna texto, em ordem crescente.
+ * Anos para filtros de dashboard: SÓ os anos que têm calendário Suzano cadastrado (o ano
+ * operacional novo aparece assim que o calendário dele é cadastrado, mesmo sem lançamento).
+ * Os extras (anos dos dados, ano selecionado) só entram enquanto o calendário ainda não
+ * carregou/está vazio, para o filtro não ficar sem opção. Retorna texto, em ordem crescente.
  */
 export function anosParaFiltro(
   calendario: PeriodoSuzano[] | null | undefined,
   extras: Array<string | number | null | undefined> = []
 ): string[] {
-  const anos = new Set<number>()
-  for (const p of Array.isArray(calendario) ? calendario : []) {
-    const a = Number(p?.ano)
-    if (a > 0) anos.add(a)
-  }
-  for (const e of extras) {
-    const a = Number(e)
-    if (a > 0) anos.add(a)
-  }
-  return Array.from(anos).sort((a, b) => a - b).map(String)
+  const doCalendario = (Array.isArray(calendario) ? calendario : []).map((p) => Number(p?.ano)).filter((a) => a > 0)
+  const base = doCalendario.length > 0 ? doCalendario : extras.map((e) => Number(e)).filter((a) => a > 0)
+  return Array.from(new Set(base)).sort((a, b) => a - b).map(String)
 }
 
 /**

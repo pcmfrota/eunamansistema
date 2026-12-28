@@ -11,6 +11,8 @@ import {
 } from "recharts";
 import { cn } from "@/lib/utils";
 import { CheckboxMultiSelect } from "@/components/checkbox-multi-select";
+import { anosParaFiltro } from "@/lib/calendario-suzano";
+import { useCalendarioSuzano } from "@/lib/useCalendarioSuzano";
 import { baixarOuCompartilharPdf } from "@/lib/pdf-share";
 import {
   CICLO_DIAS,
@@ -306,15 +308,15 @@ export default function AderenciaReportTab({ frota, execucoes }: Props) {
   }, [execucoes]);
 
   const mesOptions = useMemo(() => MESES_NOME.map((nome, idx) => ({ value: String(idx + 1), label: nome })), []);
+  // Só os anos com calendário Suzano cadastrado (atual/dados só enquanto o calendário não carrega).
+  const calendarioSuzano = useCalendarioSuzano();
   const anosDisponiveis = useMemo(() => {
-    const anoAtual = agora.getFullYear();
-    const anos = new Set<number>();
-    for (let a = anoAtual - 3; a <= anoAtual + 1; a++) anos.add(a);
+    const extras: number[] = [agora.getFullYear(), ano, anoComparacao];
     for (const e of execucoes) {
-      if (e.data_programada) anos.add(Number(e.data_programada.slice(0, 4)));
+      if (e.data_programada) extras.push(Number(e.data_programada.slice(0, 4)));
     }
-    return Array.from(anos).sort((a, b) => b - a);
-  }, [execucoes, agora]);
+    return anosParaFiltro(calendarioSuzano, extras).map(Number).sort((a, b) => b - a);
+  }, [calendarioSuzano, execucoes, agora, ano, anoComparacao]);
   const anoOptions = useMemo(() => anosDisponiveis.map(a => ({ value: String(a), label: String(a) })), [anosDisponiveis]);
 
   const tiposFiltrados = (filtroTipo.length > 0 ? filtroTipo : TIPOS) as TipoProgramacao[];

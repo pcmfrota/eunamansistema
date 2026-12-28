@@ -427,7 +427,7 @@ export default function BacklogClient({ placas, colaboradores, calendario = [] }
         years.add(String(i.ano));
       }
     });
-    // Soma os anos do calendário Suzano e o selecionado (o ano novo aparece antes de ter lançamento).
+    // Só os anos com calendário Suzano cadastrado (dados/selecionado só enquanto o calendário não carrega).
     return anosParaFiltro(calendario, [...Array.from(years), filterAno]);
   }, [items, calendario, filterAno]);
 

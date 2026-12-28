@@ -158,7 +158,7 @@ export default function MaoDeObraDashboard({ fichas = [], apontamentos = [], col
       const d = f.data_jornada || f.created_at?.split("T")[0];
       if (d) anos.add(d.split("-")[0]);
     });
-    // Soma os anos do calendário Suzano e o selecionado (o ano novo aparece antes de ter ficha).
+    // Só os anos com calendário Suzano cadastrado (fichas/selecionado só enquanto o calendário não carrega).
     return anosParaFiltro(calendario, [...Array.from(anos), filterAno]);
   }, [fichas, calendario, filterAno]);
 

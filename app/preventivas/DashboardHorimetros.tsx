@@ -2,7 +2,7 @@
 import { useState, useMemo } from 'react'
 import { X, Filter, TrendingUp, TrendingDown } from 'lucide-react'
 import { CheckboxMultiSelect } from '@/components/checkbox-multi-select'
-import { findPeriodoSuzano, rotuloRF, type PeriodoSuzano } from '@/lib/calendario-suzano'
+import { findPeriodoSuzano, rotuloRF, anosParaFiltro, type PeriodoSuzano } from '@/lib/calendario-suzano'
 import { useCalendarioSuzano } from '@/lib/useCalendarioSuzano'
 
 const MESES_CURTOS = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ']
@@ -242,7 +242,8 @@ export default function DashboardHorimetros({ data, unit = 'h', warnThreshold = 
 
   const anoOptions = useMemo(() => {
     const anos = Array.from(new Set(data.map(p => periodoDaData(p.data_atualizacao, calendario)?.ano).filter(Boolean))) as string[]
-    return anos.sort().reverse()
+    // Só os anos com calendário Suzano cadastrado (os dos dados só enquanto o calendário não carrega).
+    return anosParaFiltro(calendario, anos).reverse()
   }, [data, calendario])
 
   const mesOptions = useMemo(() => {

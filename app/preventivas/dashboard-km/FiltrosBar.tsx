@@ -6,6 +6,8 @@ import { CheckboxMultiSelect } from '@/components/checkbox-multi-select'
 import { fimDoMes, periodoDoAtalho, periodoDosMeses, fmtData } from '@/lib/horimetro-km-calc'
 import { hojeLocal, type FiltrosDashboard, type FiltroFrota } from './useFiltrosUrl'
 import type { PeriodoSuzano } from './buscarDados'
+import { anosParaFiltro } from '@/lib/calendario-suzano'
+import { useCalendarioSuzano } from '@/lib/useCalendarioSuzano'
 
 type Props = {
   filtros: FiltrosDashboard
@@ -111,8 +113,9 @@ const selectCls = (ativo: boolean) => `px-2 py-1.5 text-xs font-semibold rounded
 export default function FiltrosBar({ filtros, atualizar, limpar, placasDisponiveis, tiposDisponiveis, rfs, onExportar, podeExportar, modoAnual = false, extra }: Props) {
   const hoje = hojeLocal()
   const anoAtual = +hoje.slice(0, 4)
-  // Anos disponíveis: o atual e os 2 anteriores.
-  const anos = [anoAtual, anoAtual - 1, anoAtual - 2].map(String)
+  // Anos disponíveis: só os que têm calendário Suzano cadastrado (o atual enquanto não carrega).
+  const calendarioSuzano = useCalendarioSuzano()
+  const anos = anosParaFiltro(calendarioSuzano, [anoAtual]).reverse()
   // Meses do período escolhido (aaaa-mm). Mês e ano são escolhidos separados: o período é a
   // combinação deles (ex.: Setembro + Novembro de 2026 → set/26 e nov/26).
   const mesesDoFiltro = useMemo(() => {
