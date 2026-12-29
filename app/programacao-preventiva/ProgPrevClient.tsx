@@ -178,12 +178,13 @@ const StatusBadge = ({ status }: { status: string }) => {
 }
 
 // ─── TABS ───────────────────────────────────────────────────────────────────
-type Tab = "prog-semanal" | "planejamento" | "semanais" | "provisionamento"
+type Tab = "prog-semanal" | "planejamento" | "semanais" | "provisionamento" | "resumo"
 const TABS: { id: Tab; label: string }[] = [
   { id: "prog-semanal",    label: "📅 Programação Semanal" },
   { id: "planejamento",    label: "📊 Planejamento Mensal" },
   { id: "semanais",        label: "📈 Metas Semanais" },
   { id: "provisionamento", label: "🔧 Provisionamento" },
+  { id: "resumo",          label: "🗓️ Resumo Anual" },
 ]
 
 const ISO_CALENDAR_2026 = [
@@ -205,12 +206,14 @@ const ISO_CALENDAR_2026 = [
 // MAIN COMPONENT
 // ════════════════════════════════════════════════════════════════════════
 export default function ProgPrevClient({
-  progSemanais, calendario, equipamentos, anoAtivo
+  progSemanais, calendario, equipamentos, anoAtivo, anosDisponiveis = [], onAnoChange
 }: {
   progSemanais: ProgSemanal[]
   calendario: { mes: number; ano: number; data_inicio: string; data_fim: string }[]
   equipamentos: { id: string; placa: string; categoria?: string; tipo?: string; modulo?: string }[]
   anoAtivo: number
+  anosDisponiveis?: number[]
+  onAnoChange?: (ano: number) => void
 }) {
   const { profile } = useAuth()
   const { isOnline } = useOffline()
@@ -273,7 +276,14 @@ export default function ProgPrevClient({
   // Mes operacional ativo (auto detecta pelo dia atual)
   const [mesAtivo, setMesAtivo] = useState<number>(() => {
     const hoje = hojeLocalISO()
-    return calEfetivo.find(c => periodoContem(c, hoje))?.mes ?? (new Date().getMonth() + 1)
+    const doHoje = calEfetivo.find(c => periodoContem(c, hoje))?.mes
+    if (doHoje) return doHoje
+    // Outro ano escolhido: ano passado abre no último mês; ano futuro, no primeiro.
+    if (calEfetivo.length) {
+      const meses = calEfetivo.map(c => c.mes).sort((a, b) => a - b)
+      return String(calEfetivo[0].data_inicio) < hoje ? meses[meses.length - 1] : meses[0]
+    }
+    return new Date().getMonth() + 1
   })
 
   const calMes = useMemo(() => calEfetivo.find(c => c.mes === mesAtivo), [calEfetivo, mesAtivo])
@@ -308,11 +318,11 @@ export default function ProgPrevClient({
   const mensaisComputado = useMemo(() => MESES.map((_, i) => {
     const mes = i + 1
     const itens = progSemanais.filter(p => p.mes_numero === mes)
-    if (itens.length === 0) return { mes, mesAbr: MESES_A[i], meta: 100, realizado: null }
+    if (itens.length === 0) return { mes, mesAbr: MESES_A[i], meta: 100, realizado: null, total: 0, concluidas: 0 }
     const placasUnicas = new Set(itens.map(p => p.placa).filter((v): v is string => !!v))
     const placasConcluidas = new Set(itens.filter(p => p.status === "CONCLUÍDO").map(p => p.placa).filter((v): v is string => !!v))
     const pct = placasUnicas.size > 0 ? Math.round(placasConcluidas.size / placasUnicas.size * 100) : 0
-    return { mes, mesAbr: MESES_A[i], meta: 100, realizado: pct }
+    return { mes, mesAbr: MESES_A[i], meta: 100, realizado: pct, total: placasUnicas.size, concluidas: placasConcluidas.size }
   }), [progSemanais])
 
   // 2. Metas semanais do mês ativo
@@ -390,9 +400,19 @@ export default function ProgPrevClient({
             {exportandoPdf ? "Gerando..." : "Baixar PDF"}
           </button>
           <Calendar size={13} className="text-gray-500" />
+          {/* Ano primeiro; o mês lista os períodos do ano escolhido, com as datas */}
+          <select value={anoAtivo} onChange={e => onAnoChange?.(Number(e.target.value))}
+            disabled={!onAnoChange || anosDisponiveis.length <= 1}
+            className="px-2 py-1.5 text-xs font-bold rounded-lg border border-gray-300 bg-gray-50 text-gray-700 outline-none disabled:opacity-70">
+            {(anosDisponiveis.length ? anosDisponiveis : [anoAtivo]).map(a => <option key={a} value={a}>Ano: {a}</option>)}
+          </select>
           <select value={mesAtivo} onChange={e => handleMesChange(Number(e.target.value))}
             className="px-2 py-1.5 text-xs rounded-lg border border-gray-300 bg-gray-50 text-gray-700 outline-none">
-            {MESES.map((m, i) => <option key={i + 1} value={i + 1}>Mês Op.: {m}</option>)}
+            {(calEfetivo.length ? [...calEfetivo].sort((a, b) => a.mes - b.mes) : MESES.map((_, i) => ({ mes: i + 1, data_inicio: "", data_fim: "" }))).map(c => (
+              <option key={c.mes} value={c.mes}>
+                Mês Op.: {MESES[c.mes - 1]}{c.data_inicio ? ` (${fmtBR(String(c.data_inicio).slice(0, 10)).slice(0, 5)} a ${fmtBR(String(c.data_fim).slice(0, 10)).slice(0, 5)})` : ""}
+              </option>
+            ))}
           </select>
         </div>
       </div>
@@ -419,6 +439,14 @@ export default function ProgPrevClient({
         )}
         {tab === "semanais" && (
           <TabSemanais semanaisComputado={semanaisComputado} anoAtivo={anoAtivo} mesAtivo={mesAtivo} />
+        )}
+        {tab === "resumo" && (
+          <TabResumoAnual
+            progSemanais={progSemanais}
+            calendario={calEfetivo}
+            anoAtivo={anoAtivo}
+            mesAtivo={mesAtivo}
+          />
         )}
         {tab === "provisionamento" && (
           <TabProvisionamento
@@ -930,7 +958,7 @@ function TabProgSemanal({
 // TAB: PLANEJAMENTO MENSAL (computed read-only)
 // ════════════════════════════════════════════════════════════════════════
 function TabPlanejamento({ mensaisComputado, anoAtivo, mesAtivo }: {
-  mensaisComputado: { mes: number; mesAbr: string; meta: number; realizado: number | null }[]
+  mensaisComputado: { mes: number; mesAbr: string; meta: number; realizado: number | null; total: number; concluidas: number }[]
   anoAtivo: number; mesAtivo: number
 }) {
   const chartData = mensaisComputado.map(m => ({ mes: m.mesAbr, META: m.meta, REALIZADO: m.realizado }))
@@ -977,7 +1005,7 @@ function TabPlanejamento({ mensaisComputado, anoAtivo, mesAtivo }: {
           <table className="w-full text-sm min-w-[500px] md:min-w-0">
             <thead>
               <tr className="border-b border-gray-200">
-                {["Mês Operacional","Total OS","Concluídas","% Realizado","Status"].map(h => (
+                {["Mês Operacional","Equip. Programados","Concluídos","% Realizado","Status"].map(h => (
                   <th key={h} className={`px-4 py-3 text-[10px] font-bold text-gray-500 uppercase ${h === "Mês Operacional" ? "text-left" : "text-center"}`}>{h}</th>
                 ))}
               </tr>
@@ -988,8 +1016,8 @@ function TabPlanejamento({ mensaisComputado, anoAtivo, mesAtivo }: {
               return (
                 <tr key={m.mes} className={`transition-colors ${m.mes === mesAtivo ? "bg-green-900/10" : "hover:bg-gray-50/40"}`}>
                   <td className="px-4 py-3 font-semibold text-gray-700">{ORDINAL[m.mes]} {MESES[m.mes - 1]}</td>
-                  <td className="px-4 py-3 text-center text-gray-600">{m.realizado != null ? "—" : "—"}</td>
-                  <td className="px-4 py-3 text-center text-gray-600">—</td>
+                  <td className="px-4 py-3 text-center text-gray-600">{m.realizado != null ? m.total : "—"}</td>
+                  <td className="px-4 py-3 text-center text-gray-600">{m.realizado != null ? m.concluidas : "—"}</td>
                   <td className="px-4 py-3 text-center">
                     <span className={`font-bold text-sm px-3 py-0.5 rounded-full ${
                       m.realizado == null ? "text-gray-400"
@@ -1611,6 +1639,397 @@ function ProgSemanalForm({
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  )
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// TAB: RESUMO ANUAL (análise dinâmica mensal e anual — somente leitura)
+// ════════════════════════════════════════════════════════════════════════
+// Mesma regra do Planejamento Mensal: conta por EQUIPAMENTO no mês (uma placa reprogramada
+// várias vezes no mesmo mês é um equipamento só). Realizado = teve algum lançamento CONCLUÍDO
+// no mês. Não realizado = mês já encerrado sem conclusão. Em aberto = mês ainda em andamento.
+type SituacaoEquip = "REALIZADO" | "NÃO REALIZADO" | "EM ABERTO"
+type EquipMes = {
+  chave: string
+  mes: number
+  placa: string
+  categoria: string
+  modulo: string
+  tipo: string
+  situacao: SituacaoEquip
+  ultimoStatus: string
+  lancamentos: number
+  reprogramacoes: number
+  ultimaSemana: number | null
+  ultimoInicio: string | null
+  observacoes: string
+}
+
+const COR_SITUACAO: Record<SituacaoEquip, string> = {
+  "REALIZADO": "#16a34a",
+  "NÃO REALIZADO": "#dc2626",
+  "EM ABERTO": "#d97706",
+}
+
+function TabResumoAnual({ progSemanais, calendario, anoAtivo, mesAtivo }: {
+  progSemanais: ProgSemanal[]
+  calendario: PeriodoCal[]
+  anoAtivo: number
+  mesAtivo: number
+}) {
+  const [visao, setVisao] = useState<"anual" | "mensal">("anual")
+  const [mesFoco, setMesFoco] = useState<number>(mesAtivo)
+  const [filtroCategoria, setFiltroCategoria] = useState<string[]>([])
+  const [filtroModulo, setFiltroModulo] = useState<string[]>([])
+  const [filtroTipo, setFiltroTipo] = useState<string[]>([])
+  const [listaSituacao, setListaSituacao] = useState<"NÃO REALIZADO" | "REALIZADO" | "EM ABERTO" | "TODOS">("NÃO REALIZADO")
+
+  const hoje = hojeLocalISO()
+  const periodoDoMes = useCallback((mes: number) => calendario.find(c => c.mes === mes), [calendario])
+
+  const opcoes = useMemo(() => {
+    const uniq = (vals: (string | null | undefined)[]) =>
+      Array.from(new Set(vals.map(v => (v || "").trim()).filter(Boolean))).sort().map(v => ({ value: v, label: v }))
+    return {
+      categorias: uniq(progSemanais.map(p => p.categoria_operacional)),
+      modulos: uniq(progSemanais.map(p => p.modulo)),
+      tipos: uniq(progSemanais.map(p => p.tipo)),
+    }
+  }, [progSemanais])
+
+  // Lançamentos após os filtros de categoria/módulo/tipo
+  const lancamentos = useMemo(() => progSemanais.filter(p =>
+    (filtroCategoria.length === 0 || filtroCategoria.includes((p.categoria_operacional || "").trim())) &&
+    (filtroModulo.length === 0 || filtroModulo.includes((p.modulo || "").trim())) &&
+    (filtroTipo.length === 0 || filtroTipo.includes((p.tipo || "").trim()))
+  ), [progSemanais, filtroCategoria, filtroModulo, filtroTipo])
+
+  // Um registro por equipamento × mês
+  const equipMes = useMemo<EquipMes[]>(() => {
+    const grupos = new Map<string, ProgSemanal[]>()
+    for (const p of lancamentos) {
+      const chave = `${p.mes_numero}|${p.placa || p.id}`
+      if (!grupos.has(chave)) grupos.set(chave, [])
+      grupos.get(chave)!.push(p)
+    }
+    return Array.from(grupos.entries()).map(([chave, itens]) => {
+      const ordenados = [...itens].sort(ordemCronologica)
+      const ultimo = ordenados[ordenados.length - 1]
+      const concluido = itens.some(i => i.status === "CONCLUÍDO")
+      const per = periodoDoMes(ultimo.mes_numero)
+      const mesEncerrado = per ? String(per.data_fim).slice(0, 10) < hoje : true
+      const situacao: SituacaoEquip = concluido ? "REALIZADO" : mesEncerrado ? "NÃO REALIZADO" : "EM ABERTO"
+      return {
+        chave,
+        mes: ultimo.mes_numero,
+        placa: ultimo.placa || "—",
+        categoria: (ultimo.categoria_operacional || "—").trim() || "—",
+        modulo: (ultimo.modulo || "—").trim() || "—",
+        tipo: (ultimo.tipo || "—").trim() || "—",
+        situacao,
+        ultimoStatus: concluido ? "CONCLUÍDO" : ultimo.status,
+        lancamentos: itens.length,
+        reprogramacoes: itens.filter(i => i.status === "REPROGRAMADO").length,
+        ultimaSemana: ultimo.semana_iso,
+        ultimoInicio: ultimo.data_inicio,
+        observacoes: ordenados.map(i => i.observacoes).filter(Boolean).join(" | "),
+      }
+    })
+  }, [lancamentos, periodoDoMes, hoje])
+
+  const resumir = (lista: EquipMes[], lancs: ProgSemanal[]) => {
+    const programados = lista.length
+    const realizados = lista.filter(e => e.situacao === "REALIZADO").length
+    const naoRealizados = lista.filter(e => e.situacao === "NÃO REALIZADO").length
+    const emAberto = lista.filter(e => e.situacao === "EM ABERTO").length
+    return {
+      programados, realizados, naoRealizados, emAberto,
+      pct: programados > 0 ? Math.round(realizados / programados * 100) : null,
+      reprogramacoes: lancs.filter(l => l.status === "REPROGRAMADO").length,
+      cancelados: lancs.filter(l => l.status === "CANCELADO").length,
+      lancamentos: lancs.length,
+    }
+  }
+
+  const porMes = useMemo(() => MESES.map((nome, i) => {
+    const mes = i + 1
+    const r = resumir(equipMes.filter(e => e.mes === mes), lancamentos.filter(l => l.mes_numero === mes))
+    return { mes, nome, abr: MESES_A[i], periodo: periodoDoMes(mes), ...r }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [equipMes, lancamentos, periodoDoMes])
+
+  const escopoEquip = visao === "anual" ? equipMes : equipMes.filter(e => e.mes === mesFoco)
+  const escopoLanc = visao === "anual" ? lancamentos : lancamentos.filter(l => l.mes_numero === mesFoco)
+  const kpi = resumir(escopoEquip, escopoLanc)
+  const tituloEscopo = visao === "anual" ? `Ano ${anoAtivo}` : `${MESES[mesFoco - 1]} ${anoAtivo}`
+
+  const porCategoria = useMemo(() => {
+    const m = new Map<string, { categoria: string; REALIZADO: number; "NÃO REALIZADO": number; "EM ABERTO": number }>()
+    for (const e of escopoEquip) {
+      if (!m.has(e.categoria)) m.set(e.categoria, { categoria: e.categoria, REALIZADO: 0, "NÃO REALIZADO": 0, "EM ABERTO": 0 })
+      m.get(e.categoria)![e.situacao]++
+    }
+    return Array.from(m.values()).sort((a, b) =>
+      (b.REALIZADO + b["NÃO REALIZADO"] + b["EM ABERTO"]) - (a.REALIZADO + a["NÃO REALIZADO"] + a["EM ABERTO"]))
+  }, [escopoEquip])
+
+  const motivosNaoRealizado = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const e of escopoEquip) if (e.situacao !== "REALIZADO") m.set(e.ultimoStatus, (m.get(e.ultimoStatus) ?? 0) + 1)
+    return Array.from(m.entries()).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)
+  }, [escopoEquip])
+
+  const lista = useMemo(() => escopoEquip
+    .filter(e => listaSituacao === "TODOS" || e.situacao === listaSituacao)
+    .sort((a, b) => a.mes - b.mes || a.placa.localeCompare(b.placa)), [escopoEquip, listaSituacao])
+
+  const chartMensal = porMes.map(m => ({
+    mes: m.abr, mesNum: m.mes,
+    REALIZADO: m.realizados, "NÃO REALIZADO": m.naoRealizados, "EM ABERTO": m.emAberto,
+    pct: m.pct,
+  }))
+
+  const focarMes = (mes: number) => { setMesFoco(mes); setVisao("mensal") }
+  const limparFiltros = () => { setFiltroCategoria([]); setFiltroModulo([]); setFiltroTipo([]) }
+  const temFiltro = filtroCategoria.length + filtroModulo.length + filtroTipo.length > 0
+  const fmtPeriodo = (p?: PeriodoCal) => p ? `${fmtBR(String(p.data_inicio).slice(0, 10)).slice(0, 5)} a ${fmtBR(String(p.data_fim).slice(0, 10)).slice(0, 5)}` : "—"
+  const corPct = (pct: number | null) => pct == null ? "text-gray-400" : pct >= 100 ? "text-emerald-700 bg-emerald-50" : pct >= 80 ? "text-amber-700 bg-amber-50" : "text-red-700 bg-red-50"
+
+  const Card = ({ titulo, valor, sub, cor }: { titulo: string; valor: string | number; sub?: string; cor: string }) => (
+    <div className="rounded-2xl border border-gray-200 bg-white p-4 flex flex-col gap-1 min-w-0">
+      <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest truncate">{titulo}</span>
+      <span className={`text-2xl font-black ${cor}`}>{valor}</span>
+      {sub && <span className="text-[10px] text-gray-500 truncate">{sub}</span>}
+    </div>
+  )
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col items-center gap-1">
+        <p className="text-xl font-black text-gray-900 uppercase text-center tracking-widest">Resumo — {tituloEscopo}</p>
+        <p className="text-xs text-gray-500 text-center">
+          Por equipamento no mês operacional · Realizado = concluído no mês · Não realizado = mês encerrado sem conclusão · Em aberto = mês em andamento
+        </p>
+      </div>
+
+      {/* Controles: visão + filtros */}
+      <div className="rounded-2xl border border-gray-200 bg-white p-4 flex flex-wrap items-center gap-3">
+        <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden">
+          {(["anual", "mensal"] as const).map(v => (
+            <button key={v} type="button" onClick={() => setVisao(v)}
+              className={`px-3 py-1.5 text-xs font-bold uppercase ${visao === v ? "bg-green-700 text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`}>
+              {v === "anual" ? "Anual" : "Mensal"}
+            </button>
+          ))}
+        </div>
+        {visao === "mensal" && (
+          <select value={mesFoco} onChange={e => setMesFoco(Number(e.target.value))}
+            className="px-2 py-1.5 text-xs font-bold rounded-lg border border-gray-300 bg-gray-50 text-gray-700 outline-none">
+            {porMes.map(m => (
+              <option key={m.mes} value={m.mes}>{m.nome}{m.periodo ? ` (${fmtPeriodo(m.periodo)})` : ""}</option>
+            ))}
+          </select>
+        )}
+        <span className="h-6 w-px bg-gray-200" />
+        <CheckboxMultiSelect values={filtroCategoria} onChange={setFiltroCategoria} options={opcoes.categorias} placeholder="Todas Categorias" />
+        <CheckboxMultiSelect values={filtroModulo} onChange={setFiltroModulo} options={opcoes.modulos} placeholder="Todos os Módulos" />
+        <CheckboxMultiSelect values={filtroTipo} onChange={setFiltroTipo} options={opcoes.tipos} placeholder="Todos os Tipos" />
+        {temFiltro && (
+          <button type="button" onClick={limparFiltros} className="flex items-center gap-1 px-2 py-1.5 text-xs font-semibold rounded-lg text-red-600 border border-red-200 bg-red-50 hover:bg-red-100">
+            <X size={12} /> Limpar
+          </button>
+        )}
+        <span className="ml-auto text-[10px] text-gray-500">Clique num mês do gráfico para ver o detalhe daquele mês</span>
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+        <Card titulo="Equip. programados" valor={kpi.programados} sub={`${kpi.lancamentos} lançamentos`} cor="text-gray-900" />
+        <Card titulo="Realizados" valor={kpi.realizados} cor="text-emerald-700" />
+        <Card titulo="Não realizados" valor={kpi.naoRealizados} sub="mês encerrado sem conclusão" cor="text-red-700" />
+        <Card titulo="Em aberto" valor={kpi.emAberto} sub="mês em andamento" cor="text-amber-700" />
+        <Card titulo="% Execução" valor={kpi.pct != null ? `${kpi.pct}%` : "—"} sub="meta 100%" cor={kpi.pct == null ? "text-gray-400" : kpi.pct >= 100 ? "text-emerald-700" : "text-red-700"} />
+        <Card titulo="Reprogramações" valor={kpi.reprogramacoes} sub="lançamentos reprogramados" cor="text-blue-700" />
+        <Card titulo="Cancelados" valor={kpi.cancelados} sub="lançamentos cancelados" cor="text-gray-700" />
+      </div>
+
+      {/* Gráfico mensal */}
+      <div className="rounded-2xl border border-gray-200 bg-white p-5">
+        <p className="text-xs font-bold text-gray-600 uppercase tracking-widest mb-4 text-center">
+          Realizado × Não realizado por mês operacional — {anoAtivo}
+        </p>
+        <ResponsiveContainer width="100%" height={300}>
+          <BarChart data={chartMensal} margin={{ top: 24, right: 16, left: -20, bottom: 0 }}
+            onClick={(e: any) => { const m = e?.activePayload?.[0]?.payload?.mesNum; if (m) focarMes(m) }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
+            <XAxis dataKey="mes" tick={{ fill: "#64748b", fontSize: 11 }} />
+            <YAxis allowDecimals={false} tick={{ fill: "#64748b", fontSize: 11 }} />
+            <ReTooltip content={({ active, payload, label }: any) => {
+              if (!active || !payload?.length) return null
+              const d = payload[0].payload
+              return (
+                <div className="bg-white border border-gray-200 rounded-xl px-4 py-2.5 shadow-xl text-xs">
+                  <p className="font-bold text-gray-700 mb-1">{label} · {d.pct != null ? `${d.pct}% execução` : "sem programação"}</p>
+                  <p className="text-emerald-700 font-semibold">Realizados: {d.REALIZADO}</p>
+                  <p className="text-red-700 font-semibold">Não realizados: {d["NÃO REALIZADO"]}</p>
+                  <p className="text-amber-700 font-semibold">Em aberto: {d["EM ABERTO"]}</p>
+                </div>
+              )
+            }} />
+            <Legend wrapperStyle={{ fontSize: 11 }} />
+            <Bar dataKey="REALIZADO" name="Realizado" stackId="s" fill={COR_SITUACAO["REALIZADO"]} cursor="pointer">
+              {chartMensal.map(d => <Cell key={d.mesNum} opacity={visao === "mensal" && d.mesNum !== mesFoco ? 0.35 : 1} />)}
+            </Bar>
+            <Bar dataKey="NÃO REALIZADO" name="Não realizado" stackId="s" fill={COR_SITUACAO["NÃO REALIZADO"]} cursor="pointer">
+              {chartMensal.map(d => <Cell key={d.mesNum} opacity={visao === "mensal" && d.mesNum !== mesFoco ? 0.35 : 1} />)}
+            </Bar>
+            <Bar dataKey="EM ABERTO" name="Em aberto" stackId="s" fill={COR_SITUACAO["EM ABERTO"]} radius={[4, 4, 0, 0]} cursor="pointer">
+              {chartMensal.map(d => <Cell key={d.mesNum} opacity={visao === "mensal" && d.mesNum !== mesFoco ? 0.35 : 1} />)}
+              <LabelList dataKey="pct" position="top" formatter={(v: any) => v != null ? `${v}%` : ""} fill="#374151" fontSize={11} fontWeight="bold" />
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+
+      {/* Por categoria + motivos */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="rounded-2xl border border-gray-200 bg-white p-5">
+          <p className="text-xs font-bold text-gray-600 uppercase tracking-widest mb-4">Por categoria — {tituloEscopo}</p>
+          {porCategoria.length === 0 ? <p className="text-sm text-gray-400 text-center py-10">Sem programação no período</p> : (
+            <ResponsiveContainer width="100%" height={Math.max(180, porCategoria.length * 38)}>
+              <BarChart data={porCategoria} layout="vertical" margin={{ top: 0, right: 24, left: 10, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" horizontal={false} />
+                <XAxis type="number" allowDecimals={false} tick={{ fill: "#64748b", fontSize: 11 }} />
+                <YAxis type="category" dataKey="categoria" width={110} tick={{ fill: "#374151", fontSize: 11, fontWeight: 600 }} />
+                <ReTooltip />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Bar dataKey="REALIZADO" name="Realizado" stackId="c" fill={COR_SITUACAO["REALIZADO"]} />
+                <Bar dataKey="NÃO REALIZADO" name="Não realizado" stackId="c" fill={COR_SITUACAO["NÃO REALIZADO"]} />
+                <Bar dataKey="EM ABERTO" name="Em aberto" stackId="c" fill={COR_SITUACAO["EM ABERTO"]} radius={[0, 4, 4, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+        <div className="rounded-2xl border border-gray-200 bg-white p-5">
+          <p className="text-xs font-bold text-gray-600 uppercase tracking-widest mb-4">Situação do que não foi concluído — {tituloEscopo}</p>
+          {motivosNaoRealizado.length === 0 ? <p className="text-sm text-emerald-700 font-semibold text-center py-10">Tudo concluído no período</p> : (
+            <div className="flex flex-col gap-2">
+              {motivosNaoRealizado.map(m => {
+                const total = motivosNaoRealizado.reduce((s, x) => s + x.value, 0)
+                const pct = Math.round(m.value / total * 100)
+                return (
+                  <div key={m.name} className="flex items-center gap-3">
+                    <div className="w-32 shrink-0"><StatusBadge status={m.name} /></div>
+                    <div className="flex-1 h-3 rounded-full bg-gray-100 overflow-hidden">
+                      <div className="h-full rounded-full bg-red-500" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="w-20 text-right text-xs font-bold text-gray-700">{m.value} ({pct}%)</span>
+                  </div>
+                )
+              })}
+              <p className="text-[10px] text-gray-500 mt-2">Último status do equipamento no mês (não realizados + em aberto).</p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Tabela mensal */}
+      <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+        <div className="p-4 border-b border-gray-200 flex justify-between items-center">
+          <p className="text-xs font-bold text-gray-600 uppercase tracking-widest">Resumo mês a mês — {anoAtivo}</p>
+          <span className="text-[10px] text-gray-400">Clique na linha para detalhar o mês</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm min-w-[760px]">
+            <thead>
+              <tr className="border-b border-gray-200">
+                {["Mês operacional", "Período", "Programados", "Realizados", "Não realizados", "Em aberto", "Reprogramações", "% Execução"].map(h => (
+                  <th key={h} className={`px-3 py-3 text-[10px] font-bold text-gray-500 uppercase ${h === "Mês operacional" ? "text-left" : "text-center"}`}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {porMes.map(m => (
+                <tr key={m.mes} onClick={() => focarMes(m.mes)}
+                  className={`cursor-pointer transition-colors ${visao === "mensal" && m.mes === mesFoco ? "bg-green-50" : "hover:bg-gray-50"}`}>
+                  <td className="px-3 py-2.5 font-semibold text-gray-800">{ORDINAL[m.mes] ?? `${m.mes}ª`} {m.nome}</td>
+                  <td className="px-3 py-2.5 text-center text-gray-500 text-xs">{fmtPeriodo(m.periodo)}</td>
+                  <td className="px-3 py-2.5 text-center text-gray-800 font-semibold">{m.programados || "—"}</td>
+                  <td className="px-3 py-2.5 text-center text-emerald-700 font-semibold">{m.programados ? m.realizados : "—"}</td>
+                  <td className="px-3 py-2.5 text-center text-red-700 font-semibold">{m.programados ? m.naoRealizados : "—"}</td>
+                  <td className="px-3 py-2.5 text-center text-amber-700 font-semibold">{m.programados ? m.emAberto : "—"}</td>
+                  <td className="px-3 py-2.5 text-center text-blue-700">{m.programados ? m.reprogramacoes : "—"}</td>
+                  <td className="px-3 py-2.5 text-center">
+                    <span className={`font-bold text-xs px-2.5 py-0.5 rounded-full ${corPct(m.pct)}`}>{m.pct != null ? `${m.pct}%` : "—"}</span>
+                  </td>
+                </tr>
+              ))}
+              {(() => {
+                const t = resumir(equipMes, lancamentos)
+                return (
+                  <tr className="bg-gray-100 font-black">
+                    <td className="px-3 py-3 text-gray-900">TOTAL {anoAtivo}</td>
+                    <td className="px-3 py-3" />
+                    <td className="px-3 py-3 text-center text-gray-900">{t.programados}</td>
+                    <td className="px-3 py-3 text-center text-emerald-700">{t.realizados}</td>
+                    <td className="px-3 py-3 text-center text-red-700">{t.naoRealizados}</td>
+                    <td className="px-3 py-3 text-center text-amber-700">{t.emAberto}</td>
+                    <td className="px-3 py-3 text-center text-blue-700">{t.reprogramacoes}</td>
+                    <td className="px-3 py-3 text-center"><span className={`text-xs px-2.5 py-0.5 rounded-full ${corPct(t.pct)}`}>{t.pct != null ? `${t.pct}%` : "—"}</span></td>
+                  </tr>
+                )
+              })()}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Lista detalhada */}
+      <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+        <div className="p-4 border-b border-gray-200 flex flex-wrap gap-3 justify-between items-center">
+          <p className="text-xs font-bold text-gray-600 uppercase tracking-widest">Equipamentos — {tituloEscopo} ({lista.length})</p>
+          <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden">
+            {(["NÃO REALIZADO", "EM ABERTO", "REALIZADO", "TODOS"] as const).map(v => (
+              <button key={v} type="button" onClick={() => setListaSituacao(v)}
+                className={`px-3 py-1.5 text-[10px] font-bold uppercase ${listaSituacao === v ? "bg-gray-900 text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`}>
+                {v === "TODOS" ? "Todos" : v === "NÃO REALIZADO" ? "Não realizados" : v === "EM ABERTO" ? "Em aberto" : "Realizados"}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
+          <table className="w-full text-sm min-w-[900px]">
+            <thead className="sticky top-0 bg-white">
+              <tr className="border-b border-gray-200">
+                {["Mês", "Placa", "Categoria", "Módulo", "Tipo", "Situação", "Último status", "Lançamentos", "Última semana", "Observações"].map(h => (
+                  <th key={h} className="px-3 py-2.5 text-[10px] font-bold text-gray-500 uppercase text-left">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {lista.length === 0 ? (
+                <tr><td colSpan={10} className="px-3 py-8 text-center text-gray-400">Nenhum equipamento nesta situação</td></tr>
+              ) : lista.map(e => (
+                <tr key={e.chave} className="hover:bg-gray-50">
+                  <td className="px-3 py-2 text-gray-700">{MESES_A[e.mes - 1]}</td>
+                  <td className="px-3 py-2 font-bold text-gray-900">{e.placa}</td>
+                  <td className="px-3 py-2 text-gray-700">{e.categoria}</td>
+                  <td className="px-3 py-2 text-gray-700">{e.modulo}</td>
+                  <td className="px-3 py-2 text-gray-700">{e.tipo}</td>
+                  <td className="px-3 py-2">
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full text-white" style={{ background: COR_SITUACAO[e.situacao] }}>{e.situacao}</span>
+                  </td>
+                  <td className="px-3 py-2"><StatusBadge status={e.ultimoStatus} /></td>
+                  <td className="px-3 py-2 text-center text-gray-700">{e.lancamentos}{e.reprogramacoes ? ` (${e.reprogramacoes} reprog.)` : ""}</td>
+                  <td className="px-3 py-2 text-gray-700">{e.ultimaSemana ? `S${String(e.ultimaSemana).padStart(2, "0")}` : "—"}{e.ultimoInicio ? ` · ${fmtBR(e.ultimoInicio).slice(0, 5)}` : ""}</td>
+                  <td className="px-3 py-2 text-gray-600 max-w-[280px] truncate" title={e.observacoes}>{e.observacoes || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   )

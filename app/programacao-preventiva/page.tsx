@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ProgPrevClient from "./ProgPrevClient";
 import { localDb } from "@/lib/offline-db";
 import { useOffline } from "@/components/offline-provider";
 import { PremiumLoader } from "@/components/premium-loader";
 import { Settings2 } from "lucide-react";
+import { anosParaFiltro } from "@/lib/calendario-suzano";
 
 /** Ano do período do calendário Suzano que contém hoje; sem período cadastrado, o ano civil. */
 function anoOperacionalHoje(calendario: any[]): number {
@@ -17,14 +18,24 @@ function anoOperacionalHoje(calendario: any[]): number {
   return periodo ? Number(periodo.ano) : d.getFullYear();
 }
 
+const mapearEquipamentos = (lista: any[]) =>
+  lista.map((e: any) => ({
+    id: e.id,
+    placa: e.placa,
+    categoria: e.categoria,
+    tipo: e.tipo,
+    modulo: e.modulo,
+  }));
+
 export default function ProgramacaoPreventiva() {
   const { isOnline } = useOffline();
   const [loading, setLoading] = useState(true);
-  const [progSemanais, setProgSemanais] = useState<any[]>([]);
-  const [calendario, setCalendario] = useState<any[]>([]);
+  // Guarda TODOS os lançamentos e períodos; o recorte do ano é feito abaixo, pelo ano escolhido.
+  const [todosProg, setTodosProg] = useState<any[]>([]);
+  const [todosCal, setTodosCal] = useState<any[]>([]);
   const [equipamentos, setEquipamentos] = useState<any[]>([]);
-  // Ano operacional: o do período Suzano que contém hoje (o RF'01/2027 começa em 29/12/2026).
-  const [anoAtivo, setAnoAtivo] = useState<number>(() => new Date().getFullYear());
+  // null = automático (ano operacional de hoje: o RF'01/2027 começa em 29/12/2026).
+  const [anoEscolhido, setAnoEscolhido] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -39,26 +50,10 @@ export default function ProgramacaoPreventiva() {
           equipamentos: any[];
         }>(progStores);
 
-        const localProg = stores.prev_prog_semanal || [];
-        const localCal = stores.calendario_suzano || [];
-        const localEq = stores.equipamentos || [];
-
-        const ano = anoOperacionalHoje(localCal);
-        const filteredProg = localProg.filter(p => p.ano === ano);
-        const filteredCal = localCal.filter(c => c.ano === ano);
-        const mappedEq = localEq.map((e: any) => ({
-          id: e.id,
-          placa: e.placa,
-          categoria: e.categoria,
-          tipo: e.tipo,
-          modulo: e.modulo,
-        }));
-
         if (active) {
-          setAnoAtivo(ano);
-          setProgSemanais(filteredProg);
-          setCalendario(filteredCal);
-          setEquipamentos(mappedEq);
+          setTodosProg(stores.prev_prog_semanal || []);
+          setTodosCal(stores.calendario_suzano || []);
+          setEquipamentos(mapearEquipamentos(stores.equipamentos || []));
           setLoading(false);
         }
 
@@ -73,26 +68,10 @@ export default function ProgramacaoPreventiva() {
               equipamentos: any[];
             }>(progStores);
 
-            const freshProg = freshStores.prev_prog_semanal || [];
-            const freshCal = freshStores.calendario_suzano || [];
-            const freshEq = freshStores.equipamentos || [];
-
-            const freshAno = anoOperacionalHoje(freshCal);
-            const freshFilteredProg = freshProg.filter(p => p.ano === freshAno);
-            const freshFilteredCal = freshCal.filter(c => c.ano === freshAno);
-            const freshMappedEq = freshEq.map((e: any) => ({
-              id: e.id,
-              placa: e.placa,
-              categoria: e.categoria,
-              tipo: e.tipo,
-              modulo: e.modulo,
-            }));
-
             if (active) {
-              setAnoAtivo(freshAno);
-              setProgSemanais(freshFilteredProg);
-              setCalendario(freshFilteredCal);
-              setEquipamentos(freshMappedEq);
+              setTodosProg(freshStores.prev_prog_semanal || []);
+              setTodosCal(freshStores.calendario_suzano || []);
+              setEquipamentos(mapearEquipamentos(freshStores.equipamentos || []));
             }
           }
         }
@@ -112,6 +91,15 @@ export default function ProgramacaoPreventiva() {
       window.removeEventListener("offline-db-updated-prev_prog_semanal", loadData);
     };
   }, [isOnline]);
+
+  const anoAtivo = anoEscolhido ?? anoOperacionalHoje(todosCal);
+  // Anos do filtro: os que têm calendário Suzano cadastrado (lançamentos só como reserva).
+  const anosDisponiveis = useMemo(
+    () => anosParaFiltro(todosCal, [...todosProg.map((p) => p.ano), anoAtivo]).map(Number),
+    [todosCal, todosProg, anoAtivo]
+  );
+  const progSemanais = useMemo(() => todosProg.filter((p) => Number(p.ano) === anoAtivo), [todosProg, anoAtivo]);
+  const calendario = useMemo(() => todosCal.filter((c) => Number(c.ano) === anoAtivo), [todosCal, anoAtivo]);
 
   if (loading) {
     return (
@@ -136,11 +124,13 @@ export default function ProgramacaoPreventiva() {
       </div>
 
       <ProgPrevClient
-        key={anoAtivo /* remonta (mês/semana ativos) se o ano operacional mudar após sincronizar */}
+        key={anoAtivo /* remonta (mês/semana ativos) ao trocar de ano */}
         progSemanais={progSemanais}
         calendario={calendario}
         equipamentos={equipamentos}
         anoAtivo={anoAtivo}
+        anosDisponiveis={anosDisponiveis}
+        onAnoChange={setAnoEscolhido}
       />
     </div>
   );
