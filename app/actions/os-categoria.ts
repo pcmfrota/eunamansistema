@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/utils/supabase/server";
+import { buscarTodasPaginas } from "@/lib/buscar-todas-paginas";
 
 function parseLocal(dateStr: string | null): number {
   if (!dateStr) return 0;
@@ -30,21 +31,42 @@ export async function getOSporCategoriaV3(
   dataFim?: string
 ) {
   const supabase = createClient();
-  const debugData: any = {
-    timestamp: new Date().toISOString(),
-    inputs: { categoria, mes, ano, dataInicio, dataFim }
-  };
 
   try {
     const catUpper = categoria.toUpperCase().trim();
 
-    // 1. Buscar todos os equipamentos
+    // 1. Calcular período (precisa vir antes do filtro de equipamentos, que usa
+    // inicioTime/fimTime; antes ficava depois e o filtro lançava ReferenceError,
+    // deixando o modal sempre vazio)
+    let inicio = dataInicio || "";
+    let fim = dataFim || "";
+
+    if (!inicio || !fim) {
+      const mesFiltro = mes || new Date().getMonth() + 1;
+      const anoFiltro = ano || new Date().getFullYear();
+
+      const { data: cal } = await supabase
+        .from("calendario_suzano")
+        .select("data_inicio, data_fim")
+        .eq("mes", mesFiltro)
+        .eq("ano", anoFiltro)
+        .single();
+
+      inicio = cal?.data_inicio || `${anoFiltro}-${String(mesFiltro).padStart(2, "0")}-01`;
+      fim = cal?.data_fim || `${anoFiltro}-${String(mesFiltro).padStart(2, "0")}-30`;
+    }
+
+    const inicioFiltro = inicio.includes("T") ? inicio : `${inicio}T00:00:00`;
+    const fimFiltro = fim.includes("T") ? fim : `${fim}T23:59:59`;
+
+    const inicioTime = parseLocal(inicioFiltro);
+    const fimTime = parseLocal(fimFiltro);
+
+    // 2. Buscar todos os equipamentos
     const { data: equips, error: eqError } = await supabase
       .from("equipamentos")
       .select("id, placa, tipo, modelo, modulo, categoria, created_at, deleted_at");
     
-    debugData.allEquipsCount = equips?.length || 0;
-    debugData.eqError = eqError;
 
     if (eqError) throw eqError;
 
@@ -85,43 +107,13 @@ export async function getOSporCategoriaV3(
       return true;
     });
 
-    debugData.filteredEquipsCount = filteredEquips.length;
 
     const platesSet = new Set(filteredEquips.map(e => e.placa?.toUpperCase().trim()).filter(Boolean));
     const equipIdsSet = new Set(filteredEquips.map(e => e.id));
 
-    // 2. Calcular período
-    let inicio = dataInicio || "";
-    let fim = dataFim || "";
-
-    if (!inicio || !fim) {
-      const mesFiltro = mes || new Date().getMonth() + 1;
-      const anoFiltro = ano || new Date().getFullYear();
-
-      const { data: cal } = await supabase
-        .from("calendario_suzano")
-        .select("data_inicio, data_fim")
-        .eq("mes", mesFiltro)
-        .eq("ano", anoFiltro)
-        .single();
-
-      inicio = cal?.data_inicio || `${anoFiltro}-${String(mesFiltro).padStart(2, "0")}-01`;
-      fim = cal?.data_fim || `${anoFiltro}-${String(mesFiltro).padStart(2, "0")}-30`;
-    }
-
-    const inicioFiltro = inicio.includes("T") ? inicio : `${inicio}T00:00:00`;
-    const fimFiltro = fim.includes("T") ? fim : `${fim}T23:59:59`;
-    debugData.inicioFiltro = inicioFiltro;
-    debugData.fimFiltro = fimFiltro;
-
-    const inicioTime = parseLocal(inicioFiltro);
-    const fimTime = parseLocal(fimFiltro);
-
     // 3. Buscar escalas e OSs em paralelo
-    const [escalasRes, osRes] = await Promise.all([
-      supabase
-        .from("escala_frota")
-        .select("placa, carga_horaria, periodo_inicio, periodo_fim"),
+    // OS paginadas: o PostgREST corta em 1000 linhas por requisição.
+    const buscarOS = () => buscarTodasPaginas(() =>
       supabase
         .from("ordens_servico")
         .select(`
@@ -131,13 +123,17 @@ export async function getOSporCategoriaV3(
           placa, equipamento_id
         `)
         .or(`data_abertura.lte.${fimFiltro},horario_parada.lte.${fimFiltro}`)
+    );
+
+    const [escalasRes, osRes] = await Promise.all([
+      supabase
+        .from("escala_frota")
+        .select("placa, carga_horaria, periodo_inicio, periodo_fim"),
+      buscarOS(),
     ]);
 
     const escalas = escalasRes.data ?? [];
     const osList = osRes.data ?? [];
-    debugData.allOsInDatabaseCount = osList.length;
-    debugData.osError = osRes.error;
-    debugData.escalasError = escalasRes.error;
 
     if (osRes.error) throw osRes.error;
 
@@ -160,7 +156,6 @@ export async function getOSporCategoriaV3(
       return part1 && part2;
     });
 
-    debugData.osFiltradasDataCount = osFiltradasData.length;
 
     // Mapeamento de escalas
     const timeToMs = (tStr: string) => {
@@ -249,32 +244,12 @@ export async function getOSporCategoriaV3(
       };
     });
 
-    debugData.finalResultCount = result.length;
 
-    // Salvar debug info localmente para auditoria
-    try {
-      const fs = require('fs');
-      const path = require('path');
-      fs.writeFileSync(
-        path.join('c:\\Users\\jessi\\OneDrive\\Área de Trabalho\\EUNAMAN SISTEMA\\eunamansistema', 'tmp', 'debug_action.json'),
-        JSON.stringify(debugData, null, 2),
-        'utf-8'
-      );
-    } catch (e) {}
 
     return result;
 
   } catch (error: any) {
-    debugData.globalError = error.message;
-    try {
-      const fs = require('fs');
-      const path = require('path');
-      fs.writeFileSync(
-        path.join('c:\\Users\\jessi\\OneDrive\\Área de Trabalho\\EUNAMAN SISTEMA\\eunamansistema', 'tmp', 'debug_action.json'),
-        JSON.stringify(debugData, null, 2),
-        'utf-8'
-      );
-    } catch (e) {}
+    console.error("[getOSporCategoriaV3]", error?.message || error);
     return [];
   }
 }

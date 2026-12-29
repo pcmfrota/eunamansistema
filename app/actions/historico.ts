@@ -2,6 +2,7 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { getDashboardData } from "./dashboard";
+import { hojeSP } from "@/lib/data-sp";
 
 const historicoCache = new Map<string, { data: any, timestamp: number }>();
 const CACHE_TTL_CURRENT = 30 * 1000; // 30 segundos para o mês atual
@@ -12,7 +13,7 @@ export async function getHistoricoMensal(
   filtrosAdicionais?: { modulo?: string; area?: string; placa?: string; filial?: string }
 ) {
   const hoje = new Date();
-  const todayStr = hoje.toISOString().split('T')[0];
+  const todayStr = hojeSP(hoje);
   const supabase = createClient();
 
   let targetMaxMes = hoje.getMonth() + 1;
@@ -26,8 +27,11 @@ export async function getHistoricoMensal(
       .gte("data_fim", todayStr)
       .maybeSingle();
 
+    // Mês/ano operacional Suzano de hoje manda (não o civil). Antes usava o maior entre o
+    // mês civil e o Suzano: na virada do ano (ex.: 29/12/2026 = RF01/2027) dava mês 12 com
+    // ano 2027 e o histórico buscava 12 meses futuros.
     if (calSuzano?.mes) {
-      targetMaxMes = Math.max(targetMaxMes, calSuzano.mes);
+      targetMaxMes = calSuzano.mes;
       if (calSuzano.ano) anoAtualRef = calSuzano.ano;
     }
   } catch (err) {

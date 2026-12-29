@@ -26,6 +26,20 @@ import { comTravaDaFila, reativarFalhasVencidas, reportarFilaDoAparelho } from "
 // falha "temporária" o envio só voltava a ser tentado se a conexão caísse e voltasse, e um
 // item com falha "permanente" sumia do contador e ficava travado no aparelho pra sempre).
 const INTERVALO_RETENTATIVA_MS = 60 * 1000;
+// Erro "temporário" que não é de conexão e se repete no mesmo item: depois disso o item vai pra
+// falhas (com reativação automática espaçada) e o resto da fila segue. Mesmo comportamento
+// do field-app; antes, no site, um item assim travava a fila inteira para sempre.
+const MAX_FALHAS_SEGUIDAS = 3;
+
+/** Falha de rede/conexão (não é culpa do registro). Cópia de field-app/src/lib/errosSync.ts. */
+function ehErroDeRede(error: any): boolean {
+  const msg = String(error?.message || error || "").toLowerCase();
+  return [
+    "failed to fetch", "networkerror", "network request failed", "network error", "load failed",
+    "fetch failed", "timeout", "timed out", "aborted", "abort", "econn", "enotfound", "socket",
+    "sem conexão", "sem internet", "offline", "503", "502", "504", "gateway", "service unavailable",
+  ].some((k) => msg.includes(k));
+}
 
 interface OfflineContextType {
   isOnline: boolean;
@@ -229,11 +243,14 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       const { replaySyncItem } = await import("@/lib/offline-actions");
 
       await comTravaDaFila(async () => {
-      for (const item of queue) {
+      for (const itemDaLista of queue) {
         // Confere na hora de enviar: se outra rotina já mandou (saiu da fila) ou recusou, pula.
-        if (item.id !== undefined) {
-          const atual = await localDb.get<SyncItem>("sync_queue", item.id);
+        // Usa a versão atual do item (pode ter mudado depois que a lista foi lida).
+        let item = itemDaLista;
+        if (itemDaLista.id !== undefined) {
+          const atual = await localDb.get<SyncItem>("sync_queue", itemDaLista.id);
           if (!atual || (atual as any).failed) continue;
+          item = atual;
         }
         console.log(`[Sync Manager] Sincronizando item ID: ${item.id} (${item.entity}:${item.action})...`);
 
@@ -266,6 +283,26 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
                 });
               }
               continue; // Continua com o próximo item da fila
+            } else if (!ehErroDeRede(errorMsg)) {
+              // Servidor respondeu com erro que não é de conexão: conta as tentativas e, depois
+              // de algumas, tira o item do caminho (vai para falhas, com reativação automática).
+              const seguidas = Number((item as any).falhasSeguidas || 0) + 1;
+              if (item.id !== undefined) {
+                if (seguidas >= MAX_FALHAS_SEGUIDAS) {
+                  console.error(`[Sync Manager] Item ID ${item.id} falhou ${seguidas}x seguidas: ${errorMsg}. Separando pra não travar a fila.`);
+                  await localDb.put("sync_queue", {
+                    ...item,
+                    failed: true,
+                    falhasSeguidas: 0,
+                    errorMessage: errorMsg,
+                    failedAt: Date.now(),
+                    tentativas: Number((item as any).tentativas || 0) + 1
+                  });
+                  continue;
+                }
+                await localDb.put("sync_queue", { ...item, falhasSeguidas: seguidas });
+              }
+              break;
             } else {
               console.warn(`[Sync Manager] Falha temporária no item ID ${item.id}. Interrompendo lote.`);
               break; // Para o processamento em lote se for erro de rede/timeout

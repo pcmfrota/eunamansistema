@@ -52,7 +52,8 @@ export default function FornecedorModal({
         if (editingData?.id) {
           await localDb.addToQueue("custos_fornecedores", "update", { id: editingData.id, ...serialized });
         } else {
-          await localDb.addToQueue("custos_fornecedores", "create", serialized);
+          // _temp_id: o replay apaga esta cópia provisória depois que o servidor criar o registro.
+          await localDb.addToQueue("custos_fornecedores", "create", { ...serialized, _temp_id: storeItem.id });
         }
       }
 

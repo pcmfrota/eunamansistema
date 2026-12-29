@@ -1009,22 +1009,25 @@ export function GraficoVeiculos({
   );
 }
 
+// Card exibido quando o gráfico não tem dados. Antes, nesses casos, apareciam valores de
+// exemplo fixos (placas e percentuais fictícios) que pareciam dados reais.
+function CardSemDados({ titulo }: { titulo: string }) {
+  return (
+    <div className="bg-white dark:bg-[#0f1115] rounded-3xl border border-zinc-100 dark:border-zinc-800 p-6 flex flex-col shadow-sm h-full">
+      <h3 className="font-semibold text-[15px] text-zinc-800 dark:text-zinc-200 uppercase tracking-wider mb-6">
+        {titulo}
+      </h3>
+      <div className="flex-1 min-h-[200px] flex items-center justify-center text-sm text-zinc-400 dark:text-zinc-500">
+        Sem dados para o período/filtros selecionados.
+      </div>
+    </div>
+  );
+}
+
 // ─── Status das Preventivas ──────────────────────────────────────────────────
 interface GraficoPreventigasProps {
   dados?: PreventivaStatus[];
 }
-
-const prevMock: PreventivaStatus[] = [
-  { placa: "TWY2I61", horas_restantes: -990, status: "atrasado" },
-  { placa: "TJJ3E07", horas_restantes: -171, status: "atrasado" },
-  { placa: "PTV5G37", horas_restantes: -15, status: "atrasado" },
-  { placa: "ROG1I38", horas_restantes: 15, status: "atencao" },
-  { placa: "SGJ7I82", horas_restantes: 24, status: "atencao" },
-  { placa: "TCN7J72", horas_restantes: 45, status: "atencao" },
-  { placa: "ROG1I26", horas_restantes: 109, status: "no_prazo" },
-  { placa: "LUC7J90", horas_restantes: 113, status: "no_prazo" },
-  { placa: "ROE8F66", horas_restantes: 190, status: "no_prazo" },
-];
 
 export function GraficoPreventivas({ dados }: GraficoPreventigasProps) {
   const [fullscreen, setFullscreen] = useState(false);
@@ -1033,13 +1036,15 @@ export function GraficoPreventivas({ dados }: GraficoPreventigasProps) {
   const tickColor = isDark ? "#94a3b8" : "#64748b";
   const gridColor = isDark ? "#1e293b" : "#e2e8f0";
 
-  const source = dados && dados.length > 0 ? dados : prevMock;
+  const source = dados ?? [];
   const chartData = source.map((p) => ({
     nome: p.placa,
     val: 1,
     text: `${p.horas_restantes > 0 ? "+" : ""}${p.horas_restantes}h`,
     status: p.status,
   }));
+
+  if (chartData.length === 0) return <CardSemDados titulo="STATUS DAS PREVENTIVAS POR PLACA" />;
 
   const renderCustomBarLabel = (props: any) => {
     const { x, y, width, height, index } = props;
@@ -1167,12 +1172,6 @@ export function GraficoPreventivas({ dados }: GraficoPreventigasProps) {
 }
 
 // ─── Disponibilidade Semanal ──────────────────────────────────────────────────
-const semanalMock = [
-  { semana: "S1", disp: 99.8 }, { semana: "S2", disp: 99.6 },
-  { semana: "S3", disp: 99.8 }, { semana: "S4", disp: 93.3 },
-  { semana: "S5", disp: 99.1 },
-];
-
 interface GraficoSemanalProps {
   dados?: { semana: string; disp: number }[];
   periodoLabel?: string;
@@ -1184,7 +1183,8 @@ export function GraficoSemanal({ dados, periodoLabel }: GraficoSemanalProps) {
   const tickColor = isDark ? "#94a3b8" : "#64748b";
   const gridColor = isDark ? "#1e293b" : "#e2e8f0";
 
-  const chartData = dados && dados.length > 0 ? dados : semanalMock;
+  const chartData = dados ?? [];
+  if (chartData.length === 0) return <CardSemDados titulo={`DISPONIBILIDADE POR SEMANA DO MÊS${periodoLabel ? " · " + periodoLabel : ""}`} />;
   return (
     <div className="bg-white dark:bg-[#0f1115] rounded-3xl border border-zinc-100 dark:border-zinc-800 p-6 flex flex-col shadow-sm h-full">
       <div className="flex justify-between items-center mb-6">

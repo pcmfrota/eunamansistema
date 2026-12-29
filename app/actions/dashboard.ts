@@ -2,6 +2,8 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { getUserFilial } from "@/utils/filial";
+import { buscarTodasPaginas } from "@/lib/buscar-todas-paginas";
+import { hojeSP } from "@/lib/data-sp";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export type VeiculoDisp = {
@@ -231,7 +233,7 @@ export async function getDashboardData(filtros?: {
   let mesFiltro = filtros?.mes || 0;
   let anoFiltro = filtros?.ano || 0;
   let calSuzano: any = null;
-  const todayStr = agoraRef.toISOString().split('T')[0];
+  const todayStr = hojeSP(agoraRef);
 
   // Se o usuário selecionou um mês mas não um ano, assume o ano atual
   // para garantir que a busca no calendário Suzano sempre funcione
@@ -244,12 +246,15 @@ export async function getDashboardData(filtros?: {
     .select("id, placa, tipo, categoria, modulo, modelo, status, area, created_at, deleted_at");
   if (filialFiltro) eqQuery = eqQuery.eq('filial_id', filialFiltro);
 
-  let osBaseQuery = supabase.from("ordens_servico").select(`
+  const osBaseQuery = () => {
+    let q = supabase.from("ordens_servico").select(`
     id, status, horas_manutencao, data_abertura, data_fechamento, 
     equipamento_id, placa, classe, foi_enviado_reserva,
     horario_parada, horas_reserva_chegou, descricao, numero_os
   `);
-  if (filialFiltro) osBaseQuery = osBaseQuery.eq('filial_id', filialFiltro);
+    if (filialFiltro) q = q.eq('filial_id', filialFiltro);
+    return q;
+  };
 
   const [infraRes, eqRes, escalasRes, prevRes] = await Promise.all([
     mesFiltro === 0 
@@ -316,21 +321,27 @@ export async function getDashboardData(filtros?: {
   }
 
   // 3. Busca de Ordens de Serviço (agora com as datas precisas e filtro de filial)
-  let queryOS = osBaseQuery
-    .or(`data_fechamento.is.null,data_fechamento.gte.${inicioFiltro}`)
-    .or(`data_abertura.lte.${fimFiltro},horario_parada.lte.${fimFiltro}`);
-
-  if (filtros?.placa && filtros.placa.length > 0) {
-    queryOS = queryOS.in('placa', filtros.placa.map(p => p.toUpperCase()));
-  }
+  const queryOS = () => {
+    let q = osBaseQuery()
+      .or(`data_fechamento.is.null,data_fechamento.gte.${inicioFiltro}`)
+      .or(`data_abertura.lte.${fimFiltro},horario_parada.lte.${fimFiltro}`);
+    if (filtros?.placa && filtros.placa.length > 0) {
+      q = q.in('placa', filtros.placa.map(p => p.toUpperCase()));
+    }
+    return q;
+  };
 
   // Backlog pendente (módulo de etiquetas) — não é escopado pelo período do dashboard,
   // de propósito: é "tudo que está em aberto agora", igual ao resto do card. Traz só as
   // colunas necessárias pro somatório de horas estimadas (nunca as fotos de evidência).
-  let backlogQuery = supabase.from("backlog").select("status, status_programacao, tempo_execucao");
-  if (filialFiltro) backlogQuery = backlogQuery.eq('filial_id', filialFiltro);
+  const backlogQuery = () => {
+    let q = supabase.from("backlog").select("id, status, status_programacao, tempo_execucao");
+    if (filialFiltro) q = q.eq('filial_id', filialFiltro);
+    return q;
+  };
 
-  const [osRes, backlogRes] = await Promise.all([queryOS, backlogQuery]);
+  // Paginado: o PostgREST corta em 1000 linhas e backlog/OS já passaram disso.
+  const [osRes, backlogRes] = await Promise.all([buscarTodasPaginas(queryOS), buscarTodasPaginas(backlogQuery)]);
   const allOSUnfiltered = osRes.data ?? [];
   const backlogPendenteRows = backlogRes.data ?? [];
 
@@ -488,6 +499,17 @@ export async function getDashboardData(filtros?: {
     const placaSelUpper = filtros.placa.map(fp => fp.toUpperCase());
     placasFiltradas = placasFiltradas.filter(p => placaSelUpper.includes(p));
   }
+
+  // OS só da frota filtrada (categoria/módulo/área/placa). Antes Total OS, MTTR, MTBF, os
+  // gráficos por tipo e a disponibilidade semanal usavam TODAS as OS, enquanto DM/DO usavam
+  // só a frota filtrada; o MTTR, por exemplo, dividia horas da frota filtrada pelo número de
+  // corretivas da frota inteira.
+  const placasFiltradasSet = new Set(placasFiltradas);
+  const osDaFrota = allOS.filter(os => {
+    let p = os.placa?.toUpperCase().trim();
+    if (!p && os.equipamento_id) p = eqMapById.get(os.equipamento_id)?.placa?.toUpperCase().trim();
+    return !!p && placasFiltradasSet.has(p);
+  });
 
   // 5. Cálculos Otimizados
   const veiculos: VeiculoDisp[] = [];
@@ -801,7 +823,7 @@ export async function getDashboardData(filtros?: {
   const dm = hTotalDMPlanejadaGeral > 0 ? Math.round(((hTotalDMPlanejadaGeral - hIndispDMTotal) / hTotalDMPlanejadaGeral) * 1000) / 10 : 0;
   const doOp = hTotalDOPlanejadaGeral > 0 ? Math.round(((hTotalDOPlanejadaGeral - hIndispDOTotal) / hTotalDOPlanejadaGeral) * 1000) / 10 : 0;
 
-  const osCorretivas = allOS.filter(o => o.classe === 'CORRETIVA');
+  const osCorretivas = osDaFrota.filter(o => o.classe === 'CORRETIVA');
   const mttr = osCorretivas.filter(o => o.status === 'Fechada' || o.status === 'Concluída').length > 0 
     ? Math.round((hIndispDMTotal / osCorretivas.filter(o => o.status === 'Fechada' || o.status === 'Concluída').length) * 10) / 10 
     : 0;
@@ -812,7 +834,7 @@ export async function getDashboardData(filtros?: {
   const manutPorTipoMap = new Map<string, number>();
   const modelosMap = new Map<string, { soma: number, count: number }>();
 
-  allOS.forEach(os => {
+  osDaFrota.forEach(os => {
     const eq = os.equipamento_id ? eqMapById.get(os.equipamento_id) : null;
     const cat = eq?.categoria || "Outros";
     categoriasMap.set(cat, (categoriasMap.get(cat) || 0) + 1);
@@ -925,7 +947,7 @@ export async function getDashboardData(filtros?: {
   const semanas = Math.ceil((pFimTime - pInicioTime) / (7 * 86400000));
 
   // Pré-calcula os tempos das OS uma única vez
-  const osTimes = allOS.map(os => ({
+  const osTimes = osDaFrota.map(os => ({
     start: (os.horario_parada ? new Date(os.horario_parada) : new Date(os.data_abertura)).getTime(),
     end: (os.data_fechamento ? new Date(os.data_fechamento) : agoraRef).getTime()
   }));
@@ -962,9 +984,9 @@ export async function getDashboardData(filtros?: {
   const MESES_NOME = ["", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
   const result: DashboardData = {
-    totalOS: allOS.length,
-    emAndamento: allOS.filter(o => o.status === "Aberta").length,
-    osFechadas: allOS.filter(o => o.status === "Fechada" || o.status === "Concluída").length,
+    totalOS: osDaFrota.length,
+    emAndamento: osDaFrota.filter(o => o.status === "Aberta").length,
+    osFechadas: osDaFrota.filter(o => o.status === "Fechada" || o.status === "Concluída").length,
     disponibilidadeMedia: dm,
     dm,
     doOperacional: doOp,
@@ -1089,281 +1111,4 @@ export async function getDashboardData(filtros?: {
   // Salva no cache antes de retornar
   dashboardCache.set(cacheKey, { data: result, timestamp: agoraTimestamp });
   return result;
-}
-
-// ─── OS por Tipo de Frota ────────────────────────────────────────────────────
-export async function getOSporCategoria(
-  categoria: string,   // 'PIPA' | 'COMBOIO' | 'MUNCK' | 'MULTI'
-  mes?: number,
-  ano?: number,
-  dataInicio?: string,
-  dataFim?: string
-) {
-  const supabase = createClient();
-  const debugData: any = {
-    timestamp: new Date().toISOString(),
-    inputs: { categoria, mes, ano, dataInicio, dataFim }
-  };
-
-  try {
-    // 1. Mapear categoria para variações case-insensitive robustas (ex: pipa, PIPA, Pipa)
-    const catUpper = categoria.toUpperCase().trim();
-    let baseFiltro: string[] = [];
-    if (catUpper === "MULTI") {
-      baseFiltro = ["multi", "multifuncional"];
-    } else {
-      baseFiltro = [catUpper.toLowerCase()];
-    }
-
-    // Gera variações minúscula, maiúscula e Capitalized para cobrir qualquer padrão no banco
-    const tipoFiltro = Array.from(new Set(
-      baseFiltro.flatMap(f => [
-        f.toLowerCase(),
-        f.toUpperCase(),
-        f.charAt(0).toUpperCase() + f.slice(1).toLowerCase()
-      ])
-    ));
-    debugData.tipoFiltro = tipoFiltro;
-
-    // 2. Buscar equipamentos do tipo
-    const { data: equips, error: eqError } = await supabase
-      .from("equipamentos")
-      .select("id, placa, tipo, modelo, modulo, categoria, created_at, deleted_at");
-    
-    debugData.allEquipsCount = equips?.length || 0;
-    debugData.eqError = eqError;
-
-    const eqTimestamps = (equips ?? [])
-      .map(eq => eq.created_at ? new Date(eq.created_at).getTime() : null)
-      .filter((t): t is number => t !== null);
-    const minCreatedAt = eqTimestamps.length > 0 ? Math.min(...eqTimestamps) : Date.now();
-    const baselineThreshold = minCreatedAt + 7 * 24 * 60 * 60 * 1000;
-
-    // Filtra localmente os equipamentos para sabermos exatamente o que temos
-    const filteredEquips = (equips ?? []).filter(e => {
-      const tipoRaw = (e.tipo || '').toUpperCase().trim();
-      const TIPO_PARA_LABEL: Record<string, string> = {
-        'PIPA': 'PIPA',
-        'COMBOIO': 'COMBOIO',
-        'MUNCK': 'MUNCK',
-        'MULTIFUNCIONAL': 'MULTI',
-        'MULTI': 'MULTI',
-      };
-      if (TIPO_PARA_LABEL[tipoRaw] !== catUpper) return false;
-
-      // Filtro temporal de criação (com tratamento de baseline para meses passados)
-      const createdAt = e.created_at ? new Date(e.created_at).getTime() : 0;
-      const fimMesTime = new Date(fimFiltro).getTime();
-      const isPeriodBeforeSystemInit = fimMesTime < minCreatedAt;
-
-      if (isPeriodBeforeSystemInit) {
-        if (createdAt > baselineThreshold) return false;
-      } else {
-        if (createdAt > fimMesTime) return false;
-      }
-
-      // Filtro temporal de deleção
-      if (e.deleted_at) {
-        const deletedAt = new Date(e.deleted_at).getTime();
-        const inicioMesTime = new Date(inicioFiltro).getTime();
-        if (deletedAt < inicioMesTime) return false;
-      }
-
-      return true;
-    });
-
-    debugData.filteredEquipsCount = filteredEquips.length;
-    debugData.filteredEquipsSample = filteredEquips.slice(0, 5);
-
-    const platesSet = new Set(filteredEquips.map(e => e.placa?.toUpperCase().trim()).filter(Boolean));
-    const equipIdsSet = new Set(filteredEquips.map(e => e.id));
-    const placasOriginais = filteredEquips.map((e) => e.placa?.trim()).filter(Boolean);
-    const placas = Array.from(new Set(
-      placasOriginais.flatMap(p => [p, p.toUpperCase(), p.toLowerCase()])
-    ));
-    debugData.placas = placas;
-
-    // 3. Calcular período
-    let inicio = dataInicio;
-    let fim = dataFim;
-
-    if (!inicio || !fim) {
-      const mesFiltro = mes || new Date().getMonth() + 1;
-      const anoFiltro = ano || new Date().getFullYear();
-
-      const { data: cal } = await supabase
-        .from("calendario_suzano")
-        .select("data_inicio, data_fim")
-        .eq("mes", mesFiltro)
-        .eq("ano", anoFiltro)
-        .single();
-
-      inicio = cal?.data_inicio || `${anoFiltro}-${String(mesFiltro).padStart(2, "0")}-01`;
-      fim = cal?.data_fim || `${anoFiltro}-${String(mesFiltro).padStart(2, "0")}-30`;
-    }
-
-    // Garantir formato de data/hora seguro e compatível com os tipos do Postgrest
-    const inicioFiltro = inicio.includes("T") ? inicio : `${inicio}T00:00:00`;
-    const fimFiltro = fim.includes("T") ? fim : `${fim}T23:59:59`;
-    debugData.inicioFiltro = inicioFiltro;
-    debugData.fimFiltro = fimFiltro;
-
-    // Buscar escalas e OSs em paralelo (mesmas consultas robustas do dashboard principal)
-    const [escalasRes, osRes] = await Promise.all([
-      supabase
-        .from("escala_frota")
-        .select("placa, carga_horaria, periodo_inicio, periodo_fim"),
-      supabase
-        .from("ordens_servico")
-        .select(`
-          id, numero_os, status, descricao, classe,
-          data_abertura, data_fechamento, horario_parada,
-          horas_manutencao, foi_enviado_reserva, horas_reserva_chegou,
-          placa, equipamento_id
-        `)
-        .or(`data_abertura.lte.${fimFiltro},horario_parada.lte.${fimFiltro}`)
-    ]);
-
-    const escalas = escalasRes.data ?? [];
-    const osList = osRes.data ?? [];
-    debugData.allOsInDatabaseCount = osList.length;
-    debugData.osError = osRes.error;
-    debugData.escalasError = escalasRes.error;
-
-    // Filtra localmente por data e pertença a categoria
-    const osFiltradasData = osList.filter(os => {
-      // OS "Programado" é só planejamento futuro — não conta como indisponibilidade real.
-      if (os.status === 'Programado') return false;
-
-      const osPlaca = os.placa?.toUpperCase().trim();
-      const osEquipId = os.equipamento_id;
-
-      const isFromCategory = (osPlaca && platesSet.has(osPlaca)) || (osEquipId && equipIdsSet.has(osEquipId));
-      if (!isFromCategory) return false;
-
-      const ab = os.data_abertura || os.horario_parada || '';
-      const fc = os.data_fechamento;
-      const part1 = ab <= fimFiltro;
-      const part2 = !fc || fc >= inicioFiltro;
-      return part1 && part2;
-    });
-
-    debugData.osFiltradasDataCount = osFiltradasData.length;
-
-    // Mapeamento de escalas
-    const timeToMs = (tStr: string) => {
-      if (!tStr) return 0;
-      const [h, m] = tStr.split(':').map(Number);
-      return (h * 3600 + m * 60) * 1000;
-    };
-
-    const escalaMap = new Map<string, { carga_horaria: number, startOffset: number, endOffset: number, isOvernight: boolean }>();
-    escalas.forEach(e => {
-      const s = timeToMs(e.periodo_inicio);
-      const end = timeToMs(e.periodo_fim);
-      const pKey = e.placa?.toUpperCase().trim();
-      if (pKey) {
-        escalaMap.set(pKey, {
-          carga_horaria: Number(e.carga_horaria),
-          startOffset: s,
-          endOffset: end,
-          isOvernight: end <= s
-        });
-      }
-    });
-
-    // Mapear dias do período
-    const pInicioTime = new Date(inicioFiltro).getTime();
-    const pFimTime = new Date(fimFiltro).getTime();
-    const diffMsRange = Math.max(0, pFimTime - pInicioTime);
-    const diasReferencia = Math.floor(diffMsRange / 86400000) + 1;
-
-    const diasMesInfo = Array.from({ length: diasReferencia }).map((_, d) => {
-      const dC = new Date(pInicioTime);
-      dC.setDate(dC.getDate() + d);
-      const dStr = dC.toISOString().split('T')[0];
-      const d0 = new Date(`${dStr}T00:00:00`).getTime();
-      const d24 = d0 + 86400000;
-      return { d0, d24 };
-    });
-
-    // Calcular horas_impacto_do em memória para cada OS filtrada
-    const osProcessed = osFiltradasData.map(os => {
-      const start = parseLocal(os.horario_parada || os.data_abertura);
-      const endDMRaw = os.data_fechamento ? parseLocal(os.data_fechamento) : new Date().getTime();
-      const endDM = Math.min(endDMRaw, pFimTime);
-
-      let endDO = endDM;
-      if (os.foi_enviado_reserva && os.horas_reserva_chegou) {
-        const reservaTime = parseLocal(os.horas_reserva_chegou);
-        if (reservaTime > start && reservaTime < endDM) {
-          endDO = reservaTime;
-        }
-      }
-
-      let horas_impacto_do = 0;
-      const placaKey = os.placa?.toUpperCase().trim();
-      const escala = escalaMap.get(placaKey);
-
-      diasMesInfo.forEach(dia => {
-        const { d0, d24 } = dia;
-        let shiftStart = d0 + (escala?.startOffset || 0);
-        let shiftEnd = d0 + (escala?.endOffset || 0);
-        if (escala?.isOvernight) shiftEnd += 86400000;
-        if (!escala) shiftEnd = d24;
-
-        const intDOini = start > shiftStart ? start : shiftStart;
-        const intDOfim = endDO < shiftEnd ? endDO : shiftEnd;
-        if (intDOini < intDOfim) {
-          horas_impacto_do += (intDOfim - intDOini) / 3600000;
-        }
-      });
-
-      return {
-        ...os,
-        horas_impacto_do: Math.round(horas_impacto_do * 10) / 10
-      };
-    });
-
-    debugData.osProcessedSample = osProcessed.slice(0, 5);
-
-    // 5. Enriquecer com dados do equipamento
-    const equipMap = new Map(filteredEquips.map((e) => [e.placa?.toUpperCase().trim(), e]));
-
-    const result = osProcessed.map((os) => {
-      const eq = equipMap.get(os.placa?.toUpperCase().trim());
-      return {
-        ...os,
-        modelo: eq?.modelo || "—",
-        modulo: eq?.modulo || "—",
-      };
-    });
-
-    debugData.finalResultCount = result.length;
-    
-    try {
-      const fs = require('fs');
-      const path = require('path');
-      fs.writeFileSync(
-        path.join('c:\\Users\\jessi\\OneDrive\\Área de Trabalho\\EUNAMAN SISTEMA\\eunamansistema', 'tmp', 'debug.json'),
-        JSON.stringify(debugData, null, 2),
-        'utf-8'
-      );
-    } catch (e) {}
-
-    return result;
-
-  } catch (error: any) {
-    debugData.globalError = error.message;
-    try {
-      const fs = require('fs');
-      const path = require('path');
-      fs.writeFileSync(
-        path.join('c:\\Users\\jessi\\OneDrive\\Área de Trabalho\\EUNAMAN SISTEMA\\eunamansistema', 'tmp', 'debug.json'),
-        JSON.stringify(debugData, null, 2),
-        'utf-8'
-      );
-    } catch (e) {}
-    return [];
-  }
 }

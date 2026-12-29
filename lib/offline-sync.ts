@@ -1,5 +1,6 @@
 import { createClient } from "@/utils/supabase/client";
 import { localDb } from "./offline-db";
+import { buscarTodasPaginas } from "./buscar-todas-paginas";
 
 async function safeSyncStore(
   storeName: string,
@@ -180,8 +181,7 @@ const syncTasks: Record<
         equipamento:equipamento_id (placa, modulo)
       `)
       .not("equipamento_id", "is", null)
-      .order("data_abertura", { ascending: false })
-      .limit(1000),
+      .order("data_abertura", { ascending: false }),
 
   preventivas: (supabase) =>
     supabase
@@ -208,8 +208,7 @@ const syncTasks: Record<
     supabase
       .from("backlog")
       .select("*")
-      .order("created_at", { ascending: false })
-      .limit(2000),
+      .order("created_at", { ascending: false }),
 
   catalogo_manutencao: (supabase) =>
     supabase.from("catalogo_manutencao").select("*").order("sistema_codigo"),
@@ -308,7 +307,7 @@ const syncTasks: Record<
     supabase.from("filiais").select("id, nome, ativo").order("id"),
 
   custos_manutencao: (supabase) =>
-    supabase.from("custos_manutencao").select("*").order("data", { ascending: false }).limit(3000),
+    supabase.from("custos_manutencao").select("*").order("data", { ascending: false }),
 
   custos_fornecedores: (supabase) =>
     supabase.from("custos_fornecedores").select("*").order("nome_fantasia", { ascending: true }),
@@ -369,6 +368,53 @@ const syncTasks: Record<
     supabase.from("controle_baterias").select("*").order("data_vencimento_garantia", { ascending: true }).limit(5000),
 };
 
+// ─── Paginação ────────────────────────────────────────────────────────────────
+// O PostgREST do Supabase devolve no máximo 1000 linhas por requisição (max_rows), mesmo
+// com .limit() maior. Como o safeSyncStore apaga do aparelho o que não veio do servidor,
+// tabelas acima de 1000 linhas (OS, backlog, custos) perdiam registros localmente e os
+// painéis contavam a menos. Agora cada tabela é buscada em páginas de 1000 até acabar ou
+// até o teto abaixo. Se QUALQUER página falhar, nada é gravado (evita apagar dados locais
+// com uma lista incompleta).
+const PAGINA = 1000;
+
+// Teto de linhas por tabela (o mesmo .limit() que já existia, para não aumentar o tráfego).
+// Tabela fora do mapa = sem teto (busca tudo). OS, backlog e custos ficam sem teto de
+// propósito: os painéis offline calculam indicadores sobre elas.
+const TETO_LINHAS: Record<string, number> = {
+  preventivas: 1000,
+  lancamentos_captacao: 3000,
+  lavagens: 1000,
+  checklists_mecanicos: 500,
+  fichas_mao_obra: 1000,
+  apontamentos_mao_obra: 2000,
+  fichas_lubrificacao: 500,
+  horimetros: 3000,
+  afiacao: 500,
+  historico_exclusoes: 1000,
+  custos_parcelas: 1000,
+  insumos_fichas_abastecimento: 500,
+  insumos_ficha_insumos: 3000,
+  insumos_abastecimento_linhas: 3000,
+  insumos_fichas_recarga: 500,
+  insumos_recarga_itens: 2000,
+  insumos_skid_movimentos: 2000,
+  checklist_frota: 500,
+  controle_filtros_implemento: 150,
+  controle_baterias: 5000,
+};
+
+// Tabelas sem coluna "id" (não dá para desempatar a ordenação entre páginas): uma requisição só.
+const SEM_PAGINACAO = new Set(["role_permissions", "aux_config"]);
+
+async function buscarPaginado(
+  name: string,
+  fetchFn: (supabase: any) => any,
+  supabase: any
+): Promise<{ data: any[] | null; error: any }> {
+  if (SEM_PAGINACAO.has(name)) return fetchFn(supabase);
+  return buscarTodasPaginas(() => fetchFn(supabase), { pagina: PAGINA, teto: TETO_LINHAS[name] ?? Infinity });
+}
+
 /**
  * Sincroniza apenas as tabelas selecionadas de forma paralela com limite de concorrência.
  */
@@ -401,7 +447,7 @@ export async function syncTables(tableNames: string[], maxConcurrency = 4): Prom
     const currentSync = previousSync.then(async () => {
       try {
         console.log(`[Sync Engine] Buscando dados da tabela: ${name}...`);
-        const { data, error } = await fetchFn(supabase);
+        const { data, error } = await buscarPaginado(name, fetchFn, supabase);
         if (error) throw error;
 
         if (data) {

@@ -129,6 +129,13 @@ import {
 } from "@/app/afiacao/actions";
 
 import {
+  upsertCusto,
+  deleteCusto,
+  upsertFornecedor,
+  deleteFornecedor
+} from "@/app/custos/actions";
+
+import {
   criarEquipamento,
   salvarVeiculoCompleto,
   excluirEquipamento,
@@ -158,6 +165,26 @@ function resolveBacklogId(id: string): string {
   if (!id || !id.startsWith("temp_")) return id;
   const mapeado = tempToRealBacklogMap[id] || (typeof window !== "undefined" ? localStorage.getItem(`sync_backlog_map_${id}`) : null);
   return mapeado || id;
+}
+
+// Captação: ficha/lançamento criados offline recebem um id provisório no aparelho. Depois do
+// envio, o servidor devolve o id real; lançamentos, edições e fechamento enfileirados depois
+// usam o provisório e precisam ser traduzidos (antes falhavam por chave estrangeira e o
+// lançamento se perdia).
+function registrarIdRealCaptacao(tipo: "ficha" | "lanc", tempId: string, realId: string) {
+  try {
+    if (typeof window !== "undefined") localStorage.setItem(`sync_captacao_${tipo}_map_${tempId}`, realId);
+  } catch {}
+}
+
+function resolveIdCaptacao(tipo: "ficha" | "lanc", id: any): any {
+  if (typeof id !== "string" || !id) return id;
+  try {
+    const mapeado = typeof window !== "undefined" ? localStorage.getItem(`sync_captacao_${tipo}_map_${id}`) : null;
+    return mapeado || id;
+  } catch {
+    return id;
+  }
 }
 
 function resolveFichaIdInsumos(id: string): string {
@@ -351,27 +378,52 @@ export async function replaySyncItem(item: SyncItem): Promise<{ success: boolean
     
     else if (entity === "captacao") {
       if (action === "create") {
-        const res = await criarFicha(payload);
-        if (res && "error" in res) throw new Error(res.error);
+        const { _temp_id, ...dadosFicha } = payload || {};
+        const res = await criarFicha(dadosFicha);
+        if (res && "error" in res) {
+          // Reenvio depois de um envio que chegou ao servidor (ou ficha já criada em outro
+          // aparelho para a mesma placa/período): associa o provisório à ficha existente em vez
+          // de perder os lançamentos que dependem dela.
+          if (_temp_id && /já existe uma ficha/i.test(String(res.error))) {
+            const { createClient } = await import("@/utils/supabase/client");
+            const { data: existente } = await createClient()
+              .from("fichas_captacao")
+              .select("id")
+              .eq("placa", dadosFicha.placa)
+              .eq("mes", dadosFicha.mes)
+              .eq("ano", dadosFicha.ano)
+              .limit(1)
+              .maybeSingle();
+            if (!existente?.id) throw new Error(res.error);
+            registrarIdRealCaptacao("ficha", _temp_id, existente.id);
+          } else {
+            throw new Error(res.error);
+          }
+        } else if (_temp_id && (res as any)?.data?.id) {
+          registrarIdRealCaptacao("ficha", _temp_id, (res as any).data.id);
+        }
       } else if (action === "update") {
         const { id, ...updates } = payload;
-        const res = await atualizarFicha(id, updates);
+        const res = await atualizarFicha(resolveIdCaptacao("ficha", id), updates);
         if (res && "error" in res) throw new Error(res.error);
       } else if (action === "close") {
-        const res = await fecharFicha(payload.id);
+        const res = await fecharFicha(resolveIdCaptacao("ficha", payload.id));
         if (res && "error" in res) throw new Error(res.error);
       } else if (action === "delete") {
-        const res = await excluirFicha(payload.id);
+        const res = await excluirFicha(resolveIdCaptacao("ficha", payload.id));
         if (res && "error" in res) throw new Error(res.error);
       } else if (action === "add_lancamento") {
-        const res = await adicionarLancamento(payload);
+        const { _temp_id, ...dadosLanc } = payload || {};
+        const res = await adicionarLancamento({ ...dadosLanc, ficha_id: resolveIdCaptacao("ficha", dadosLanc.ficha_id) });
         if (res && "error" in res) throw new Error(res.error);
+        if (_temp_id && (res as any)?.data?.id) registrarIdRealCaptacao("lanc", _temp_id, (res as any).data.id);
       } else if (action === "update_lancamento") {
         const { id, ...updates } = payload;
-        const res = await atualizarLancamento(id, updates);
+        if (updates.ficha_id) updates.ficha_id = resolveIdCaptacao("ficha", updates.ficha_id);
+        const res = await atualizarLancamento(resolveIdCaptacao("lanc", id), updates);
         if (res && "error" in res) throw new Error(res.error);
       } else if (action === "delete_lancamento") {
-        const res = await excluirLancamento(payload.id);
+        const res = await excluirLancamento(resolveIdCaptacao("lanc", payload.id));
         if (res && "error" in res) throw new Error(res.error);
       }
     }
@@ -636,6 +688,41 @@ export async function replaySyncItem(item: SyncItem): Promise<{ success: boolean
         const res = await excluirEquipamentosMassivo(payload);
         if (res && "error" in res) throw new Error(res.error);
       }
+    }
+
+    // Custos e fornecedores: a tela de Custos enfileira estes itens offline, mas não havia
+    // tratamento aqui e o item caía no "return success" do fim, sendo removido da fila sem
+    // nunca chegar ao servidor (o lançamento sumia em silêncio).
+    else if (entity === "custos_manutencao" || entity === "custos_fornecedores") {
+      const ehCusto = entity === "custos_manutencao";
+      if (action === "create" || action === "update") {
+        const { _temp_id, ...campos } = payload || {};
+        // Prefixos das cópias provisórias criadas offline (CustoModal/FornecedorModal):
+        // um id desses nunca existiu no servidor, então vira insert.
+        if (typeof campos.id === "string" && /^(custo_|fornecedor_|temp_)/.test(campos.id)) delete campos.id;
+        const formData = deserializeToFormData(campos);
+        const res = ehCusto ? await upsertCusto(formData) : await upsertFornecedor(formData);
+        if (res && "error" in res && res.error) throw new Error(res.error);
+        if (action === "create" && typeof _temp_id === "string") {
+          try { await localDb.delete(entity, _temp_id); } catch {}
+        }
+      } else if (action === "delete") {
+        const id = payload?.id ?? payload;
+        // Cópia provisória que nunca foi ao servidor: nada para excluir lá.
+        if (typeof id === "string" && /^(custo_|fornecedor_|temp_)/.test(id)) return { success: true };
+        const res = ehCusto ? await deleteCusto(id) : await deleteFornecedor(id);
+        if (res && "error" in res && res.error) throw new Error(res.error);
+      } else {
+        return { success: false, error: `Ação desconhecida: ${entity}:${action}`, retryable: false };
+      }
+    }
+
+    else {
+      // Entidade sem tratamento: antes retornava sucesso e o item era descartado da fila sem
+      // ser enviado. Agora fica registrado como falha (não reenviável) para aparecer na
+      // central de sincronização em vez de sumir.
+      console.error(`[Sync Engine] Entidade sem replay: ${entity}:${action}`);
+      return { success: false, error: `Tipo de registro sem envio configurado: ${entity}`, retryable: false };
     }
 
     return { success: true };

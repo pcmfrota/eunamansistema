@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/utils/supabase/server";
+import { buscarTodasPaginas } from "@/lib/buscar-todas-paginas";
 
 export type PeriodoSuzano = {
   mes: number;
@@ -41,17 +42,20 @@ export async function getOSDashboardData(): Promise<OSDashboardData> {
       .select("mes, ano, data_inicio, data_fim")
       .order("ano", { ascending: true })
       .order("mes", { ascending: true }),
-    supabase
-      .from("ordens_servico")
-      .select(`
+    // Paginado: ordens_servico já passou de 1000 linhas (limite por requisição do PostgREST).
+    buscarTodasPaginas(() =>
+      supabase
+        .from("ordens_servico")
+        .select(`
         id, numero_os, placa, modulo, status, data_abertura, data_fechamento, 
         horas_manutencao, classe, motivo, sistema, sub_sistema, equipamento_id, 
         horario_parada, foi_enviado_reserva, qual_reserva, horas_reserva_chegou,
         equipamento:equipamento_id (placa, modulo)
       `)
-      // Regra D-1: Nunca considerar dados do dia atual (D0)
-      .lte("data_abertura", new Date(new Date().setHours(0,0,0,0)).toISOString())
-      .order("data_abertura", { ascending: false }),
+        // Regra D-1: Nunca considerar dados do dia atual (D0)
+        .lte("data_abertura", new Date(new Date().setHours(0,0,0,0)).toISOString())
+        .order("data_abertura", { ascending: false })
+    ),
   ]);
 
   const periodos: PeriodoSuzano[] = (periRes.data ?? []).map((p: any) => ({

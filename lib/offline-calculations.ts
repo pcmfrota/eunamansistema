@@ -352,6 +352,15 @@ export async function getOfflineDashboardData(filtros?: {
 
   let placasFiltradas = frotaFiltrada.map(eq => eq.placa?.toUpperCase().trim());
 
+  // OS só da frota filtrada: mesma regra de app/actions/dashboard.ts, para os indicadores
+  // offline baterem com os online (Total OS, MTTR, MTBF e gráficos por tipo).
+  const placasFiltradasSet = new Set(placasFiltradas);
+  const osDaFrota = filteredOS.filter(os => {
+    let p = os.placa?.toUpperCase().trim();
+    if (!p && os.equipamento_id) p = eqMapById.get(os.equipamento_id)?.placa?.toUpperCase().trim();
+    return !!p && placasFiltradasSet.has(p);
+  });
+
   const timeToMs = (tStr: string) => {
     if (!tStr) return 0;
     const [h, m] = tStr.split(':').map(Number);
@@ -612,7 +621,7 @@ export async function getOfflineDashboardData(filtros?: {
   const dm = hTotalDMPlanejadaGeral > 0 ? Math.round(((hTotalDMPlanejadaGeral - hIndispDMTotal) / hTotalDMPlanejadaGeral) * 1000) / 10 : 0;
   const doOp = hTotalDOPlanejadaGeral > 0 ? Math.round(((hTotalDOPlanejadaGeral - hIndispDOTotal) / hTotalDOPlanejadaGeral) * 1000) / 10 : 0;
 
-  const osCorretivas = filteredOS.filter(o => o.classe === 'CORRETIVA');
+  const osCorretivas = osDaFrota.filter(o => o.classe === 'CORRETIVA');
   const mttr = osCorretivas.filter(o => o.status === 'Fechada' || o.status === 'Concluída').length > 0 
     ? Math.round((hIndispDMTotal / osCorretivas.filter(o => o.status === 'Fechada' || o.status === 'Concluída').length) * 10) / 10 
     : 0;
@@ -623,7 +632,7 @@ export async function getOfflineDashboardData(filtros?: {
   const manutPorTipoMap = new Map<string, number>();
   const modelosMap = new Map<string, { soma: number, count: number }>();
 
-  filteredOS.forEach(os => {
+  osDaFrota.forEach(os => {
     const eq = os.equipamento_id ? eqMapById.get(os.equipamento_id) : null;
     const cat = eq?.categoria || "Outros";
     categoriasMap.set(cat, (categoriasMap.get(cat) || 0) + 1);
@@ -769,9 +778,9 @@ export async function getOfflineDashboardData(filtros?: {
   };
 
   return {
-    totalOS: filteredOS.length,
-    emAndamento: filteredOS.filter(o => o.status === "Aberta").length,
-    osFechadas: filteredOS.filter(o => o.status === "Fechada" || o.status === "Concluída").length,
+    totalOS: osDaFrota.length,
+    emAndamento: osDaFrota.filter(o => o.status === "Aberta").length,
+    osFechadas: osDaFrota.filter(o => o.status === "Fechada" || o.status === "Concluída").length,
     disponibilidadeMedia: dm,
     dm: dm,
     doOperacional: doOp,

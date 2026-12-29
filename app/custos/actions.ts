@@ -4,6 +4,7 @@ import { createClient } from "@/utils/supabase/server";
 import { revalidatePath } from "next/cache";
 import { registrarExclusao, registrarExclusoesEmLote } from "@/lib/audit-log";
 import { CATEGORIAS_POR_AREA } from "./config";
+import { buscarTodasPaginas } from "@/lib/buscar-todas-paginas";
 
 export type StatusCusto = "PAGO" | "AG_PAGAMENTO" | "FATURADO" | "PAGO_CARTAO";
 export type TipoManutencaoCusto = "CORRETIVA" | "PREVENTIVA" | "PREDITIVA";
@@ -154,10 +155,13 @@ export async function getCustosHistorico() {
 
 export async function getCustos() {
   const supabase = createClient();
-  const { data, error } = await supabase
-    .from("custos_manutencao")
-    .select("*")
-    .order("data", { ascending: false });
+  // Paginado: a tabela já passou de 1000 linhas (limite por requisição do PostgREST).
+  const { data, error } = await buscarTodasPaginas(() =>
+    supabase
+      .from("custos_manutencao")
+      .select("*")
+      .order("data", { ascending: false })
+  );
 
   if (error) {
     console.error("Erro getCustos:", error);

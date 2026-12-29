@@ -1355,7 +1355,9 @@ export default function CaptacaoClient({
       };
 
       await localDb.put('fichas_captacao', offlineFicha);
-      await localDb.addToQueue('captacao', 'create', payload);
+      // _temp_id: no envio, o id real gerado pelo servidor é associado a este id provisório,
+      // para os lançamentos/fechamento feitos offline nesta ficha irem para a ficha certa.
+      await localDb.addToQueue('captacao', 'create', { ...payload, _temp_id: tempId });
       window.dispatchEvent(new CustomEvent('offline-db-updated-sync_queue'));
 
       setFichas(prev => [offlineFicha, ...prev]);
@@ -1573,7 +1575,7 @@ export default function CaptacaoClient({
       };
 
       await localDb.put('lancamentos_captacao', offlineRow);
-      await localDb.addToQueue('captacao', 'add_lancamento', payload);
+      await localDb.addToQueue('captacao', 'add_lancamento', { ...payload, _temp_id: tempId });
       window.dispatchEvent(new CustomEvent('offline-db-updated-sync_queue'));
 
       setFichas(prev => prev.map(f => {
@@ -1598,7 +1600,9 @@ export default function CaptacaoClient({
         ...payload
       };
       await localDb.put('lancamentos_captacao', updatedRow);
-      await localDb.addToQueue('captacao', 'update', { id: editingLancamentoId, ...payload });
+      // 'update_lancamento' (não 'update'): 'update' é da ficha e mandava o id do lançamento
+      // para atualizarFicha, que falhava sempre e travava a fila deste aparelho.
+      await localDb.addToQueue('captacao', 'update_lancamento', { id: editingLancamentoId, ...payload });
       window.dispatchEvent(new CustomEvent('offline-db-updated-sync_queue'));
 
       setFichas(prev => prev.map(f => {
