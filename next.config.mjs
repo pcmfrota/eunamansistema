@@ -1,20 +1,5 @@
-import fs from 'fs';
-import path from 'path';
-
-try {
-  const filePath = path.join(process.cwd(), 'app', 'captacao', 'CaptacaoClient.tsx');
-  if (fs.existsSync(filePath)) {
-    const content = fs.readFileSync(filePath, 'utf8');
-    // If the file contains typical Mojibake characters, decode it
-    if (content.includes('Ã£') || content.includes('Ã§') || content.includes('Ã¡') || content.includes('ðŸ')) {
-      const fixedContent = Buffer.from(content, 'latin1').toString('utf8');
-      fs.writeFileSync(filePath, fixedContent, 'utf8');
-      console.log('✅ [Mojibake Fixer] CaptacaoClient.tsx spelling restored to Portuguese successfully!');
-    }
-  }
-} catch (err) {
-  console.error('❌ [Mojibake Fixer] Error fixing spelling:', err);
-}
+// Obs.: havia aqui um "Mojibake Fixer" que regravava app/captacao/CaptacaoClient.tsx a cada
+// dev/build (efeito colateral escondido no config). O arquivo já está em UTF-8 correto; removido.
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -40,6 +25,17 @@ const nextConfig = {
   // Headers para Digital Asset Links (TWA/Android verificação)
   async headers() {
     return [
+      {
+        // Cabeçalhos de segurança básicos em todas as respostas
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self)" },
+        ],
+      },
       {
         source: "/.well-known/assetlinks.json",
         headers: [

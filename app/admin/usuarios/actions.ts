@@ -104,6 +104,11 @@ export async function createNewUser(formData: FormData) {
   const role = formData.get("role") as string;
   const filialId = (formData.get("filial_id") as string) || "MATRIZ";
 
+  // Segurança: só admin cria usuário (esta action usa service role e é chamável por POST).
+  const check = await verificarAdmin(createServerClient());
+  if ("error" in check) return { error: check.error };
+  if (!/^[a-z_]{2,40}$/.test(String(role || ""))) return { error: "Cargo inválido." };
+
   try {
     const adminClient = getAdminClient();
 
@@ -144,6 +149,10 @@ export async function createNewUser(formData: FormData) {
 export async function deleteUser(userId: string) {
   try {
     const supabase = createServerClient();
+
+    // Segurança: só admin exclui usuário (esta action usa service role e é chamável por POST).
+    const check = await verificarAdmin(supabase);
+    if ("error" in check) return { error: check.error };
 
     // Captura o snapshot do perfil ANTES de excluir, pois o registro em `profiles`
     // cascateia (e desaparece) assim que o usuário é apagado do Auth.

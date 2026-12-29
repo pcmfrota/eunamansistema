@@ -33,3 +33,10 @@ yarn-debug.log*
 yarn-error.log*
 
 tsconfig.tsbuildinfo
+
+# Scripts locais com credenciais/dumps de banco: nunca versionar
+tmp/
+create-admin.mjs
+reset-admin.mjs
+reset-all-users.mjs
+brain/scratch/

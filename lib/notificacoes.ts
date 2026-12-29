@@ -1,4 +1,6 @@
-'use server'
+// Sem 'use server' de propósito: com a diretiva, notificarPapeis virava um endpoint público
+// (chamável por POST por qualquer um) que usa service role. Aqui é só um módulo de servidor,
+// importado por server actions que já validam o usuário.
 
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 
