@@ -162,6 +162,15 @@ function ChartTooltip({ active, payload, label }: any) {
   )
 }
 
+/** Cor da faixa lateral da linha e da bolinha do resumo, por status. */
+const COR_STATUS_LINHA: Record<string, string> = {
+  "CONCLUÍDO": "#10b981",
+  "PROGRAMADO": "#9ca3af",
+  "EM ANDAMENTO": "#3b82f6",
+  "REPROGRAMADO": "#f59e0b",
+  "CANCELADO": "#ef4444",
+}
+
 const StatusBadge = ({ status }: { status: string }) => {
   const cl: Record<string, string> = {
     "CONCLUÍDO":    "bg-emerald-100 text-emerald-700 border-emerald-300 shadow-sm",
@@ -527,27 +536,64 @@ function TabProgSemanal({
     XLSX.writeFile(wb, `programacao_preventiva_${anoAtivo}.xlsx`)
   }
 
+  // Visão: só a semana escolhida (padrão, igual à planilha) ou o mês inteiro separado por semana.
+  const [escopo, setEscopo] = useState<"semana" | "mes">("semana")
   const [filtroStatus, setFiltroStatus] = useState<string[]>([])
-  const [filtroPlaca, setFiltroPlaca] = useState("")
+  const [filtroPlaca, setFiltroPlaca] = useState<string[]>([])
   const [filtroModulo, setFiltroModulo] = useState<string[]>([])
+  const [filtroCategoria, setFiltroCategoria] = useState<string[]>([])
+  const [filtroTipoManut, setFiltroTipoManut] = useState<string[]>([])
+  const [busca, setBusca] = useState("")
 
-  const applyFilters = (list: ProgSemanal[]) => list.filter(p =>
-    (filtroStatus.length === 0 || filtroStatus.includes(p.status)) &&
-    (filtroPlaca ? p.placa === filtroPlaca : true) &&
-    (filtroModulo.length === 0 || filtroModulo.includes(String(p.modulo)))
-  )
+  const txt = (v: unknown) => String(v ?? "").trim()
+  const itensDoMes = useMemo(() => progSemanais.filter(p => p.mes_numero === mesAtivo), [progSemanais, mesAtivo])
+  const itensEscopo = escopo === "mes" ? itensDoMes : itensDaSemana
 
-  // Uma única tabela por semana, igual à planilha (sem separar Preventiva/Documentação em
-  // seções distintas) — o tipo de manutenção agora é apenas mais uma coluna da linha.
-  const itensFiltrados = applyFilters(itensDaSemana)
+  // Todos os filtros menos status (o resumo por status usa esta lista para contar)
+  const filtrarSemStatus = (list: ProgSemanal[]) => {
+    const q = busca.trim().toUpperCase()
+    return list.filter(p =>
+      (filtroPlaca.length === 0 || filtroPlaca.includes(txt(p.placa))) &&
+      (filtroModulo.length === 0 || filtroModulo.includes(txt(p.modulo))) &&
+      (filtroCategoria.length === 0 || filtroCategoria.includes(txt(p.categoria_operacional))) &&
+      (filtroTipoManut.length === 0 || filtroTipoManut.includes(txt(p.tipo))) &&
+      (!q || [p.placa, p.modulo, p.categoria_operacional, p.tipo, p.observacoes, p.mpbt, p.horimetro_dia]
+        .some(v => txt(v).toUpperCase().includes(q)))
+    )
+  }
+  const semStatus = filtrarSemStatus(itensEscopo)
+  // Ordem estável: data de início da execução, depois placa
+  const itensFiltrados = semStatus
+    .filter(p => filtroStatus.length === 0 || filtroStatus.includes(p.status))
+    .sort((a, b) => ordemCronologica(a, b)
+      || txt(a.data_inicio_exec).localeCompare(txt(b.data_inicio_exec))
+      || txt(a.placa).localeCompare(txt(b.placa)))
 
-  const placasUnicas = Array.from(new Set(progSemanais.map(p => p.placa).filter(Boolean)))
-  const modulosUnicos = Array.from(new Set(progSemanais.map(p => String(p.modulo)).filter(Boolean)))
+  // Opções dos filtros: só o que existe no mês aberto (mais o que já estiver marcado)
+  const opcoesDe = (vals: unknown[], marcados: string[]) =>
+    Array.from(new Set([...vals.map(txt).filter(Boolean), ...marcados])).sort().map(v => ({ value: v, label: v }))
+  const opPlacas = opcoesDe(itensDoMes.map(p => p.placa), filtroPlaca)
+  const opModulos = opcoesDe(itensDoMes.map(p => p.modulo), filtroModulo)
+  const opCategorias = opcoesDe(itensDoMes.map(p => p.categoria_operacional), filtroCategoria)
+  const opTiposManut = opcoesDe(itensDoMes.map(p => p.tipo), filtroTipoManut)
+  const temFiltro = filtroStatus.length + filtroPlaca.length + filtroModulo.length + filtroCategoria.length + filtroTipoManut.length > 0 || !!busca.trim()
+  const limparFiltros = () => {
+    setFiltroStatus([]); setFiltroPlaca([]); setFiltroModulo([]); setFiltroCategoria([]); setFiltroTipoManut([]); setBusca("")
+  }
+  const contagemStatus = STATUS_OPT.map(st => ({ st, n: semStatus.filter(p => p.status === st).length }))
+  const alternarStatus = (st: string) =>
+    setFiltroStatus(prev => prev.includes(st) ? prev.filter(x => x !== st) : [...prev, st])
 
-  const pctColor = pctSemana >= 100 ? "#22c55e" : pctSemana >= 50 ? "#f59e0b" : "#ef4444"
-  const ordLabel = weekInfo
-    ? `${ORDINAL[weekInfo.semana_numero]} SEMANA DE ${MESES[mesAtivo - 1].toUpperCase()}`
-    : ""
+  // % do cabeçalho: semana (como antes) ou mês inteiro
+  const pctMes = itensDoMes.length ? Math.round(itensDoMes.filter(p => p.status === "CONCLUÍDO").length / itensDoMes.length * 100) : 0
+  const pctExibido = escopo === "mes" ? pctMes : pctSemana
+  const pctColor = pctExibido >= 100 ? "#22c55e" : pctExibido >= 50 ? "#f59e0b" : "#ef4444"
+  const ordLabel = escopo === "mes"
+    ? `MÊS DE ${MESES[mesAtivo - 1].toUpperCase()}`
+    : weekInfo
+      ? `${ORDINAL[weekInfo.semana_numero]} SEMANA DE ${MESES[mesAtivo - 1].toUpperCase()}`
+      : ""
+  const hojeISO = hojeLocalISO()
 
   // Count items per week for badges
   const countPerWeek = useMemo(() => {
@@ -632,8 +678,8 @@ function TabProgSemanal({
     const pctCl = pct >= 100 ? "text-emerald-400" : pct > 0 ? "text-amber-400" : "text-red-400"
 
     return (
-      <div className="flex flex-col md:grid text-[10px] border-b border-gray-100 hover:bg-gray-50/30 transition-colors group items-start md:items-center p-3 md:p-0 gap-2 md:gap-0 relative"
-        style={{ gridTemplateColumns: ROW_GRID_COLUMNS }}>
+      <div className="flex flex-col md:grid text-[10px] border-b border-gray-100 odd:bg-white even:bg-gray-50/60 hover:bg-green-50/60 transition-colors group items-start md:items-center p-3 md:p-0 gap-2 md:gap-0 relative border-l-4"
+        style={{ gridTemplateColumns: ROW_GRID_COLUMNS, borderLeftColor: COR_STATUS_LINHA[item.status] ?? "#d1d5db" }}>
         
         {/* Mobile Header: Placa, Módulo, Categoria */}
         <div className="flex md:hidden items-center justify-between w-full mb-1">
@@ -787,14 +833,15 @@ function TabProgSemanal({
         <div className="flex gap-1 flex-wrap">
           {semanasDoMes.map(w => {
             const count = countPerWeek.get(w.semana_iso) ?? 0
-            const isActive = w.semana_iso === semanaIsoAtiva
+            const isActive = escopo === "semana" && w.semana_iso === semanaIsoAtiva
+            const ehHoje = w.data_inicio <= hojeISO && hojeISO <= w.data_fim
             
             const itensW = progSemanais.filter(p => p.mes_numero === mesAtivo && (p.semana_iso === w.semana_iso || p.semana_numero === w.semana_numero))
             const conclW = itensW.filter(p => p.status === "CONCLUÍDO").length
             const pctW = itensW.length > 0 ? Math.round((conclW / itensW.length) * 100) : 0
             
             return (
-              <button key={w.semana_iso} onClick={() => setSemanaIsoAtiva(w.semana_iso)}
+              <button key={w.semana_iso} onClick={() => { setSemanaIsoAtiva(w.semana_iso); setEscopo("semana") }}
                 title={`${fmtBR(w.data_inicio)} À ${fmtBR(w.data_fim)} — SEMANA ${w.semana_iso}`}
                 className={`relative flex flex-col items-center px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
                   isActive
@@ -816,7 +863,10 @@ function TabProgSemanal({
                     </span>
                   )}
                 </div>
-                <span className={`text-[10px] font-bold mt-0.5 ${isActive ? "text-green-100" : "text-gray-500"}`}>S{w.semana_iso}</span>
+                <span className={`text-[10px] font-bold mt-0.5 ${isActive ? "text-green-100" : "text-gray-500"}`}>
+                  S{w.semana_iso} · {fmtBR(w.data_inicio).slice(0, 5)}{ehHoje ? " · HOJE" : ""}
+                </span>
+                {ehHoje && !isActive && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-green-600" />}
                 {count > 0 && (
                   <span className={`absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full text-[8px] font-black flex items-center justify-center ${
                     isActive ? "bg-white text-green-700" : "bg-green-600 text-white"}`}>
@@ -827,6 +877,13 @@ function TabProgSemanal({
             )
           })}
         </div>
+        <button type="button" onClick={() => setEscopo("mes")}
+          title="Ver todas as semanas do mês numa lista só"
+          className={`flex flex-col items-center px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
+            escopo === "mes" ? "bg-green-700 text-white border-green-600 shadow-lg shadow-green-900/30" : "bg-white text-gray-800 border-gray-300 hover:bg-gray-100"}`}>
+          <span>Mês inteiro</span>
+          <span className={`text-[10px] font-bold mt-0.5 ${escopo === "mes" ? "text-green-100" : "text-gray-500"}`}>{itensDoMes.length} lançamentos</span>
+        </button>
         <div className="ml-auto flex items-center gap-2">
           <button onClick={handleExport}
             className="flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 bg-white text-gray-600 text-sm font-bold hover:bg-gray-50 transition-colors shadow-sm">
@@ -854,45 +911,46 @@ function TabProgSemanal({
       <ImportProgPrevModal isOpen={showImport} onClose={() => setShowImport(false)} />
 
       {/* Filter Bar */}
-      <div className="flex flex-wrap items-center gap-3 bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
-        <span className="text-[10px] font-black uppercase tracking-widest text-gray-500 mr-2">Filtros</span>
-        
-        <div className="w-36">
-          <CheckboxMultiSelect
-            values={filtroStatus}
-            onChange={setFiltroStatus}
-            options={STATUS_OPT.map(s => ({ value: s, label: s }))}
-            placeholder="TODOS STATUS"
-          />
+      <div className="flex flex-col gap-3 bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[10px] font-black uppercase tracking-widest text-gray-500 mr-1">Filtros</span>
+          <div className="relative">
+            <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar placa, obs, horímetro..."
+              className="w-56 pl-3 pr-7 py-2 text-xs rounded-lg border border-gray-300 bg-gray-50 text-gray-900 outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-500" />
+            {busca && (
+              <button type="button" onClick={() => setBusca("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"><X size={12} /></button>
+            )}
+          </div>
+          <CheckboxMultiSelect values={filtroPlaca} onChange={setFiltroPlaca} options={opPlacas} placeholder="TODAS PLACAS" />
+          <CheckboxMultiSelect values={filtroModulo} onChange={setFiltroModulo} options={opModulos} placeholder="TODOS MÓDULOS" />
+          <CheckboxMultiSelect values={filtroCategoria} onChange={setFiltroCategoria} options={opCategorias} placeholder="TODAS CATEGORIAS" />
+          <CheckboxMultiSelect values={filtroTipoManut} onChange={setFiltroTipoManut} options={opTiposManut} placeholder="TODOS TIPOS MANUT." />
+          <CheckboxMultiSelect values={filtroStatus} onChange={setFiltroStatus} options={STATUS_OPT.map(s => ({ value: s, label: s }))} placeholder="TODOS STATUS" />
+          {temFiltro && (
+            <button onClick={limparFiltros}
+              className="ml-auto text-[10px] font-bold text-red-500 uppercase tracking-widest hover:bg-red-50 px-2 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+              <X size={12} /> Limpar
+            </button>
+          )}
         </div>
-
-        <div className="w-40">
-          <SearchableSelect 
-            name="filtroPlaca"
-            value={filtroPlaca} 
-            onChange={setFiltroPlaca}
-            options={placasUnicas.map(p => ({ value: p, label: p }))}
-            placeholder="TODAS PLACAS"
-          />
+        {/* Resumo por status (clique para filtrar) */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
+          <span className="text-[10px] font-bold uppercase tracking-widest text-gray-500 mr-1">
+            {escopo === "mes" ? "No mês" : "Na semana"}: {semStatus.length}
+          </span>
+          {contagemStatus.map(({ st, n }) => {
+            const ativo = filtroStatus.includes(st)
+            return (
+              <button key={st} type="button" onClick={() => alternarStatus(st)} disabled={n === 0 && !ativo}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-default ${
+                  ativo ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}>
+                <span className="w-2 h-2 rounded-full" style={{ background: COR_STATUS_LINHA[st] }} />
+                {st} <span className={ativo ? "text-white" : "text-gray-900"}>{n}</span>
+              </button>
+            )
+          })}
+          {temFiltro && <span className="ml-auto text-[10px] text-gray-500">Exibindo {itensFiltrados.length} de {itensEscopo.length}</span>}
         </div>
-
-        <div className="w-36">
-          <CheckboxMultiSelect
-            values={filtroModulo}
-            onChange={setFiltroModulo}
-            options={modulosUnicos.map(m => ({ value: m, label: m }))}
-            placeholder="TODOS MÓDULOS"
-          />
-        </div>
-
-        {(filtroStatus.length > 0 || filtroPlaca || filtroModulo.length > 0) && (
-          <button
-            onClick={() => { setFiltroStatus([]); setFiltroPlaca(""); setFiltroModulo([]) }}
-            className="ml-auto text-[10px] font-bold text-red-500 uppercase tracking-widest hover:bg-red-50 px-2 py-1.5 rounded-lg transition-colors flex items-center gap-1"
-          >
-            <X size={12} /> Limpar
-          </button>
-        )}
       </div>
 
       {/* Week card — matches Excel layout */}
@@ -904,7 +962,13 @@ function TabProgSemanal({
             <div>
               <div className="flex flex-wrap md:flex-nowrap items-center gap-2 md:gap-3 mb-1">
                 <span className="text-[10px] font-bold text-black uppercase tracking-widest">% Programação</span>
-                {weekInfo && (
+                {escopo === "mes" && semanasDoMes.length > 0 && (
+                  <span className="text-red-500 font-black text-sm">
+                    {fmtBR(semanasDoMes[0].data_inicio)} À {fmtBR(semanasDoMes[semanasDoMes.length - 1].data_fim)}
+                    <span className="ml-2 text-black font-normal text-[11px]">— {semanasDoMes.length} SEMANAS</span>
+                  </span>
+                )}
+                {escopo === "semana" && weekInfo && (
                   <span className="text-red-500 font-black text-sm">
                     {fmtBR(weekInfo.data_inicio)} À {fmtBR(weekInfo.data_fim)}
                     <span className="ml-2 text-black font-normal text-[11px]">— SEMANA {semanaIsoAtiva}</span>
@@ -912,7 +976,7 @@ function TabProgSemanal({
                 )}
               </div>
               <p className="text-4xl md:text-5xl font-black leading-none" style={{ color: pctColor }}>
-                {pctSemana}%
+                {pctExibido}%
               </p>
             </div>
             {/* Right: title */}
@@ -921,7 +985,7 @@ function TabProgSemanal({
                 PROGRAMAÇÃO SEMANAL ({ordLabel})
               </p>
               <p className="text-xs text-black mt-1">
-                {ORDINAL[mesAtivo]?.replace("ª","°")} {MESES[mesAtivo - 1]} — {anoAtivo} &nbsp;·&nbsp; SEMANA {semanaIsoAtiva}
+                {ORDINAL[mesAtivo]?.replace("ª","°")} {MESES[mesAtivo - 1]} — {anoAtivo}{escopo === "semana" && <> &nbsp;·&nbsp; SEMANA {semanaIsoAtiva}</>}
               </p>
             </div>
           </div>
@@ -930,10 +994,39 @@ function TabProgSemanal({
         {/* Table — uma única lista, igual à planilha */}
         <div className="p-4 flex flex-col gap-3">
           <TableHeader />
-          {itensFiltrados.length > 0
-            ? itensFiltrados.map(item => <StatusRow key={item.id} item={item} />)
-            : <div className="py-6 text-center text-zinc-700 text-xs">Nenhum lançamento nesta semana. Clique em "+ Adicionar".</div>
-          }
+          {itensFiltrados.length === 0 ? (
+            <div className="py-6 text-center text-gray-500 text-xs">
+              {temFiltro ? "Nenhum lançamento com esses filtros." : escopo === "mes" ? "Nenhum lançamento neste mês." : 'Nenhum lançamento nesta semana. Clique em "+ Adicionar".'}
+            </div>
+          ) : escopo === "semana" ? (
+            itensFiltrados.map(item => <StatusRow key={item.id} item={item} />)
+          ) : (
+            // Mês inteiro: separado por semana, na ordem das datas
+            Array.from(itensFiltrados.reduce((m, it) => {
+              const k = it.semana_iso ?? 0
+              if (!m.has(k)) m.set(k, [])
+              m.get(k)!.push(it)
+              return m
+            }, new Map<number, ProgSemanal[]>()).entries()).map(([w, rows]) => {
+              const wi = semanasDoMes.find(x => x.semana_iso === w)
+              const concl = rows.filter(r => r.status === "CONCLUÍDO").length
+              const pctW = Math.round(concl / rows.length * 100)
+              return (
+                <div key={w} className="flex flex-col">
+                  <div className="flex flex-wrap items-center gap-3 px-3 py-2 rounded-lg bg-green-50 border border-green-200 text-[11px] font-black text-green-900 uppercase tracking-wider">
+                    <span>{wi ? `${ORDINAL[wi.semana_numero]} semana` : "Semana"} · S{String(w).padStart(2, "0")}</span>
+                    {(wi?.data_inicio || rows[0]?.data_inicio) && (
+                      <span className="font-bold text-green-800 normal-case">
+                        {fmtBR(wi?.data_inicio ?? rows[0].data_inicio)} a {fmtBR(wi?.data_fim ?? rows[0].data_fim)}
+                      </span>
+                    )}
+                    <span className="ml-auto">{concl}/{rows.length} concluídos · {pctW}%</span>
+                  </div>
+                  {rows.map(item => <StatusRow key={item.id} item={item} />)}
+                </div>
+              )
+            })
+          )}
         </div>
       </div>
 
