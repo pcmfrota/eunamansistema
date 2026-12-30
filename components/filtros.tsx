@@ -9,6 +9,9 @@ import { useCalendarioSuzano } from "@/lib/useCalendarioSuzano";
 export interface FiltrosValues {
   mes: number;
   ano: number;
+  // Meses marcados no filtro (do ano selecionado). Com 2 ou mais, o dashboard junta do
+  // primeiro ao último (período contínuo De/Até). Vazio/ausente = usa só `mes`.
+  meses?: number[];
   categoria: string[];
   placa: string[];
   modulo: string[];
@@ -31,7 +34,7 @@ const STATUS_OS_OPCOES = [
 interface FiltrosProps {
   opcoes: FiltroOpcoes;
   valores: FiltrosValues;
-  onChange: (key: keyof FiltrosValues, value: string | number | string[]) => void;
+  onChange: (key: keyof FiltrosValues, value: string | number | string[] | number[]) => void;
   onReset: () => void;
   periodoLabel: string;
 }
@@ -69,7 +72,32 @@ export function Filtros({ opcoes, valores, onChange, onReset, periodoLabel }: Fi
     const iniciados = calendario
       .filter((p) => Number(p.ano) === novoAno && p.data_inicio <= hoje)
       .map((p) => Number(p.mes));
-    onChange("mes", iniciados.length > 0 ? Math.max(...iniciados) : 0);
+    const ultimo = iniciados.length > 0 ? Math.max(...iniciados) : 0;
+    onChange("mes", ultimo);
+    onChange("meses", ultimo > 0 ? [ultimo] : []);
+  }
+
+  // Seleção de vários meses: guarda a lista e mantém `mes` = último marcado (compatível com o
+  // resto do dashboard). Marcar meses limpa as datas manuais de Início/Fim, que teriam prioridade.
+  const mesesMarcados = valores.meses && valores.meses.length > 0
+    ? valores.meses
+    : valores.mes > 0 ? [valores.mes] : [];
+  function trocarMeses(vals: string[]) {
+    const nums = Array.from(new Set(vals.map((v) => parseInt(v)).filter((n) => n > 0))).sort((a, b) => a - b);
+    // Período é contínuo: marcar Jan e Mar inclui Fev. Marca os meses do meio também, para a
+    // seleção na tela bater com o período calculado.
+    if (nums.length > 1) {
+      const disponiveis = new Set(meses.map((m) => Number(m.value)));
+      const ini = nums[0], fim = nums[nums.length - 1];
+      nums.length = 0;
+      for (let m = ini; m <= fim; m++) if (disponiveis.has(m)) nums.push(m);
+    }
+    onChange("meses", nums);
+    onChange("mes", nums.length > 0 ? nums[nums.length - 1] : 0);
+    if (nums.length > 1 && (valores.dataInicio || valores.dataFim)) {
+      onChange("dataInicio", "");
+      onChange("dataFim", "");
+    }
   }
 
   return (
@@ -116,10 +144,10 @@ export function Filtros({ opcoes, valores, onChange, onReset, periodoLabel }: Fi
           placeholder="Todos os Anos"
         />
 
-        {/* Mês (do ano selecionado) */}
-        <SelectFilter
-          value={valores.mes > 0 ? String(valores.mes) : ""}
-          onChange={(v) => onChange("mes", parseInt(v) || 0)}
+        {/* Mês (do ano selecionado): um ou vários. Vários = período do primeiro ao último. */}
+        <CheckboxMultiSelect
+          values={mesesMarcados.map(String)}
+          onChange={trocarMeses}
           options={meses}
           placeholder="Todos os Meses"
         />

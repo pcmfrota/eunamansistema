@@ -10,7 +10,7 @@ const CACHE_TTL_PAST = 24 * 60 * 60 * 1000; // 24 horas para meses passados já 
 
 export async function getHistoricoMensal(
   categoria: string = "PESADA",
-  filtrosAdicionais?: { modulo?: string; area?: string; placa?: string; filial?: string; ano?: number }
+  filtrosAdicionais?: { modulo?: string; area?: string; placa?: string; filial?: string; ano?: number; meses?: number[] }
 ) {
   const hoje = new Date();
   const todayStr = hojeSP(hoje);
@@ -60,6 +60,13 @@ export async function getHistoricoMensal(
   if (monthsToFetch.length === 0 && anoGrafico === anoAtualRef) {
     // Sem calendário cadastrado: comportamento anterior (jan até o mês atual).
     for (let m = 1; m <= targetMaxMes; m++) monthsToFetch.push({ mes: m, ano: anoAtualRef });
+  }
+  // Vários meses marcados no filtro: o gráfico mostra só esse intervalo.
+  if (filtrosAdicionais?.meses && filtrosAdicionais.meses.length > 0) {
+    const sel = new Set(filtrosAdicionais.meses);
+    for (let i = monthsToFetch.length - 1; i >= 0; i--) {
+      if (!sel.has(monthsToFetch[i].mes)) monthsToFetch.splice(i, 1);
+    }
   }
 
   const MESES_ABREV = ["", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];

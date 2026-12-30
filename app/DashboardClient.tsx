@@ -8,6 +8,9 @@ import { getDashboardData, type DashboardData } from "@/app/actions/dashboard";
 import { getHistoricoMensal } from "@/app/actions/historico";
 import { useOffline } from "@/components/offline-provider";
 import { getOfflineDashboardData, getOfflineHistoricoMensal } from "@/lib/offline-calculations";
+import { useCalendarioSuzano } from "@/lib/useCalendarioSuzano";
+
+const NOMES_MESES_ABREV = ["", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
 import { 
   GraficoVeiculos, 
@@ -63,6 +66,31 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
   const [historicoMensal, setHistoricoMensal] = useState<{ mes: string; dm: number; doOp: number }[]>([]);
   const [loadingHistorico, setLoadingHistorico] = useState(false);
   const initialSyncDone = React.useRef(false);
+  const calendario = useCalendarioSuzano();
+
+  // Vários meses marcados no filtro: período contínuo do início do primeiro mês Suzano ao fim
+  // do último (mesmo mecanismo das datas Início/Fim, que o servidor e o offline já calculam).
+  // Datas manuais preenchidas têm prioridade. null = sem período de vários meses.
+  const periodoMeses = React.useMemo(() => {
+    const sel = filtros.meses || [];
+    const ano = filtros.ano as number;
+    if (sel.length < 2 || !(ano > 0)) return null;
+    if (filtros.dataInicio && filtros.dataFim) return null;
+    const min = Math.min(...sel);
+    const max = Math.max(...sel);
+    const pIni = calendario.find((p) => Number(p.ano) === ano && Number(p.mes) === min);
+    const pFim = calendario.find((p) => Number(p.ano) === ano && Number(p.mes) === max);
+    if (!pIni || !pFim) return null;
+    const meses: number[] = [];
+    for (let m = min; m <= max; m++) meses.push(m);
+    return {
+      dataInicio: pIni.data_inicio,
+      dataFim: pFim.data_fim,
+      meses,
+      label: `${NOMES_MESES_ABREV[min]} a ${NOMES_MESES_ABREV[max]} ${ano}`,
+    };
+  }, [filtros.meses, filtros.ano, filtros.dataInicio, filtros.dataFim, calendario]);
+  const periodoMesesKey = periodoMeses ? `${periodoMeses.dataInicio}|${periodoMeses.dataFim}` : "";
 
   // Sincroniza os filtros com o mês operacional Suzano detectado pelo servidor
   // apenas na carga inicial (para que o dropdown mostre o mês correto automaticamente)
@@ -79,7 +107,8 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
 
   // Garante sincronização perfeita do mês atual/selecionado no gráfico DM POR MÊS com o card principal DM
   const displayHistoricoMensal = React.useMemo(() => {
-    if (!historicoMensal.length || !data) return historicoMensal;
+    // Com vários meses, o card DM é o consolidado do período: não substitui o ponto de um mês.
+    if (!historicoMensal.length || !data || periodoMeses) return historicoMensal;
     const MESES_ABREV = ["", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const targetLabel = `${MESES_ABREV[data.mesSelecionado]}/${String(data.anoSelecionado).slice(2)}`;
     
@@ -89,7 +118,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
       }
       return item;
     });
-  }, [historicoMensal, data]);
+  }, [historicoMensal, data, periodoMeses]);
 
   // Carrega e atualiza os dados do Dashboard e Histórico de forma sincronizada (Offline-First)
   useEffect(() => {
@@ -109,8 +138,8 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
           area: filtros.area.length > 0 ? filtros.area : undefined,
           statusVeiculo: filtros.statusVeiculo.length > 0 ? filtros.statusVeiculo : undefined,
           statusOS: filtros.statusOS.length > 0 ? filtros.statusOS : undefined,
-          dataInicio: filtros.dataInicio || undefined,
-          dataFim: filtros.dataFim || undefined,
+          dataInicio: periodoMeses?.dataInicio || filtros.dataInicio || undefined,
+          dataFim: periodoMeses?.dataFim || filtros.dataFim || undefined,
           filial: (filtros as any).filial || undefined,
         };
 
@@ -122,6 +151,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
             area: filtros.area[0] || undefined,
             placa: filtros.placa[0] || undefined,
             ano: (filtros.ano as number) > 0 ? (filtros.ano as number) : undefined,
+            meses: periodoMeses?.meses,
           }),
         ]);
 
@@ -150,6 +180,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
               placa: filtros.placa[0] || undefined,
               filial: (filtros as any).filial || undefined,
               ano: (filtros.ano as number) > 0 ? (filtros.ano as number) : undefined,
+              meses: periodoMeses?.meses,
             }).catch(() => null);
 
             if (active && freshHist) {
@@ -170,9 +201,11 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
     return () => {
       active = false;
     };
-  }, [filtros, isOnline]);
+    // periodoMesesKey: recalcula quando o calendário local termina de carregar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtros, isOnline, periodoMesesKey]);
 
-  function handleFilterChange(key: keyof FiltrosValues, value: string | number | string[]) {
+  function handleFilterChange(key: keyof FiltrosValues, value: string | number | string[] | number[]) {
     setFiltros(prev => ({ ...prev, [key]: value }));
   }
 
@@ -194,8 +227,8 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
         mes: (filtros.mes as number) > 0 ? (filtros.mes as number) : undefined,
         ano: (filtros.ano as number) > 0 ? (filtros.ano as number) : undefined,
         categoria: ['PESADA'],
-        dataInicio: filtros.dataInicio || undefined,
-        dataFim: filtros.dataFim || undefined,
+        dataInicio: periodoMeses?.dataInicio || filtros.dataInicio || undefined,
+        dataFim: periodoMeses?.dataFim || filtros.dataFim || undefined,
       });
       const periodo = dadosPesada.periodoLabel || 'Período';
       const html = gerarSlideHTML(dadosPesada, periodo, 'Frota Pesada');
@@ -285,7 +318,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
         valores={filtros}
         onChange={handleFilterChange}
         onReset={handleReset}
-        periodoLabel={data.periodoLabel}
+        periodoLabel={periodoMeses?.label || data.periodoLabel}
       />
 
       {/* ── Período inline (pequeno, abaixo dos filtros) ── */}

@@ -878,7 +878,7 @@ export async function getOfflineIndicadoresData(filtros?: {
 
 export async function getOfflineHistoricoMensal(
   categoria: string = "PESADA",
-  filtrosAdicionais?: { modulo?: string; area?: string; placa?: string; ano?: number }
+  filtrosAdicionais?: { modulo?: string; area?: string; placa?: string; ano?: number; meses?: number[] }
 ): Promise<{ mes: string; dm: number; doOp: number }[]> {
   const result = [];
   const hoje = new Date();
@@ -908,6 +908,12 @@ export async function getOfflineHistoricoMensal(
     .filter((m, i, arr) => i === 0 || arr[i - 1].mes !== m.mes);
   if (monthsToFetch.length === 0 && anoGrafico === anoRef) {
     for (let m = 1; m <= targetMaxMes; m++) monthsToFetch.push({ mes: m, ano: anoRef });
+  }
+  if (filtrosAdicionais?.meses && filtrosAdicionais.meses.length > 0) {
+    const sel = new Set(filtrosAdicionais.meses);
+    for (let i = monthsToFetch.length - 1; i >= 0; i--) {
+      if (!sel.has(monthsToFetch[i].mes)) monthsToFetch.splice(i, 1);
+    }
   }
 
   const MESES_ABREV = ["", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
