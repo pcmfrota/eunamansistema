@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { getOSporCategoriaV3 } from "@/app/actions/os-categoria";
 import type { VeiculoDisp, PreventivaStatus } from "@/app/actions/dashboard";
-import type { OrdemServicoResumo } from "@/app/actions/os-placa";
+import { buscarOSporPlaca, type OrdemServicoResumo } from "@/app/actions/os-placa";
 import OSFichaModal, { type OSFichaData } from "@/app/os/OSFicha";
 import { useTheme } from "./theme-provider";
 
@@ -99,9 +99,9 @@ function ModalDetalhe({
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    import("@/app/actions/os-placa").then(({ buscarOSporPlaca }) =>
-      buscarOSporPlaca(veiculo.placa, mes, ano, dataInicio, dataFim)
-    ).then((data) => {
+    // Import estático (não import() dinâmico): com import dinâmico o Next 14.2 não registra a
+    // server action no build e toda chamada falha em silêncio (lista de OS sempre vazia).
+    buscarOSporPlaca(veiculo.placa, mes, ano, dataInicio, dataFim).then((data) => {
       if (!cancelled) { setOsList(data); setLoading(false); }
     }).catch(() => {
       if (!cancelled) { setOsList([]); setLoading(false); }
@@ -603,7 +603,8 @@ export function GraficoVeiculos({
     let cancelled = false;
     setCarregandoDescricoes(true);
     const placas = piorPlacasKey.split(",");
-    import("@/app/actions/os-placa").then(async ({ buscarOSporPlaca }) => {
+    // Import estático da server action (ver comentário no ModalDetalhe).
+    Promise.resolve().then(async () => {
       const resultados = await Promise.all(
         placas.map(placa => buscarOSporPlaca(placa, mes, ano, dataInicio, dataFim))
       );
