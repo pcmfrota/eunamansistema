@@ -56,6 +56,22 @@ export function Filtros({ opcoes, valores, onChange, onReset, periodoLabel }: Fi
     return numeros.map((m) => ({ value: String(m), label: NOMES_MESES[m - 1] ?? String(m) }));
   }, [calendario, valores.ano]);
 
+  // Ao trocar o ano, já seleciona o último mês do calendário Suzano desse ano que já começou
+  // (ano passado = Dezembro; ano atual = mês operacional corrente). Sem isso, com "Todos os
+  // Meses" os cards continuavam no período atual (ex.: ano 2026 mostrando Janeiro 2027).
+  // Ano sem nenhum mês iniciado (futuro) ou "Todos os Anos" deixa o mês em branco.
+  function trocarAno(v: string) {
+    const novoAno = parseInt(v) || 0;
+    onChange("ano", novoAno);
+    if (novoAno <= 0) return;
+    const d = new Date();
+    const hoje = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const iniciados = calendario
+      .filter((p) => Number(p.ano) === novoAno && p.data_inicio <= hoje)
+      .map((p) => Number(p.mes));
+    onChange("mes", iniciados.length > 0 ? Math.max(...iniciados) : 0);
+  }
+
   return (
     <div
       className="rounded-3xl p-5 flex flex-col gap-5 w-full"
@@ -95,7 +111,7 @@ export function Filtros({ opcoes, valores, onChange, onReset, periodoLabel }: Fi
         {/* Ano primeiro: o mês lista só os períodos do ano escolhido */}
         <SelectFilter
           value={valores.ano > 0 ? String(valores.ano) : ""}
-          onChange={(v) => onChange("ano", parseInt(v) || 0)}
+          onChange={trocarAno}
           options={anos.map((a) => ({ value: String(a), label: String(a) }))}
           placeholder="Todos os Anos"
         />
