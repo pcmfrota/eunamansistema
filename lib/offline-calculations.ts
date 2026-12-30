@@ -878,7 +878,7 @@ export async function getOfflineIndicadoresData(filtros?: {
 
 export async function getOfflineHistoricoMensal(
   categoria: string = "PESADA",
-  filtrosAdicionais?: { modulo?: string; area?: string; placa?: string }
+  filtrosAdicionais?: { modulo?: string; area?: string; placa?: string; ano?: number }
 ): Promise<{ mes: string; dm: number; doOp: number }[]> {
   const result = [];
   const hoje = new Date();
@@ -891,14 +891,23 @@ export async function getOfflineHistoricoMensal(
   let anoRef = hoje.getFullYear();
 
   const calSuzano = calendarioSuzano.find((c: any) => todayStr >= c.data_inicio && todayStr <= c.data_fim);
+  // Mês/ano operacional Suzano de hoje manda (não o civil). O Math.max com o mês civil que
+  // existia aqui dava, na virada do ano (29/12/2026 = RF01/2027), mês 12 com ano 2027.
   if (calSuzano?.mes) {
-    targetMaxMes = Math.max(targetMaxMes, calSuzano.mes);
+    targetMaxMes = calSuzano.mes;
     if (calSuzano.ano) anoRef = calSuzano.ano;
   }
 
-  const monthsToFetch = [];
-  for (let m = 1; m <= targetMaxMes; m++) {
-    monthsToFetch.push({ mes: m, ano: anoRef });
+  // Mesma regra do site (app/actions/historico.ts): ano do filtro ou o operacional atual,
+  // meses do calendário Suzano desse ano que já começaram.
+  const anoGrafico = filtrosAdicionais?.ano && filtrosAdicionais.ano > 0 ? filtrosAdicionais.ano : anoRef;
+  const monthsToFetch: { mes: number; ano: number }[] = calendarioSuzano
+    .filter((c: any) => Number(c.ano) === anoGrafico && c.data_inicio <= todayStr)
+    .map((c: any) => ({ mes: Number(c.mes), ano: anoGrafico }))
+    .sort((a, b) => a.mes - b.mes)
+    .filter((m, i, arr) => i === 0 || arr[i - 1].mes !== m.mes);
+  if (monthsToFetch.length === 0 && anoGrafico === anoRef) {
+    for (let m = 1; m <= targetMaxMes; m++) monthsToFetch.push({ mes: m, ano: anoRef });
   }
 
   const MESES_ABREV = ["", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];

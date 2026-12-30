@@ -2189,10 +2189,14 @@ export type DMMensalItem = { mes: string; dm: number; doOp: number };
 
 interface GraficoDMMensalProps {
   dados: DMMensalItem[];
+  ano?: number;
   loading?: boolean;
 }
 
-export function GraficoDMMensal({ dados, loading }: GraficoDMMensalProps) {
+export function GraficoDMMensal({ dados, loading, ano }: GraficoDMMensalProps) {
+  // Ano exibido: o filtrado ou o que vem nos rótulos ("Jan/27" -> 2027).
+  const sufixoAno = dados[0]?.mes?.split("/")[1];
+  const anoExibido = ano ?? (sufixoAno ? 2000 + Number(sufixoAno) : undefined);
   const [fullscreen, setFullscreen] = useState(false);
   const { theme } = useTheme();
   const isDark = theme === "dark";
@@ -2223,7 +2227,7 @@ export function GraficoDMMensal({ dados, loading }: GraficoDMMensalProps) {
       <div className="flex flex-wrap justify-between items-center gap-2 mb-5">
         <div>
           <h3 className="font-semibold text-[15px] text-zinc-800 dark:text-zinc-200 uppercase tracking-wider">DM POR MÊS</h3>
-          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-0.5">Disponibilidade Mecânica — ano atual</p>
+          <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-0.5">Disponibilidade Mecânica — {anoExibido ?? "ano atual"}</p>
         </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">

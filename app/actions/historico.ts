@@ -10,7 +10,7 @@ const CACHE_TTL_PAST = 24 * 60 * 60 * 1000; // 24 horas para meses passados já 
 
 export async function getHistoricoMensal(
   categoria: string = "PESADA",
-  filtrosAdicionais?: { modulo?: string; area?: string; placa?: string; filial?: string }
+  filtrosAdicionais?: { modulo?: string; area?: string; placa?: string; filial?: string; ano?: number }
 ) {
   const hoje = new Date();
   const todayStr = hojeSP(hoje);
@@ -41,9 +41,25 @@ export async function getHistoricoMensal(
   const mesAtualRef = targetMaxMes;
   const now = Date.now();
 
-  const monthsToFetch = [];
-  for (let m = 1; m <= targetMaxMes; m++) {
-    monthsToFetch.push({ mes: m, ano: anoAtualRef });
+  // Ano do gráfico: o do filtro, se escolhido; senão o ano operacional atual. Os meses vêm do
+  // calendário Suzano desse ano, só os que já começaram (nada de mês futuro). Ano passado
+  // mostra os 12 meses; ano atual, até o mês operacional corrente.
+  const anoGrafico = filtrosAdicionais?.ano && filtrosAdicionais.ano > 0 ? filtrosAdicionais.ano : anoAtualRef;
+  const monthsToFetch: { mes: number; ano: number }[] = [];
+  try {
+    const { data: mesesCal } = await supabase
+      .from("calendario_suzano")
+      .select("mes")
+      .eq("ano", anoGrafico)
+      .lte("data_inicio", todayStr)
+      .order("mes", { ascending: true });
+    (mesesCal || []).forEach((c: any) => monthsToFetch.push({ mes: c.mes, ano: anoGrafico }));
+  } catch (err) {
+    console.error("Erro ao buscar meses do calendario_suzano no historico:", err);
+  }
+  if (monthsToFetch.length === 0 && anoGrafico === anoAtualRef) {
+    // Sem calendário cadastrado: comportamento anterior (jan até o mês atual).
+    for (let m = 1; m <= targetMaxMes; m++) monthsToFetch.push({ mes: m, ano: anoAtualRef });
   }
 
   const MESES_ABREV = ["", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];

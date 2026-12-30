@@ -121,6 +121,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
             modulo: filtros.modulo[0] || undefined,
             area: filtros.area[0] || undefined,
             placa: filtros.placa[0] || undefined,
+            ano: (filtros.ano as number) > 0 ? (filtros.ano as number) : undefined,
           }),
         ]);
 
@@ -148,6 +149,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
               area: filtros.area[0] || undefined,
               placa: filtros.placa[0] || undefined,
               filial: (filtros as any).filial || undefined,
+              ano: (filtros.ano as number) > 0 ? (filtros.ano as number) : undefined,
             }).catch(() => null);
 
             if (active && freshHist) {
@@ -361,7 +363,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
         <GraficoDMModulo dados={data.dispPorModulo} />
 
         {/* Gráfico de tendência mensal de DM */}
-        <GraficoDMMensal dados={displayHistoricoMensal} loading={loadingHistorico} />
+        <GraficoDMMensal dados={displayHistoricoMensal} loading={loadingHistorico} ano={(filtros.ano as number) > 0 ? (filtros.ano as number) : undefined} />
 
         <GraficoDispCategoria
           dados={data.dispPorCategoria}
